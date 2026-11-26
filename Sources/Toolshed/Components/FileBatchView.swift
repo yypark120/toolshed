@@ -1,0 +1,227 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+/// Drop files → set options → run. Each input becomes one output next to the original
+/// (`.each`), or all inputs become one output (`.combine`, e.g. Merge PDFs).
+struct FileBatchView<Options: View>: View {
+    enum Mode { case each, combine }
+
+    let accepted: [UTType]
+    var mode: Mode = .each
+    var actionTitle = "Run"
+    var allowsMultiple = true
+    @Binding var files: [URL]
+    @ViewBuilder var options: Options
+    var process: (URL) async throws -> URL = { $0 }
+    var combine: ([URL]) async throws -> URL = { $0[0] }
+
+    @State private var running = false
+    @State private var outputs: [FileOutcome] = []
+    @State private var isTargeted = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassPanel {
+                if files.isEmpty {
+                    dropPrompt
+                } else {
+                    fileList
+                }
+            }
+            .overlay {
+                if isTargeted {
+                    RoundedRectangle(cornerRadius: 20)
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
+                }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                add(urls); return true
+            } isTargeted: { isTargeted = $0 }
+
+            if !(Options.self == EmptyView.self) {
+                GlassPanel(title: "Options") { options }
+            }
+
+            HStack {
+                Spacer()
+                if running { ProgressView().controlSize(.small) }
+                Button(actionTitle) { Task { await run() } }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(files.isEmpty || running)
+            }
+
+            if !outputs.isEmpty {
+                GlassPanel(title: "Results") {
+                    ForEach(outputs) { outcome in OutcomeRow(outcome: outcome) }
+                }
+            }
+        }
+    }
+
+    private var dropPrompt: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "tray.and.arrow.down").font(.system(size: 34)).foregroundStyle(.secondary)
+            Text(allowsMultiple ? "Drop files here" : "Drop a file here").font(.headline)
+            Button("Choose…", action: choose).buttonStyle(.glass)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 26)
+    }
+
+    private var fileList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("\(files.count) file\(files.count == 1 ? "" : "s")").font(.headline)
+                if mode == .combine { Text("· drag to reorder").foregroundStyle(.secondary) }
+                Spacer()
+                Button("Add…", action: choose).buttonStyle(.glass)
+                Button("Clear") { files = []; outputs = [] }.buttonStyle(.glass)
+            }
+            List {
+                ForEach(files, id: \.self) { url in
+                    HStack {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                            .resizable().frame(width: 20, height: 20)
+                        Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Text(FileSize.string(url)).foregroundStyle(.secondary).monospacedDigit()
+                        Button { files.removeAll { $0 == url } } label: { Image(systemName: "xmark") }
+                            .buttonStyle(.borderless)
+                    }
+                }
+                .onMove { files.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .scrollContentBackground(.hidden)
+            .frame(height: min(CGFloat(files.count) * 32 + 12, 220))
+        }
+    }
+
+    private func add(_ urls: [URL]) {
+        let ok = urls.filter { url in
+            guard let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
+            return accepted.isEmpty || accepted.contains { type.conforms(to: $0) }
+        }
+        files = allowsMultiple ? files + ok.filter { !files.contains($0) } : Array(ok.prefix(1))
+        outputs = []
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = allowsMultiple
+        panel.allowedContentTypes = accepted
+        if panel.runModal() == .OK { add(panel.urls) }
+    }
+
+    private func run() async {
+        running = true
+        outputs = []
+        defer { running = false }
+        switch mode {
+        case .combine:
+            do { outputs = [FileOutcome(input: files[0], result: .success(try await combine(files)))] }
+            catch { outputs = [FileOutcome(input: files[0], result: .failure(error))] }
+        case .each:
+            for url in files {
+                do { outputs.append(FileOutcome(input: url, result: .success(try await process(url)))) }
+                catch { outputs.append(FileOutcome(input: url, result: .failure(error))) }
+            }
+        }
+    }
+}
+
+extension FileBatchView where Options == EmptyView {
+    init(accepted: [UTType], mode: Mode = .each, actionTitle: String = "Run", allowsMultiple: Bool = true,
+         files: Binding<[URL]>,
+         process: @escaping (URL) async throws -> URL = { $0 },
+         combine: @escaping ([URL]) async throws -> URL = { $0[0] }) {
+        self.init(accepted: accepted, mode: mode, actionTitle: actionTitle, allowsMultiple: allowsMultiple,
+                  files: files, options: { EmptyView() }, process: process, combine: combine)
+    }
+}
+
+struct FileOutcome: Identifiable {
+    let id = UUID()
+    let input: URL
+    let result: Result<URL, Error>
+}
+
+private struct OutcomeRow: View {
+    let outcome: FileOutcome
+    private var input: URL { outcome.input }
+
+    var body: some View {
+        HStack {
+            switch outcome.result {
+            case .success(let out):
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(out.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                Text(sizeChange(out)).foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([out]) }
+                    .buttonStyle(.glass)
+            case .failure(let error):
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(input.lastPathComponent).lineLimit(1)
+                Text(error.localizedDescription).foregroundStyle(.secondary).lineLimit(2)
+                Spacer()
+            }
+        }
+    }
+
+    private func sizeChange(_ out: URL) -> String {
+        guard !out.hasDirectoryPath else { return "" }
+        let before = FileSize.bytes(input), after = FileSize.bytes(out)
+        guard before > 0, after > 0, input != out else { return FileSize.string(out) }
+        let pct = Int((Double(after) / Double(before) - 1) * 100)
+        return "\(FileSize.string(input)) → \(FileSize.string(out)) (\(pct > 0 ? "+" : "")\(pct)%)"
+    }
+}
+
+enum FileSize {
+    static func bytes(_ url: URL) -> Int64 {
+        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+    static func string(_ url: URL) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes(url), countStyle: .file)
+    }
+}
+
+/// Picks an output path next to the input that never overwrites anything.
+enum OutputPath {
+    static func beside(_ input: URL, suffix: String, ext: String? = nil) -> URL {
+        let dir = input.deletingLastPathComponent()
+        let base = input.deletingPathExtension().lastPathComponent
+        return unique(dir.appendingPathComponent(base + suffix)
+            .appendingPathExtension(ext ?? input.pathExtension))
+    }
+
+    static func named(_ name: String, in dir: URL, ext: String) -> URL {
+        unique(dir.appendingPathComponent(name).appendingPathExtension(ext))
+    }
+
+    static func folder(beside input: URL, suffix: String) throws -> URL {
+        var url = input.deletingPathExtension().appendingPathExtension("")
+        url = URL(fileURLWithPath: url.path.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + suffix,
+                  isDirectory: true)
+        var candidate = url, n = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = URL(fileURLWithPath: url.path + " \(n)", isDirectory: true); n += 1
+        }
+        try FileManager.default.createDirectory(at: candidate, withIntermediateDirectories: true)
+        return candidate
+    }
+
+    static func unique(_ url: URL) -> URL {
+        var candidate = url, n = 2
+        let base = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = url.deletingLastPathComponent()
+                .appendingPathComponent("\(base) \(n)").appendingPathExtension(ext)
+            n += 1
+        }
+        return candidate
+    }
+}

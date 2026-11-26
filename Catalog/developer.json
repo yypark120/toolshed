@@ -1,0 +1,267 @@
+{
+  "category": "developer",
+  "tools": [
+    {
+      "id": "json-formatter",
+      "name": "JSON Formatter",
+      "symbol": "curlybraces",
+      "summary": "Pretty-print, minify, sort keys and validate JSON.",
+      "accepts": ["public.json"],
+      "keywords": ["format", "pretty", "minify", "validate", "beautify", "indent", "lint", "sort", "keys", "readable", "valid"],
+      "objects": ["json", "api", "response"],
+      "excludes": ["csv", "screenshot", "image"],
+      "phrases": [
+        "format json",
+        "pretty print json",
+        "minify json",
+        "validate json",
+        "is this valid json",
+        "make json readable",
+        "beautify json",
+        "sort json keys",
+        "fix json indentation",
+        "format an api response"
+      ]
+    },
+    {
+      "id": "base64",
+      "name": "Base64",
+      "symbol": "number",
+      "summary": "Encode and decode Base64 (and URL-safe Base64).",
+      "accepts": [],
+      "keywords": ["base64", "encode", "decode", "encoding", "decoding", "b64"],
+      "objects": ["text", "string", "data", "image"],
+      "excludes": ["jwt", "hash"],
+      "phrases": [
+        "base64 encode",
+        "decode base64",
+        "convert text to base64",
+        "what does this base64 say",
+        "encode an image as base64",
+        "base64 url safe",
+        "decode a base64 string"
+      ]
+    },
+    {
+      "id": "hash-generator",
+      "name": "Hash Generator",
+      "symbol": "number.circle",
+      "summary": "MD5, SHA-1, SHA-256 and SHA-512 of text or files.",
+      "accepts": ["public.item"],
+      "keywords": ["hash", "checksum", "md5", "sha", "sha1", "sha256", "sha512", "verify", "integrity", "digest"],
+      "objects": ["file", "text", "string", "download"],
+      "excludes": ["password", "uuid"],
+      "phrases": [
+        "generate a hash",
+        "sha256 of a file",
+        "md5 checksum",
+        "verify a download checksum",
+        "hash a string",
+        "check file integrity",
+        "compare a checksum"
+      ]
+    },
+    {
+      "id": "uuid-generator",
+      "name": "UUID Generator",
+      "symbol": "number.square",
+      "summary": "Generate UUIDs in bulk.",
+      "accepts": [],
+      "keywords": ["uuid", "generate", "unique", "id", "identifier", "random", "v4", "v7"],
+      "objects": ["uuid", "id"],
+      "excludes": ["password", "hash"],
+      "phrases": [
+        "generate a uuid",
+        "make a guid",
+        "generate 10 uuids",
+        "create a unique id",
+        "random uuid v4",
+        "uuid v7"
+      ]
+    },
+    {
+      "id": "jwt-decoder",
+      "name": "JWT Decoder",
+      "symbol": "key.horizontal",
+      "summary": "Decode a JSON Web Token's header, payload and expiry.",
+      "accepts": [],
+      "keywords": ["jwt", "decode", "token", "bearer", "claims", "expiry", "expired", "payload", "header", "auth"],
+      "objects": ["jwt", "token"],
+      "excludes": ["base64", "password"],
+      "phrases": [
+        "decode a jwt",
+        "what's in this token",
+        "check if a jwt is expired",
+        "read jwt claims",
+        "inspect a bearer token",
+        "decode auth token payload"
+      ]
+    },
+    {
+      "id": "timestamp-converter",
+      "name": "Timestamp Converter",
+      "symbol": "clock.arrow.2.circlepath",
+      "summary": "Convert Unix timestamps to dates and back.",
+      "accepts": [],
+      "keywords": ["timestamp", "unix", "date", "time", "convert", "seconds", "milliseconds", "iso", "timezone", "utc"],
+      "objects": ["timestamp", "date", "time"],
+      "excludes": ["video", "audio", "uuid"],
+      "phrases": [
+        "convert unix timestamp to date",
+        "what date is this timestamp",
+        "convert epoch to date",
+        "date to unix time",
+        "current unix timestamp",
+        "convert milliseconds to date",
+        "convert iso 8601 to local time",
+        "what time is 1700000000"
+      ]
+    },
+    {
+      "id": "diff-checker",
+      "name": "Diff Checker",
+      "symbol": "arrow.left.arrow.right.square",
+      "summary": "Compare two pieces of text and highlight the differences.",
+      "accepts": ["public.plain-text"],
+      "keywords": ["diff", "changes", "changed", "versions", "side", "highlight", "same", "different"],
+      "objects": ["text", "code", "file", "version"],
+      "excludes": ["image", "video", "duplicate"],
+      "phrases": [
+        "compare two texts",
+        "diff two files",
+        "find the differences between two versions",
+        "what changed between these",
+        "compare code side by side",
+        "highlight changes in text",
+        "are these two the same"
+      ]
+    },
+    {
+      "id": "regex-tester",
+      "name": "Regex Tester",
+      "symbol": "asterisk",
+      "summary": "Test regular expressions with live match highlighting.",
+      "accepts": [],
+      "keywords": ["regex", "pattern", "match", "matches", "test", "capture", "group", "expression"],
+      "objects": ["regex", "text", "pattern"],
+      "excludes": ["image", "video"],
+      "phrases": [
+        "test a regex",
+        "check my regular expression",
+        "does this regex match",
+        "debug a regex pattern",
+        "see regex capture groups",
+        "regex tester"
+      ]
+    },
+    {
+      "id": "clean-links",
+      "name": "Clean Links",
+      "symbol": "link.badge.plus",
+      "summary": "Strip tracking junk (utm, fbclid, gclid…) from links.",
+      "accepts": [],
+      "keywords": ["clean", "tracking", "tracker", "utm", "fbclid", "gclid", "parameters", "params", "shorten", "privacy", "junk"],
+      "objects": ["link", "webpage", "amazon"],
+      "excludes": ["download", "video", "pdf", "qr"],
+      "phrases": [
+        "remove tracking from a link",
+        "clean up a url",
+        "strip utm parameters",
+        "remove fbclid from a link",
+        "make a link shorter by removing junk",
+        "share a link without tracking",
+        "clean an amazon link"
+      ]
+    },
+    {
+      "id": "coordinate-picker",
+      "name": "Coordinate Picker",
+      "symbol": "scope",
+      "summary": "Get the pixel coordinates of any point on screen.",
+      "accepts": [],
+      "keywords": ["coordinate", "coordinates", "position", "point", "pixel", "cursor", "location", "measure", "xy", "x", "y"],
+      "objects": ["screen", "pixel", "cursor", "mouse"],
+      "excludes": ["eyedropper", "gps", "image", "map"],
+      "phrases": [
+        "get screen coordinates",
+        "what are the x y coordinates of my cursor",
+        "find pixel position on screen",
+        "measure distance on screen",
+        "get the location of a point on my screen"
+      ]
+    },
+    {
+      "id": "unicode-inspector",
+      "name": "Unicode Inspector",
+      "symbol": "character.magnify",
+      "summary": "See each character's code point, name and bytes.",
+      "accepts": [],
+      "keywords": ["unicode", "character", "characters", "codepoint", "emoji", "invisible", "hidden", "utf8", "utf", "zero", "width", "weird", "symbol"],
+      "objects": ["text", "character", "emoji", "string"],
+      "excludes": ["image", "video", "count"],
+      "phrases": [
+        "what unicode character is this",
+        "find invisible characters in text",
+        "inspect emoji code points",
+        "show utf-8 bytes of a string",
+        "is there a zero width space in this",
+        "what is this weird symbol"
+      ]
+    },
+    {
+      "id": "lorem-ipsum",
+      "name": "Lorem Ipsum",
+      "symbol": "text.alignleft",
+      "summary": "Generate placeholder text.",
+      "accepts": [],
+      "keywords": ["lorem", "placeholder", "dummy", "filler", "fake", "sample", "generate"],
+      "objects": ["text", "paragraph", "words"],
+      "excludes": ["image", "video", "count"],
+      "phrases": [
+        "generate lorem ipsum",
+        "placeholder text",
+        "dummy text for a mockup",
+        "filler paragraphs",
+        "give me fake text",
+        "sample text for a design"
+      ]
+    },
+    {
+      "id": "password-generator",
+      "name": "Password Generator",
+      "symbol": "key",
+      "summary": "Generate strong random passwords and passphrases.",
+      "accepts": [],
+      "keywords": ["password", "generate", "random", "strong", "secure", "new", "passphrase"],
+      "objects": ["password"],
+      "excludes": ["pdf", "wifi", "remove", "unlock", "protect"],
+      "phrases": [
+        "generate a password",
+        "make a strong password",
+        "random password",
+        "create a secure password",
+        "give me a new password",
+        "generate a passphrase",
+        "make a 20 character password"
+      ]
+    },
+    {
+      "id": "csv-json",
+      "name": "CSV ↔ JSON",
+      "symbol": "tablecells.badge.ellipsis",
+      "summary": "Convert CSV to JSON and JSON to CSV.",
+      "accepts": ["public.comma-separated-values-text", "public.json"],
+      "keywords": ["convert", "csv", "json", "table", "rows", "columns"],
+      "objects": ["csv", "json", "excel", "table", "data"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "convert csv to json",
+        "json to csv",
+        "turn a spreadsheet into json",
+        "convert a table to json",
+        "export json as csv",
+        "convert json array to csv"
+      ]
+    }
+  ]
+}

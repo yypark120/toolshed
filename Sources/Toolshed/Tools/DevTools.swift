@@ -1,0 +1,253 @@
+import SwiftUI
+import AppKit
+
+// MARK: - Diff checker
+
+struct DiffCheckerTool: View {
+    enum Line: Hashable { case same(String), added(String), removed(String) }
+    @State private var left = ""
+    @State private var right = ""
+    @State private var ignoreWhitespace = false
+
+    var body: some View {
+        let diff = Self.diff(left, right, ignoreWhitespace: ignoreWhitespace)
+        let added = diff.filter { if case .added = $0 { true } else { false } }.count
+        let removed = diff.filter { if case .removed = $0 { true } else { false } }.count
+        VStack(spacing: 16) {
+            HStack(spacing: 16) {
+                GlassPanel(title: "Original") { CodeEditor(text: $left).frame(minHeight: 180) }
+                GlassPanel(title: "Changed") { CodeEditor(text: $right).frame(minHeight: 180) }
+            }
+            GlassPanel {
+                HStack {
+                    Text("Differences").font(.headline)
+                    Text("+\(added)").foregroundStyle(.green).monospacedDigit()
+                    Text("−\(removed)").foregroundStyle(.red).monospacedDigit()
+                    Spacer()
+                    Toggle("Ignore whitespace", isOn: $ignoreWhitespace)
+                }
+                if !left.isEmpty || !right.isEmpty {
+                    if added == 0 && removed == 0 { Label("Identical", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(diff.enumerated()), id: \.offset) { _, line in
+                                switch line {
+                                case .same(let s): row(" ", s, nil)
+                                case .added(let s): row("+", s, .green)
+                                case .removed(let s): row("−", s, .red)
+                                }
+                            }
+                        }
+                    }.frame(maxHeight: 420)
+                }
+            }
+        }
+    }
+
+    private func row(_ mark: String, _ text: String, _ color: Color?) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(mark).foregroundStyle(color ?? .secondary).frame(width: 12)
+            Text(text.isEmpty ? " " : text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.system(.callout, design: .monospaced))
+        .padding(.vertical, 1).padding(.horizontal, 6)
+        .background(color?.opacity(0.14) ?? .clear)
+    }
+
+    /// Line diff via Swift's CollectionDifference (Myers' algorithm).
+    static func diff(_ a: String, _ b: String, ignoreWhitespace: Bool) -> [Line] {
+        let la = a.components(separatedBy: "\n"), lb = b.components(separatedBy: "\n")
+        let norm: (String) -> String = ignoreWhitespace ? { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") } : { $0 }
+        let changes = lb.map(norm).difference(from: la.map(norm))
+        var removed = Set<Int>(), inserted = Set<Int>()
+        for c in changes {
+            switch c { case .remove(let o, _, _): removed.insert(o); case .insert(let o, _, _): inserted.insert(o) }
+        }
+        var out: [Line] = [], i = 0, j = 0
+        while i < la.count || j < lb.count {
+            if i < la.count, removed.contains(i) { out.append(.removed(la[i])); i += 1 }
+            else if j < lb.count, inserted.contains(j) { out.append(.added(lb[j])); j += 1 }
+            else if i < la.count, j < lb.count { out.append(.same(lb[j])); i += 1; j += 1 }
+            else if i < la.count { out.append(.removed(la[i])); i += 1 }
+            else { out.append(.added(lb[j])); j += 1 }
+        }
+        return out
+    }
+}
+
+// MARK: - Regex tester
+
+struct RegexTesterTool: View {
+    @State private var pattern = #"(\w+)@(\w+)\.com"#
+    @State private var text = "Contact ada@example.com or linus@kernel.com for details."
+    @State private var caseInsensitive = false
+    @State private var multiline = true
+    @State private var replacement = ""
+
+    var body: some View {
+        let regex: NSRegularExpression? = {
+            var opts: NSRegularExpression.Options = []
+            if caseInsensitive { opts.insert(.caseInsensitive) }
+            if multiline { opts.insert(.anchorsMatchLines) }
+            return try? NSRegularExpression(pattern: pattern, options: opts)
+        }()
+        let ns = text as NSString
+        let matches = regex?.matches(in: text, range: NSRange(location: 0, length: ns.length)) ?? []
+        VStack(spacing: 16) {
+            GlassPanel(title: "Pattern") {
+                TextField("Regular expression", text: $pattern).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                HStack {
+                    Toggle("Ignore case", isOn: $caseInsensitive)
+                    Toggle("^ and $ match each line", isOn: $multiline)
+                    Spacer()
+                    if regex == nil && !pattern.isEmpty { Text("Invalid pattern").foregroundStyle(.red) }
+                    else { Text("\(matches.count) match\(matches.count == 1 ? "" : "es")").foregroundStyle(.secondary) }
+                }
+            }
+            GlassPanel(title: "Test text") {
+                CodeEditor(text: $text).frame(minHeight: 120, maxHeight: 220)
+                Text(Self.highlight(text, matches)).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !matches.isEmpty {
+                GlassPanel(title: "Matches") {
+                    ForEach(Array(matches.prefix(50).enumerated()), id: \.offset) { i, m in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(i + 1). \(ns.substring(with: m.range))").font(.system(.callout, design: .monospaced))
+                            ForEach(1..<max(m.numberOfRanges, 1), id: \.self) { g in
+                                let r = m.range(at: g)
+                                Text("   group \(g): \(r.location == NSNotFound ? "–" : ns.substring(with: r))")
+                                    .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            GlassPanel(title: "Replace") {
+                TextField("Replacement ($1 for group 1)", text: $replacement).textFieldStyle(.roundedBorder)
+                if let regex, !replacement.isEmpty {
+                    Text(regex.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: ns.length), withTemplate: replacement))
+                        .font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                }
+            }
+        }
+    }
+
+    static func highlight(_ text: String, _ matches: [NSTextCheckingResult]) -> AttributedString {
+        let ns = NSMutableAttributedString(string: text)
+        for m in matches { ns.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.45), range: m.range) }
+        return (try? AttributedString(ns, including: \.appKit)) ?? AttributedString(text)
+    }
+}
+
+// MARK: - Coordinate picker
+
+@MainActor @Observable
+final class CoordinateOverlay {
+    static let shared = CoordinateOverlay()
+    var picked: [(CGPoint, String)] = []
+    private var windows: [OverlayWindow] = []
+
+    func start() {
+        windows = NSScreen.screens.map { screen in
+            let w = OverlayWindow.covering(screen, transparent: true)
+            let view = CrosshairView(screen: screen) { [weak self] point, isEscape in
+                if let point { self?.picked.insert((point, screen.localizedName), at: 0) }
+                if isEscape || point != nil { self?.stop() }
+            }
+            w.contentView = view
+            w.acceptsMouseMovedEvents = true
+            w.makeKeyAndOrderFront(nil)
+            w.makeFirstResponder(view)
+            return w
+        }
+        NSApp.activate()
+    }
+
+    func stop() { windows.forEach { $0.orderOut(nil) }; windows = [] }
+}
+
+/// Transparent full-screen view with a crosshair and live readout. Click to pick, drag to measure, Esc to cancel.
+final class CrosshairView: NSView {
+    let screen: NSScreen
+    let done: (CGPoint?, Bool) -> Void
+    var mouse: CGPoint = .zero
+    var dragStart: CGPoint?
+
+    init(screen: NSScreen, done: @escaping (CGPoint?, Bool) -> Void) {
+        self.screen = screen; self.done = done
+        super.init(frame: .zero)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+    }
+    required init?(coder: NSCoder) { nil }
+    override var acceptsFirstResponder: Bool { true }
+
+    /// Top-left-origin global coordinates in points, the convention most tools and scripts use.
+    func global(_ p: CGPoint) -> CGPoint {
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
+        return CGPoint(x: screen.frame.minX + p.x, y: primaryHeight - (screen.frame.minY + p.y))
+    }
+
+    override func mouseMoved(with e: NSEvent) { mouse = convert(e.locationInWindow, from: nil); needsDisplay = true }
+    override func mouseDragged(with e: NSEvent) { mouse = convert(e.locationInWindow, from: nil); needsDisplay = true }
+    override func mouseDown(with e: NSEvent) { dragStart = convert(e.locationInWindow, from: nil) }
+    override func mouseUp(with e: NSEvent) {
+        let end = convert(e.locationInWindow, from: nil)
+        if let s = dragStart, hypot(end.x - s.x, end.y - s.y) > 4 {
+            let size = "\(Int(abs(end.x - s.x))) × \(Int(abs(end.y - s.y))) pt"
+            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(size, forType: .string)
+            done(global(s), false)
+        } else { done(global(end), false) }
+        dragStart = nil
+    }
+    override func keyDown(with e: NSEvent) { if e.keyCode == 53 { done(nil, true) } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.black.withAlphaComponent(0.04).setFill(); bounds.fill()
+        NSColor.systemRed.setStroke()
+        let h = NSBezierPath(); h.move(to: CGPoint(x: 0, y: mouse.y)); h.line(to: CGPoint(x: bounds.width, y: mouse.y))
+        let v = NSBezierPath(); v.move(to: CGPoint(x: mouse.x, y: 0)); v.line(to: CGPoint(x: mouse.x, y: bounds.height))
+        h.lineWidth = 0.5; v.lineWidth = 0.5; h.stroke(); v.stroke()
+        if let s = dragStart {
+            let r = CGRect(x: min(s.x, mouse.x), y: min(s.y, mouse.y), width: abs(mouse.x - s.x), height: abs(mouse.y - s.y))
+            NSColor.systemBlue.withAlphaComponent(0.15).setFill(); r.fill()
+            NSColor.systemBlue.setStroke(); NSBezierPath(rect: r).stroke()
+        }
+        let g = global(mouse)
+        var label = "x \(Int(g.x))  y \(Int(g.y))"
+        if let s = dragStart { label += "   \(Int(abs(mouse.x - s.x))) × \(Int(abs(mouse.y - s.y)))" }
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.white]
+        let str = NSAttributedString(string: label, attributes: attrs)
+        let box = CGRect(x: mouse.x + 14, y: mouse.y - 32, width: str.size().width + 16, height: 24)
+        NSColor.black.withAlphaComponent(0.75).setFill(); NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6).fill()
+        str.draw(at: CGPoint(x: box.minX + 8, y: box.minY + 4))
+    }
+}
+
+struct CoordinatePickerTool: View {
+    @State private var overlay = CoordinateOverlay.shared
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassPanel {
+                HStack(spacing: 18) {
+                    Image(systemName: "scope").font(.system(size: 40)).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Pick a point anywhere on screen").font(.title3.weight(.semibold))
+                        Text("Click to record its coordinates (points, top-left origin). Drag to measure a width and height, which is also copied. Esc cancels.")
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Pick") { overlay.start() }.buttonStyle(.glassProminent).controlSize(.large)
+                }
+            }
+            if !overlay.picked.isEmpty {
+                GlassPanel(title: "Picked") {
+                    ForEach(Array(overlay.picked.prefix(20).enumerated()), id: \.offset) { _, p in
+                        ValueRow(label: p.1, value: "\(Int(p.0.x)), \(Int(p.0.y))")
+                    }
+                }
+            }
+        }
+    }
+}

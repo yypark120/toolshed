@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Toolshed</string>
+    <key>CFBundleDisplayName</key><string>Toolshed</string>
+    <key>CFBundleIdentifier</key><string>local.toolshed.app</string>
+    <key>CFBundleExecutable</key><string>Toolshed</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.1</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>26.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSMicrophoneUsageDescription</key><string>Toolshed records audio only when you use Record Audio or Record Screen.</string>
+    <key>NSCameraUsageDescription</key><string>Toolshed uses the camera only when you scan a document.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>Toolshed transcribes audio on this Mac. Nothing is uploaded.</string>
+</dict>
+</plist>

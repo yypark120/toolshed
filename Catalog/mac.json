@@ -1,0 +1,609 @@
+{
+  "category": "mac",
+  "tools": [
+    {
+      "id": "speed-test",
+      "name": "Network Speed Test",
+      "symbol": "speedometer",
+      "summary": "Test your internet speed with macOS's built-in networkQuality.",
+      "accepts": [],
+      "keywords": [
+        "speed",
+        "test",
+        "bandwidth",
+        "latency",
+        "ping",
+        "slow",
+        "fast",
+        "mbps",
+        "upload",
+        "download"
+      ],
+      "objects": [
+        "internet",
+        "network",
+        "wifi",
+        "connection",
+        "ethernet"
+      ],
+      "excludes": [
+        "video",
+        "disk",
+        "slower",
+        "faster",
+        "password",
+        "youtube"
+      ],
+      "phrases": [
+        "test my internet speed",
+        "how fast is my wifi",
+        "check network speed",
+        "is my internet slow",
+        "run a speed test",
+        "check my ping",
+        "measure download and upload speed",
+        "test my connection"
+      ]
+    },
+    {
+      "id": "clipboard-history",
+      "name": "Clipboard History",
+      "symbol": "doc.on.clipboard",
+      "summary": "Keep a searchable history of everything you copy.",
+      "accepts": [],
+      "keywords": [
+        "clipboard",
+        "copy",
+        "copied",
+        "paste",
+        "history",
+        "previous",
+        "earlier",
+        "lost"
+      ],
+      "objects": [
+        "text",
+        "clipboard",
+        "image"
+      ],
+      "excludes": [
+        "pdf",
+        "video",
+        "screen"
+      ],
+      "phrases": [
+        "see my clipboard history",
+        "find something i copied earlier",
+        "paste something i copied before",
+        "clipboard manager",
+        "get back text i copied",
+        "what did i copy",
+        "keep history of copied items",
+        "i overwrote my clipboard"
+      ]
+    },
+    {
+      "id": "storage-explorer",
+      "name": "Storage Explorer",
+      "symbol": "internaldrive",
+      "summary": "See what's taking up disk space and clean it up.",
+      "accepts": [
+        "public.folder"
+      ],
+      "keywords": [
+        "storage",
+        "space",
+        "full",
+        "free",
+        "big",
+        "large",
+        "largest",
+        "taking",
+        "usage",
+        "gigabytes",
+        "gb",
+        "clean"
+      ],
+      "objects": [
+        "disk",
+        "mac",
+        "file",
+        "folder",
+        "ssd"
+      ],
+      "excludes": [
+        "video",
+        "pdf",
+        "image",
+        "speed",
+        "duplicate",
+        "eject"
+      ],
+      "phrases": [
+        "free up storage",
+        "what's taking up space on my mac",
+        "my disk is full",
+        "find large files",
+        "see disk usage",
+        "clean up my mac",
+        "find the biggest folders",
+        "why is my storage full",
+        "free up space on my ssd"
+      ]
+    },
+    {
+      "id": "wifi-password",
+      "name": "Wi-Fi Password & QR",
+      "symbol": "wifi",
+      "summary": "Show saved Wi-Fi passwords and share them as a QR code.",
+      "accepts": [],
+      "keywords": [
+        "password",
+        "share",
+        "show",
+        "forgot",
+        "saved",
+        "network",
+        "guest",
+        "join"
+      ],
+      "objects": [
+        "wifi",
+        "network",
+        "router",
+        "qr"
+      ],
+      "excludes": [
+        "pdf",
+        "speed",
+        "generate",
+        "random"
+      ],
+      "phrases": [
+        "show my wifi password",
+        "what is the wifi password",
+        "share wifi with a guest",
+        "make a qr code for my wifi",
+        "find a saved wifi password",
+        "i forgot the wifi password",
+        "let a friend join my wifi",
+        "see passwords for networks i joined"
+      ]
+    },
+    {
+      "id": "disk-speed",
+      "name": "Disk Speed Test",
+      "symbol": "externaldrive.badge.checkmark",
+      "summary": "Measure read and write speed of drives.",
+      "accepts": [],
+      "keywords": [
+        "speed",
+        "test",
+        "read",
+        "write",
+        "benchmark",
+        "fast",
+        "slow",
+        "mb/s",
+        "performance"
+      ],
+      "objects": [
+        "disk",
+        "ssd",
+        "drive",
+        "usb"
+      ],
+      "excludes": [
+        "internet",
+        "wifi",
+        "network",
+        "video",
+        "storage"
+      ],
+      "phrases": [
+        "test disk speed",
+        "how fast is my ssd",
+        "benchmark an external drive",
+        "check read and write speed",
+        "is my usb drive slow",
+        "test my hard drive speed",
+        "measure ssd performance"
+      ]
+    },
+    {
+      "id": "battery-health",
+      "name": "Battery Health",
+      "symbol": "battery.75percent",
+      "summary": "See battery health, cycle count and capacity.",
+      "accepts": [],
+      "keywords": [
+        "battery",
+        "health",
+        "cycle",
+        "cycles",
+        "capacity",
+        "condition",
+        "charge",
+        "wear",
+        "draining",
+        "life"
+      ],
+      "objects": [
+        "battery",
+        "macbook",
+        "laptop"
+      ],
+      "excludes": [
+        "video",
+        "pdf"
+      ],
+      "phrases": [
+        "check battery health",
+        "how many cycles does my battery have",
+        "battery capacity",
+        "is my battery dying",
+        "battery cycle count",
+        "how worn is my macbook battery",
+        "why is my battery draining",
+        "should i replace my battery"
+      ]
+    },
+    {
+      "id": "keep-awake",
+      "name": "Keep Awake",
+      "symbol": "cup.and.saucer",
+      "summary": "Stop your Mac from sleeping for a while.",
+      "accepts": [],
+      "keywords": [
+        "awake",
+        "sleep",
+        "sleeping",
+        "prevent",
+        "stop",
+        "stay",
+        "on",
+        "dim",
+        "lock",
+        "idle",
+        "amphetamine"
+      ],
+      "objects": [
+        "mac",
+        "screen",
+        "display",
+        "laptop"
+      ],
+      "excludes": [
+        "video",
+        "pdf",
+        "keyboard"
+      ],
+      "phrases": [
+        "keep my mac awake",
+        "stop my mac from sleeping",
+        "prevent sleep",
+        "keep the screen on",
+        "don't let my mac go to sleep during a download",
+        "stop the screen from dimming",
+        "keep my laptop awake for an hour",
+        "my mac keeps locking"
+      ]
+    },
+    {
+      "id": "uninstall-app",
+      "name": "Uninstall App",
+      "symbol": "xmark.app",
+      "summary": "Remove an app and its leftover files.",
+      "accepts": [
+        "com.apple.application-bundle"
+      ],
+      "keywords": [
+        "uninstall",
+        "remove",
+        "delete",
+        "leftover",
+        "leftovers",
+        "completely",
+        "clean",
+        "trash"
+      ],
+      "objects": [
+        "app"
+      ],
+      "excludes": [
+        "pdf",
+        "image",
+        "video",
+        "page",
+        "duplicate",
+        "metadata",
+        "background"
+      ],
+      "phrases": [
+        "uninstall an app",
+        "remove an app completely",
+        "delete an app and its files",
+        "get rid of app leftovers",
+        "fully uninstall a program",
+        "remove an application",
+        "clean up after deleting an app"
+      ]
+    },
+    {
+      "id": "clean-keyboard",
+      "name": "Clean Keyboard",
+      "symbol": "keyboard",
+      "summary": "Lock the keyboard and trackpad while you wipe them.",
+      "accepts": [],
+      "keywords": [
+        "clean",
+        "wipe",
+        "lock",
+        "disable",
+        "keyboard",
+        "trackpad",
+        "dust",
+        "crumbs",
+        "cat"
+      ],
+      "objects": [
+        "keyboard",
+        "trackpad",
+        "keys"
+      ],
+      "excludes": [
+        "clipboard",
+        "pdf",
+        "video"
+      ],
+      "phrases": [
+        "clean my keyboard",
+        "lock the keyboard so i can wipe it",
+        "disable keys temporarily",
+        "wipe my keyboard without typing",
+        "lock the trackpad while cleaning",
+        "stop my cat from typing"
+      ]
+    },
+    {
+      "id": "eject-disks",
+      "name": "Eject All Disks",
+      "symbol": "eject",
+      "summary": "Safely eject every external drive at once.",
+      "accepts": [],
+      "keywords": [
+        "eject",
+        "unmount",
+        "safely",
+        "all",
+        "remove",
+        "unplug"
+      ],
+      "objects": [
+        "disk",
+        "usb",
+        "sd",
+        "card",
+        "drive",
+        "dmg",
+        "volume"
+      ],
+      "excludes": [
+        "app",
+        "pdf",
+        "video",
+        "image"
+      ],
+      "phrases": [
+        "eject all disks",
+        "unmount every drive",
+        "safely remove usb drives",
+        "eject everything before unplugging",
+        "eject my sd card",
+        "unmount all volumes",
+        "disk not ejected properly"
+      ]
+    },
+    {
+      "id": "fix-damaged-app",
+      "name": "Fix “App Is Damaged”",
+      "symbol": "bandage",
+      "summary": "Clear the quarantine flag on apps macOS calls damaged.",
+      "accepts": [
+        "com.apple.application-bundle"
+      ],
+      "keywords": [
+        "damaged",
+        "broken",
+        "quarantine",
+        "gatekeeper",
+        "unidentified",
+        "developer",
+        "trash",
+        "open",
+        "blocked",
+        "fix"
+      ],
+      "objects": [
+        "app"
+      ],
+      "excludes": [
+        "pdf",
+        "image",
+        "video",
+        "uninstall"
+      ],
+      "phrases": [
+        "app is damaged and can't be opened",
+        "fix app is damaged error",
+        "macos says move to trash",
+        "app from unidentified developer won't open",
+        "remove quarantine from an app",
+        "gatekeeper is blocking an app",
+        "open an app that macos blocked"
+      ]
+    },
+    {
+      "id": "reset-permissions",
+      "name": "Reset Permissions",
+      "symbol": "hand.raised.slash",
+      "summary": "Reset an app's camera, mic, screen recording and other privacy permissions.",
+      "accepts": [
+        "com.apple.application-bundle"
+      ],
+      "keywords": [
+        "permission",
+        "permissions",
+        "privacy",
+        "reset",
+        "access",
+        "allow",
+        "camera",
+        "mic",
+        "accessibility",
+        "prompt",
+        "tcc"
+      ],
+      "objects": [
+        "app",
+        "camera",
+        "mic",
+        "screen"
+      ],
+      "excludes": [
+        "pdf",
+        "image",
+        "video",
+        "password"
+      ],
+      "phrases": [
+        "reset app permissions",
+        "app won't ask for camera access",
+        "reset microphone permission",
+        "fix screen recording permission",
+        "make an app ask for permission again",
+        "reset privacy settings for an app",
+        "app can't access my camera"
+      ]
+    },
+    {
+      "id": "hidden-settings",
+      "name": "Hidden Settings",
+      "symbol": "slider.horizontal.3",
+      "summary": "Toggle hidden macOS preferences (Dock, Finder, screenshots…).",
+      "accepts": [],
+      "keywords": [
+        "hidden",
+        "secret",
+        "tweak",
+        "setting",
+        "settings",
+        "defaults",
+        "dock",
+        "finder",
+        "show",
+        "extensions",
+        "customize",
+        "files"
+      ],
+      "objects": [
+        "mac",
+        "dock",
+        "finder",
+        "screenshot",
+        "menu"
+      ],
+      "excludes": [
+        "pdf",
+        "video",
+        "permission"
+      ],
+      "phrases": [
+        "change hidden mac settings",
+        "show hidden files in finder",
+        "make the dock show faster",
+        "change where screenshots are saved",
+        "remove the dock delay",
+        "show file extensions",
+        "change screenshot format to jpg",
+        "secret macos tweaks",
+        "stop screenshots having shadows"
+      ]
+    },
+    {
+      "id": "display-control",
+      "name": "Display Control",
+      "symbol": "sun.max",
+      "summary": "Control external monitor brightness and volume.",
+      "accepts": [],
+      "keywords": [
+        "brightness",
+        "bright",
+        "dim",
+        "dimmer",
+        "brighter",
+        "volume",
+        "contrast",
+        "ddc",
+        "external"
+      ],
+      "objects": [
+        "display",
+        "screen"
+      ],
+      "excludes": [
+        "pdf",
+        "video",
+        "deadpixel",
+        "awake"
+      ],
+      "phrases": [
+        "change external monitor brightness",
+        "dim my second display",
+        "control monitor brightness from my mac",
+        "my monitor brightness keys don't work",
+        "make my external screen brighter",
+        "change monitor volume"
+      ]
+    },
+    {
+      "id": "mouse-fixes",
+      "name": "Mouse Fixes",
+      "symbol": "computermouse",
+      "summary": "Reverse mouse scrolling separately from the trackpad, smooth scrolling and more.",
+      "accepts": [],
+      "keywords": [
+        "mouse",
+        "scroll",
+        "scrolling",
+        "reverse",
+        "natural",
+        "direction",
+        "wheel",
+        "backwards",
+        "invert",
+        "acceleration",
+        "smooth"
+      ],
+      "objects": [
+        "mouse",
+        "trackpad",
+        "wheel"
+      ],
+      "excludes": [
+        "pdf",
+        "video",
+        "screenshot"
+      ],
+      "phrases": [
+        "reverse mouse scroll",
+        "change scroll direction for mouse only",
+        "mouse scrolls the wrong way",
+        "natural scrolling for trackpad but not mouse",
+        "invert scroll wheel",
+        "turn off mouse acceleration",
+        "make mouse scrolling smooth"
+      ]
+    }
+  ]
+}

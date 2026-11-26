@@ -1,0 +1,518 @@
+import SwiftUI
+import CryptoKit
+import UniformTypeIdentifiers
+
+// MARK: - JSON formatter
+
+struct JSONFormatterTool: View {
+    enum Mode: String, CaseIterable { case pretty = "Pretty", minify = "Minify" }
+    @State private var input = ""
+    @State private var mode: Mode = .pretty
+    @State private var sortKeys = false
+
+    var body: some View {
+        let (output, isError) = Self.format(input, mode: mode, sortKeys: sortKeys)
+        TextIOView(input: $input, output: output, outputLabel: isError ? "Invalid JSON" : "Output", isError: isError) {
+            HStack {
+                Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
+                    .pickerStyle(.segmented).frame(width: 200)
+                Toggle("Sort keys", isOn: $sortKeys)
+            }
+        }
+    }
+
+    static func format(_ s: String, mode: Mode, sortKeys: Bool) -> (String, Bool) {
+        guard !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return ("", false) }
+        do {
+            let obj = try JSONSerialization.jsonObject(with: Data(s.utf8), options: [.fragmentsAllowed, .json5Allowed])
+            var opts: JSONSerialization.WritingOptions = [.withoutEscapingSlashes, .fragmentsAllowed]
+            if mode == .pretty { opts.insert(.prettyPrinted) }
+            if sortKeys { opts.insert(.sortedKeys) }
+            let data = try JSONSerialization.data(withJSONObject: obj, options: opts)
+            return (String(decoding: data, as: UTF8.self), false)
+        } catch {
+            let ns = error as NSError
+            return ((ns.userInfo[NSDebugDescriptionErrorKey] as? String) ?? error.localizedDescription, true)
+        }
+    }
+}
+
+// MARK: - Base64
+
+struct Base64Tool: View {
+    @State private var input = ""
+    @State private var decode = false
+    @State private var urlSafe = false
+
+    var body: some View {
+        let result = Self.convert(input, decode: decode, urlSafe: urlSafe)
+        TextIOView(input: $input, output: result ?? "Not valid Base64", isError: result == nil) {
+            HStack {
+                Picker("", selection: $decode) { Text("Encode").tag(false); Text("Decode").tag(true) }
+                    .pickerStyle(.segmented).frame(width: 200)
+                Toggle("URL-safe", isOn: $urlSafe)
+            }
+        }
+    }
+
+    static func convert(_ s: String, decode: Bool, urlSafe: Bool) -> String? {
+        if !decode {
+            var out = Data(s.utf8).base64EncodedString()
+            if urlSafe {
+                out = out.replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                    .replacingOccurrences(of: "=", with: "")
+            }
+            return out
+        }
+        guard let data = base64Data(s) else { return s.isEmpty ? "" : nil }
+        return String(data: data, encoding: .utf8) ?? "(\(data.count) bytes of binary data)"
+    }
+
+    /// Accepts standard or URL-safe Base64, with or without padding/whitespace.
+    static func base64Data(_ s: String) -> Data? {
+        var t = s.filter { !$0.isWhitespace }.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while t.count % 4 != 0 { t += "=" }
+        return Data(base64Encoded: t)
+    }
+}
+
+// MARK: - Hash
+
+struct HashTool: View {
+    @State private var input = ""
+    @State private var fileURL: URL?
+    @State private var fileHashes: [(String, String)] = []
+    @State private var verify = ""
+
+    var body: some View {
+        let hashes = fileURL == nil ? Self.hashes(Data(input.utf8)) : fileHashes
+        VStack(spacing: 16) {
+            GlassPanel {
+                HStack {
+                    Text(fileURL == nil ? "Text" : "File").font(.headline)
+                    Spacer()
+                    if let fileURL {
+                        Text(fileURL.lastPathComponent).lineLimit(1)
+                        Button("Clear") { self.fileURL = nil }.buttonStyle(.glass)
+                    }
+                    Button("Hash a File…") {
+                        let panel = NSOpenPanel()
+                        if panel.runModal() == .OK, let url = panel.url { fileURL = url }
+                    }.buttonStyle(.glass)
+                }
+                if fileURL == nil { CodeEditor(text: $input).frame(minHeight: 100, maxHeight: 200) }
+            }
+            .dropDestination(for: URL.self) { urls, _ in fileURL = urls.first; return true }
+
+            GlassPanel(title: "Hashes") {
+                ForEach(hashes, id: \.0) { ValueRow(label: $0.0, value: $0.1) }
+                TextField("Paste an expected checksum to verify", text: $verify).textFieldStyle(.roundedBorder)
+                if !verify.isEmpty {
+                    let match = hashes.first { $0.1.caseInsensitiveCompare(verify.trimmingCharacters(in: .whitespaces)) == .orderedSame }
+                    Label(match.map { "Matches \($0.0)" } ?? "No match", systemImage: match == nil ? "xmark.octagon" : "checkmark.seal")
+                        .foregroundStyle(match == nil ? .red : .green)
+                }
+            }
+        }
+        .task(id: fileURL) {
+            guard let fileURL else { return }
+            fileHashes = (try? await offMain { try Self.hashes(Data(contentsOf: fileURL, options: .mappedIfSafe)) }) ?? []
+        }
+    }
+
+    nonisolated static func hashes(_ data: Data) -> [(String, String)] {
+        func hex<D: Sequence>(_ d: D) -> String where D.Element == UInt8 { d.map { String(format: "%02x", $0) }.joined() }
+        return [("MD5", hex(Insecure.MD5.hash(data: data))), ("SHA-1", hex(Insecure.SHA1.hash(data: data))),
+                ("SHA-256", hex(SHA256.hash(data: data))), ("SHA-512", hex(SHA512.hash(data: data)))]
+    }
+}
+
+// MARK: - UUID
+
+struct UUIDTool: View {
+    @State private var count = 5
+    @State private var uppercase = false
+    @State private var v7 = false
+    @State private var uuids: [String] = []
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassPanel {
+                HStack {
+                    Stepper("Count: \(count)", value: $count, in: 1...500)
+                    Picker("", selection: $v7) { Text("v4 (random)").tag(false); Text("v7 (time-ordered)").tag(true) }
+                        .pickerStyle(.segmented).frame(width: 260)
+                    Toggle("Uppercase", isOn: $uppercase)
+                    Spacer()
+                    Button("Generate") { generate() }.buttonStyle(.glassProminent)
+                }
+            }
+            GlassPanel {
+                HStack { Text("UUIDs").font(.headline); Spacer(); CopyButton(text: uuids.joined(separator: "\n")) }
+                Text(uuids.joined(separator: "\n")).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .onAppear(perform: generate)
+        .onChange(of: count) { generate() }
+        .onChange(of: uppercase) { generate() }
+        .onChange(of: v7) { generate() }
+    }
+
+    private func generate() {
+        uuids = (0..<count).map { _ in
+            let s = v7 ? Self.uuidV7() : UUID().uuidString
+            return uppercase ? s.uppercased() : s.lowercased()
+        }
+    }
+
+    static func uuidV7() -> String {
+        var bytes = withUnsafeBytes(of: UUID().uuid) { Array($0) }
+        let ms = UInt64(Date().timeIntervalSince1970 * 1000)
+        for i in 0..<6 { bytes[i] = UInt8((ms >> (8 * (5 - UInt64(i)))) & 0xFF) }
+        bytes[6] = (bytes[6] & 0x0F) | 0x70
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        let t = bytes.withUnsafeBytes { $0.load(as: uuid_t.self) }
+        return UUID(uuid: t).uuidString
+    }
+}
+
+// MARK: - JWT
+
+struct JWTTool: View {
+    @State private var token = ""
+
+    var body: some View {
+        let parts = token.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "Bearer ", with: "").split(separator: ".").map(String.init)
+        let header = parts.count > 0 ? Self.decode(parts[0]) : nil
+        let payload = parts.count > 1 ? Self.decode(parts[1]) : nil
+        VStack(spacing: 16) {
+            GlassPanel(title: "Token") { CodeEditor(text: $token).frame(minHeight: 90, maxHeight: 160) }
+            if !token.isEmpty && (header == nil || payload == nil) {
+                Text("That doesn't look like a JWT (header.payload.signature).").foregroundStyle(.red)
+            }
+            if let header { GlassPanel(title: "Header") { mono(header.text) } }
+            if let payload {
+                GlassPanel(title: "Payload") {
+                    mono(payload.text)
+                    ForEach(["iat", "nbf", "exp"], id: \.self) { key in
+                        if let t = payload.object?[key] as? Double {
+                            let date = Date(timeIntervalSince1970: t)
+                            ValueRow(label: key, value: date.formatted(date: .abbreviated, time: .standard)
+                                     + (key == "exp" ? (date < .now ? "  (expired)" : "  (valid)") : ""))
+                        }
+                    }
+                }
+            }
+            Text("The signature isn't verified; decoding happens locally.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func mono(_ s: String) -> some View {
+        Text(s).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    static func decode(_ part: String) -> (text: String, object: [String: Any]?)? {
+        guard let data = Base64Tool.base64Data(part),
+              let obj = try? JSONSerialization.jsonObject(with: data),
+              let pretty = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        else { return nil }
+        return (String(decoding: pretty, as: UTF8.self), obj as? [String: Any])
+    }
+}
+
+// MARK: - Timestamp
+
+struct TimestampTool: View {
+    @State private var input = String(Int(Date().timeIntervalSince1970))
+
+    var body: some View {
+        let date = Self.parse(input)
+        VStack(spacing: 16) {
+            GlassPanel(title: "Timestamp or date") {
+                HStack {
+                    TextField("1700000000, 1700000000000, or 2025-01-31T12:00:00Z", text: $input)
+                        .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                    Button("Now") { input = String(Int(Date().timeIntervalSince1970)) }.buttonStyle(.glass)
+                }
+            }
+            GlassPanel(title: "Conversions") {
+                if let date {
+                    ValueRow(label: "Unix (s)", value: String(Int(date.timeIntervalSince1970)))
+                    ValueRow(label: "Unix (ms)", value: String(Int64(date.timeIntervalSince1970 * 1000)))
+                    ValueRow(label: "ISO 8601", value: date.ISO8601Format())
+                    ValueRow(label: "Local", value: date.formatted(date: .complete, time: .complete))
+                    ValueRow(label: "Relative", value: date.formatted(.relative(presentation: .named)))
+                } else {
+                    Text("Can't read that as a timestamp or date.").foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    static func parse(_ s: String) -> Date? {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        if let n = Double(t) {
+            // Guess the unit from magnitude: s, ms, µs.
+            let secs = n > 1e14 ? n / 1e6 : n > 1e11 ? n / 1000 : n
+            return Date(timeIntervalSince1970: secs)
+        }
+        if let d = try? Date(t, strategy: .iso8601) { return d }
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
+        for fmt in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd", "MM/dd/yyyy"] {
+            f.dateFormat = fmt
+            if let d = f.date(from: t) { return d }
+        }
+        return nil
+    }
+}
+
+// MARK: - Clean links
+
+struct CleanLinksTool: View {
+    @State private var input = ""
+
+    var body: some View {
+        TextIOView(input: $input, output: Self.clean(input), inputLabel: "Text or links", outputLabel: "Cleaned")
+    }
+
+    static let trackers: Set<String> = [
+        "fbclid", "gclid", "gclsrc", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "igsh", "si", "yclid",
+        "_hsenc", "_hsmi", "mkt_tok", "oly_anon_id", "oly_enc_id", "vero_id", "wickedid", "twclid", "ttclid",
+        "ref_src", "ref_url", "spm", "share_id", "trk", "trkCampaign", "sc_campaign", "s_cid", "_ga", "_gl", "ved", "ei",
+    ]
+
+    static func clean(_ text: String) -> String {
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return text }
+        var result = text
+        let matches = detector.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        for match in matches.reversed() {
+            guard let range = Range(match.range, in: result), let url = match.url,
+                  var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
+            comps.queryItems = comps.queryItems?.filter { item in
+                let name = item.name.lowercased()
+                return !(name.hasPrefix("utm_") || trackers.contains(item.name) || trackers.contains(name))
+            }
+            if comps.queryItems?.isEmpty == true { comps.queryItems = nil }
+            // Amazon: /dp/ASIN is all that matters.
+            if comps.host?.contains("amazon.") == true, let asin = comps.path.range(of: #"/dp/[A-Z0-9]{10}"#, options: .regularExpression) {
+                comps.path = String(comps.path[asin]); comps.queryItems = nil
+            }
+            if let cleaned = comps.string { result.replaceSubrange(range, with: cleaned) }
+        }
+        return result
+    }
+}
+
+// MARK: - Unicode inspector
+
+struct UnicodeTool: View {
+    @State private var input = "Hello 👋🏽\u{200B}!"
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassPanel(title: "Text") { CodeEditor(text: $input).frame(minHeight: 80, maxHeight: 140) }
+            GlassPanel(title: "\(input.unicodeScalars.count) code points in \(input.count) characters") {
+                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+                    ForEach(Array(input.unicodeScalars.prefix(400).enumerated()), id: \.offset) { _, scalar in
+                        let invisible = scalar.properties.generalCategory == .format || scalar.properties.isWhitespace
+                        GridRow {
+                            Text(invisible ? "␣" : String(scalar)).font(.title3).frame(width: 30)
+                                .foregroundStyle(invisible ? .orange : .primary)
+                            Text(String(format: "U+%04X", scalar.value)).font(.system(.body, design: .monospaced))
+                            Text(scalar.properties.name ?? scalar.properties.nameAlias ?? "–").font(.callout)
+                            Text(scalar.utf8.map { String(format: "%02X", $0) }.joined(separator: " "))
+                                .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .textSelection(.enabled)
+            }
+        }
+    }
+}
+
+// MARK: - Lorem ipsum
+
+struct LoremTool: View {
+    @State private var paragraphs = 3
+    @State private var seed = 0
+
+    static let words = """
+    lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore \
+    magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo consequat \
+    duis aute irure in reprehenderit voluptate velit esse cillum fugiat nulla pariatur excepteur sint occaecat \
+    cupidatat non proident sunt culpa qui officia deserunt mollit anim id est laborum
+    """.split(separator: " ").map(String.init)
+
+    var body: some View {
+        let text = Self.generate(paragraphs: paragraphs, seed: seed)
+        VStack(spacing: 16) {
+            GlassPanel {
+                HStack {
+                    Stepper("Paragraphs: \(paragraphs)", value: $paragraphs, in: 1...50)
+                    Spacer()
+                    Button("Shuffle") { seed += 1 }.buttonStyle(.glass)
+                    CopyButton(text: text)
+                }
+            }
+            GlassPanel { Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+        }
+    }
+
+    static func generate(paragraphs: Int, seed: Int) -> String {
+        var rng = SplitMix(seed: UInt64(seed))
+        return (0..<paragraphs).map { p in
+            (0..<Int.random(in: 4...7, using: &rng)).map { s in
+                var w = (0..<Int.random(in: 7...14, using: &rng)).map { _ in words.randomElement(using: &rng)! }
+                if p == 0 && s == 0 && seed == 0 { w = Array(words.prefix(8)) }
+                return w.joined(separator: " ").prefix(1).uppercased() + w.joined(separator: " ").dropFirst() + "."
+            }.joined(separator: " ")
+        }.joined(separator: "\n\n")
+    }
+
+    struct SplitMix: RandomNumberGenerator {
+        var state: UInt64
+        init(seed: UInt64) { state = seed &+ 0x9E3779B97F4A7C15 }
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+    }
+}
+
+// MARK: - Password generator
+
+struct PasswordTool: View {
+    @State private var length = 20.0
+    @State private var symbols = true
+    @State private var digits = true
+    @State private var avoidSimilar = true
+    @State private var passphrase = false
+    @State private var password = ""
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassPanel {
+                HStack {
+                    Text(password).font(.system(size: 22, weight: .medium, design: .monospaced))
+                        .textSelection(.enabled).lineLimit(2)
+                    Spacer()
+                    Button("New", systemImage: "arrow.clockwise") { generate() }.buttonStyle(.glass)
+                    CopyButton(text: password)
+                }
+            }
+            GlassPanel(title: "Options") {
+                Picker("", selection: $passphrase) { Text("Characters").tag(false); Text("Passphrase").tag(true) }
+                    .pickerStyle(.segmented).frame(width: 260)
+                Slider(value: $length, in: passphrase ? 3...10 : 8...64, step: 1) {
+                    Text(passphrase ? "\(Int(length)) words" : "\(Int(length)) characters")
+                }
+                if !passphrase {
+                    Toggle("Numbers", isOn: $digits)
+                    Toggle("Symbols", isOn: $symbols)
+                    Toggle("Avoid look-alikes (0/O, 1/l/I)", isOn: $avoidSimilar)
+                }
+                Text("Generated with the system's secure random number generator. Never stored or logged.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .onAppear(perform: generate)
+        .onChange(of: length) { generate() }
+        .onChange(of: symbols) { generate() }
+        .onChange(of: digits) { generate() }
+        .onChange(of: avoidSimilar) { generate() }
+        .onChange(of: passphrase) { length = passphrase ? 5 : 20; generate() }
+    }
+
+    private func generate() {
+        var rng = SystemRandomNumberGenerator()
+        if passphrase {
+            let list = LoremTool.words.filter { $0.count >= 4 }
+            password = (0..<Int(length)).map { _ in list.randomElement(using: &rng)! }.joined(separator: "-")
+                + "-\(Int.random(in: 10...99, using: &rng))"
+            return
+        }
+        var pool = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        if digits { pool += Array("0123456789") }
+        if symbols { pool += Array("!@#$%^&*-_=+?") }
+        if avoidSimilar { pool.removeAll { "0O1lI".contains($0) } }
+        password = String((0..<Int(length)).map { _ in pool.randomElement(using: &rng)! })
+    }
+}
+
+// MARK: - CSV ↔ JSON
+
+struct CSVJSONTool: View {
+    @State private var input = "name,age\nAda,36\nLinus,28"
+
+    var body: some View {
+        let looksLikeJSON = input.trimmingCharacters(in: .whitespacesAndNewlines).first.map { "[{".contains($0) } ?? false
+        let result = looksLikeJSON ? Self.jsonToCSV(input) : Self.csvToJSON(input)
+        TextIOView(input: $input, output: result.0,
+                   inputLabel: looksLikeJSON ? "JSON (detected)" : "CSV (detected)",
+                   outputLabel: looksLikeJSON ? "CSV" : "JSON", isError: result.1)
+    }
+
+    static func parseCSV(_ s: String) -> [[String]] {
+        var rows: [[String]] = [], row: [String] = [], field = "", quoted = false
+        var it = Array(s).makeIterator(), pending: Character? = nil
+        func next() -> Character? { if let p = pending { pending = nil; return p }; return it.next() }
+        while let c = next() {
+            if quoted {
+                if c == "\"" { if let n = next() { if n == "\"" { field.append("\"") } else { quoted = false; pending = n } } else { quoted = false } }
+                else { field.append(c) }
+            } else {
+                switch c {
+                case "\"": quoted = true
+                case ",": row.append(field); field = ""
+                case "\n", "\r\n", "\r": row.append(field); rows.append(row); row = []; field = ""
+                default: field.append(c)
+                }
+            }
+        }
+        if !field.isEmpty || !row.isEmpty { row.append(field); rows.append(row) }
+        return rows.filter { !($0.count == 1 && $0[0].isEmpty) }
+    }
+
+    static func csvToJSON(_ s: String) -> (String, Bool) {
+        let rows = parseCSV(s)
+        guard let header = rows.first else { return ("", false) }
+        let objects: [[String: Any]] = rows.dropFirst().map { row in
+            var obj: [String: Any] = [:]
+            for (i, key) in header.enumerated() {
+                let v = i < row.count ? row[i] : ""
+                obj[key] = Double(v).map { $0.truncatingRemainder(dividingBy: 1) == 0 && abs($0) < 1e15 ? Int($0) as Any : $0 as Any } ?? v
+            }
+            return obj
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else {
+            return ("Couldn't convert.", true)
+        }
+        return (String(decoding: data, as: UTF8.self), false)
+    }
+
+    static func jsonToCSV(_ s: String) -> (String, Bool) {
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(s.utf8)) else { return ("Invalid JSON.", true) }
+        let rows = (obj as? [[String: Any]]) ?? ((obj as? [String: Any]).map { [$0] } ?? [])
+        guard !rows.isEmpty else { return ("Expected an array of objects.", true) }
+        var keys: [String] = []
+        for r in rows { for k in r.keys.sorted() where !keys.contains(k) { keys.append(k) } }
+        func esc(_ v: Any?) -> String {
+            guard let v, !(v is NSNull) else { return "" }
+            var str: String
+            if let n = v as? NSNumber { str = n.stringValue }
+            else if let s = v as? String { str = s }
+            else if let d = try? JSONSerialization.data(withJSONObject: v) { str = String(decoding: d, as: UTF8.self) }
+            else { str = "\(v)" }
+            if str.contains(where: { ",\"\n\r".contains($0) }) { str = "\"" + str.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+            return str
+        }
+        let lines = [keys.map { esc($0) }.joined(separator: ",")] + rows.map { r in keys.map { esc(r[$0]) }.joined(separator: ",") }
+        return (lines.joined(separator: "\n"), false)
+    }
+}

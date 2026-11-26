@@ -1,0 +1,545 @@
+import SwiftUI
+import AVFoundation
+import ScreenCaptureKit
+import Speech
+import Translation
+import UniformTypeIdentifiers
+
+// MARK: - Beautify screenshot
+
+struct BeautifyScreenshotTool: View {
+    nonisolated static let backgrounds: [(String, [NSColor])] = [
+        ("Sky", [.systemBlue, .systemTeal]), ("Sunset", [.systemOrange, .systemPink]), ("Grape", [.systemPurple, .systemIndigo]),
+        ("Mint", [.systemMint, .systemGreen]), ("Graphite", [NSColor(white: 0.25, alpha: 1), NSColor(white: 0.08, alpha: 1)]),
+        ("Paper", [NSColor(white: 0.97, alpha: 1), NSColor(white: 0.88, alpha: 1)]),
+    ]
+    @State var files: [URL]
+    @State private var background = 0
+    @State private var padding = 0.08
+    @State private var radius = 14.0
+    @State private var shadow = true
+    @State private var preview: NSImage?
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if let preview {
+                GlassPanel(title: "Preview") {
+                    Image(nsImage: preview).resizable().scaledToFit().frame(maxHeight: 300).frame(maxWidth: .infinity)
+                }
+            }
+            FileBatchView(accepted: [.image], actionTitle: "Beautify", files: $files) {
+                HStack {
+                    ForEach(Self.backgrounds.indices, id: \.self) { i in
+                        Button { background = i } label: {
+                            Circle().fill(LinearGradient(colors: Self.backgrounds[i].1.map(Color.init), startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 30, height: 30)
+                                .overlay(Circle().strokeBorder(background == i ? Color.accentColor : .clear, lineWidth: 3))
+                        }.buttonStyle(.plain).help(Self.backgrounds[i].0)
+                    }
+                }
+                Slider(value: $padding, in: 0.02...0.25) { Text("Padding") }
+                Slider(value: $radius, in: 0...40) { Text("Corners") }
+                Toggle("Shadow", isOn: $shadow)
+            } process: { [background, padding, radius, shadow] url in
+                try await offMain {
+                    let out = OutputPath.beside(url, suffix: " pretty", ext: "png")
+                    try ImageFile.write(try Self.render(try ImageFile.load(url), background: background, padding: padding,
+                                                        radius: radius, shadow: shadow), to: out, type: .png)
+                    return out
+                }
+            }
+        }
+        .task(id: "\(files.first?.path ?? "")\(background)\(padding)\(radius)\(shadow)") {
+            guard let url = files.first, let image = try? ImageFile.load(url, maxPixel: 900),
+                  let cg = try? Self.render(image, background: background, padding: padding, radius: radius * 900 / Double(max(image.width, image.height, 900)), shadow: shadow)
+            else { preview = nil; return }
+            preview = NSImage(cgImage: cg, size: .zero)
+        }
+    }
+
+    nonisolated static func render(_ image: CGImage, background: Int, padding: Double, radius: Double, shadow: Bool) throws -> CGImage {
+        let w = Double(image.width), h = Double(image.height)
+        let pad = max(w, h) * padding
+        let size = CGSize(width: w + 2 * pad, height: h + 2 * pad)
+        guard let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { throw ToolError("Image too large.") }
+        let colors = backgrounds[background].1.map { $0.usingColorSpace(.sRGB)!.cgColor } as CFArray
+        let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors, locations: [0, 1])!
+        ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: size.width, y: 0), options: [])
+        let rect = CGRect(x: pad, y: pad, width: w, height: h)
+        let r = min(radius * max(w, h) / 900, min(w, h) / 2)
+        let path = CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
+        if shadow {
+            ctx.saveGState()
+            ctx.setShadow(offset: CGSize(width: 0, height: -pad * 0.12), blur: pad * 0.45, color: CGColor(gray: 0, alpha: 0.4))
+            ctx.addPath(path); ctx.setFillColor(.white); ctx.fillPath()
+            ctx.restoreGState()
+        }
+        ctx.addPath(path); ctx.clip()
+        ctx.draw(image, in: rect)
+        guard let out = ctx.makeImage() else { throw ToolError("Couldn't render.") }
+        return out
+    }
+}
+
+// MARK: - Transcribe (on-device speech recognition)
+
+struct TranscribeTool: View {
+    @State var files: [URL]
+    @State private var localeID = Locale.current.identifier
+    @State private var text = ""
+    @State private var segments: [SFTranscriptionSegment] = []
+    @State private var running = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(spacing: 16) {
+            FileBatchView(accepted: [.audio, .movie], actionTitle: "Transcribe", allowsMultiple: false, files: $files) {
+                Picker("Language", selection: $localeID) {
+                    ForEach(SFSpeechRecognizer.supportedLocales().sorted { $0.identifier < $1.identifier }, id: \.identifier) { l in
+                        Text(Locale.current.localizedString(forIdentifier: l.identifier) ?? l.identifier).tag(l.identifier)
+                    }
+                }
+                Text("Runs on this Mac when the language supports on-device recognition (most major languages do).")
+                    .font(.caption).foregroundStyle(.secondary)
+            } process: { url in
+                try await transcribe(url)
+                return url
+            }
+            if running { ProgressView("Transcribing… long recordings take a while").frame(maxWidth: .infinity) }
+            if let error { Text(error).foregroundStyle(.red) }
+            if !text.isEmpty {
+                GlassPanel {
+                    HStack {
+                        Text("Transcript").font(.headline)
+                        Spacer()
+                        CopyButton(text: text)
+                        Button("Save .txt") { save(text, ext: "txt") }.buttonStyle(.glass)
+                        Button("Save Subtitles (.srt)") { save(Self.srt(segments), ext: "srt") }.buttonStyle(.glassProminent)
+                            .disabled(segments.isEmpty)
+                    }
+                    CodeEditor(text: $text).frame(minHeight: 260)
+                }
+            }
+        }
+    }
+
+    private func transcribe(_ url: URL) async throws {
+        running = true; error = nil
+        defer { running = false }
+        let status = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
+        guard status == .authorized else {
+            throw ToolError("Allow Speech Recognition for Toolshed in System Settings → Privacy & Security.")
+        }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeID)), recognizer.isAvailable else {
+            throw ToolError("Speech recognition isn't available for that language right now.")
+        }
+        // Speech wants an audio file; pull the soundtrack out of videos first.
+        var audio = url
+        var temp: URL?
+        if (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true {
+            let t = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-\(UUID().uuidString).m4a")
+            try await MediaExport.export(AVURLAsset(url: url), preset: AVAssetExportPresetAppleM4A, to: t, as: .m4a)
+            audio = t; temp = t
+        }
+        defer { if let temp { try? FileManager.default.removeItem(at: temp) } }
+
+        let request = SFSpeechURLRecognitionRequest(url: audio)
+        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+        request.addsPunctuation = true
+        request.shouldReportPartialResults = false
+        let result: SFSpeechRecognitionResult = try await withCheckedThrowingContinuation { c in
+            var done = false
+            recognizer.recognitionTask(with: request) { result, error in
+                guard !done else { return }
+                if let error { done = true; c.resume(throwing: error) }
+                else if let result, result.isFinal { done = true; c.resume(returning: result) }
+            }
+        }
+        text = result.bestTranscription.formattedString
+        segments = result.bestTranscription.segments
+        files = [url]
+    }
+
+    private func save(_ content: String, ext: String) {
+        guard let url = files.first else { return }
+        let out = OutputPath.beside(url, suffix: "", ext: ext)
+        do { try content.write(to: out, atomically: true, encoding: .utf8); NSWorkspace.shared.activateFileViewerSelecting([out]) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    /// Groups word segments into subtitle cues of up to ~8 words / 4 seconds.
+    static func srt(_ segments: [SFTranscriptionSegment]) -> String {
+        func stamp(_ t: Double) -> String {
+            let ms = Int((t * 1000).rounded())
+            return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+        }
+        var cues: [(Double, Double, [String])] = []
+        for s in segments {
+            if var last = cues.last, last.2.count < 8, s.timestamp + s.duration - last.0 < 4 {
+                last.1 = s.timestamp + s.duration; last.2.append(s.substring); cues[cues.count - 1] = last
+            } else {
+                cues.append((s.timestamp, s.timestamp + s.duration, [s.substring]))
+            }
+        }
+        return cues.enumerated().map { i, c in "\(i + 1)\n\(stamp(c.0)) --> \(stamp(c.1))\n\(c.2.joined(separator: " "))\n" }
+            .joined(separator: "\n")
+    }
+}
+
+// MARK: - Capture text from screen
+
+struct CaptureTextTool: View {
+    @State private var text = ""
+    @State private var error: String?
+    @State private var running = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassPanel {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Drag over any part of the screen").font(.headline)
+                        Text("The text in that area is copied to your clipboard. Press Esc to cancel.").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Select Area", systemImage: "rectangle.dashed") { Task { await capture() } }
+                        .buttonStyle(.glassProminent).controlSize(.large).disabled(running)
+                }
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+            if !text.isEmpty {
+                GlassPanel {
+                    HStack { Label("Copied to clipboard", systemImage: "checkmark.circle.fill").foregroundStyle(.green); Spacer(); CopyButton(text: text) }
+                    CodeEditor(text: $text).frame(minHeight: 200)
+                }
+            }
+        }
+    }
+
+    private func capture() async {
+        running = true; error = nil
+        defer { running = false }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-capture-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        do {
+            // macOS's own selection UI. Needs Screen Recording permission the first time.
+            try await Shell.run("/usr/sbin/screencapture", ["-i", "-x", file.path])
+            guard FileManager.default.fileExists(atPath: file.path) else { return }   // cancelled
+            let found = try await offMain { try OCR.recognize(try ImageFile.load(file)) }
+            guard !found.isEmpty else { error = "No text found in that area."; return }
+            text = found
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(found, forType: .string)
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+// MARK: - Translate (Apple's on-device Translation framework)
+
+struct TranslateTool: View {
+    @State private var input = ""
+    @State private var output = ""
+    @State private var source = ""          // "" = detect
+    @State private var target = Locale.current.language.languageCode?.identifier ?? "en"
+    @State private var languages: [Locale.Language] = []
+    @State private var config: TranslationSession.Configuration?
+    @State private var error: String?
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassPanel {
+                HStack {
+                    Picker("From", selection: $source) {
+                        Text("Detect").tag("")
+                        ForEach(languages, id: \.minimalIdentifier) { Text(name($0)).tag($0.minimalIdentifier) }
+                    }
+                    Image(systemName: "arrow.right")
+                    Picker("To", selection: $target) {
+                        ForEach(languages, id: \.minimalIdentifier) { Text(name($0)).tag($0.minimalIdentifier) }
+                    }
+                    Spacer()
+                    Button("Translate") { translate() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
+                        .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                Text("Runs on this Mac. The first time you use a language pair, macOS offers to download it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            TextIOView(input: $input, output: output, inputLabel: "Text", outputLabel: "Translation", isError: error != nil)
+            if let error { Text(error).foregroundStyle(.red) }
+        }
+        .translationTask(config) { session in
+            do { output = try await session.translate(input).targetText; error = nil }
+            catch { self.error = error.localizedDescription }
+        }
+        .task {
+            languages = await LanguageAvailability().supportedLanguages.sorted { name($0) < name($1) }
+        }
+    }
+
+    private func name(_ l: Locale.Language) -> String {
+        Locale.current.localizedString(forIdentifier: l.minimalIdentifier) ?? l.minimalIdentifier
+    }
+
+    private func translate() {
+        let src = source.isEmpty ? nil : Locale.Language(identifier: source)
+        let dst = Locale.Language(identifier: target)
+        if config?.source == src, config?.target == dst { config?.invalidate() }
+        else { config = TranslationSession.Configuration(source: src, target: dst) }
+    }
+}
+
+// MARK: - Text to speech
+
+@MainActor @Observable
+final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
+    let synth = AVSpeechSynthesizer()
+    var speaking = false
+    override init() { super.init(); synth.delegate = self }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { Task { @MainActor in speaking = false } }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { Task { @MainActor in speaking = false } }
+}
+
+struct TextToSpeechTool: View {
+    @State private var text = ""
+    @State private var voiceID = AVSpeechSynthesisVoice(language: Locale.current.identifier.replacingOccurrences(of: "_", with: "-"))?.identifier ?? ""
+    @State private var rate = 0.5
+    @State private var speaker = Speaker()
+    @State private var message: String?
+
+    var voices: [AVSpeechSynthesisVoice] {
+        let lang = Locale.current.language.languageCode?.identifier ?? "en"
+        return AVSpeechSynthesisVoice.speechVoices().sorted {
+            ($0.language.hasPrefix(lang) ? 0 : 1, $0.quality == .premium ? 0 : $0.quality == .enhanced ? 1 : 2, $0.name)
+                < ($1.language.hasPrefix(lang) ? 0 : 1, $1.quality == .premium ? 0 : $1.quality == .enhanced ? 1 : 2, $1.name)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassPanel(title: "Text") { CodeEditor(text: $text).frame(minHeight: 220) }
+            GlassPanel {
+                Picker("Voice", selection: $voiceID) {
+                    ForEach(voices, id: \.identifier) { v in
+                        Text("\(v.name) (\(v.language))\(v.quality == .premium ? " · Premium" : v.quality == .enhanced ? " · Enhanced" : "")").tag(v.identifier)
+                    }
+                }
+                Slider(value: $rate, in: 0.2...0.7) { Text("Speed") }
+                HStack {
+                    Text("More natural voices: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if let message { Text(message).foregroundStyle(.secondary) }
+                    Button("Save as Audio…") { Task { await export() } }.buttonStyle(.glass).disabled(text.isEmpty)
+                    Button(speaker.speaking ? "Stop" : "Speak", systemImage: speaker.speaking ? "stop.fill" : "play.fill") { toggle() }
+                        .buttonStyle(.glassProminent).controlSize(.large).disabled(text.isEmpty)
+                }
+            }
+        }
+    }
+
+    private func toggle() {
+        if speaker.speaking { speaker.synth.stopSpeaking(at: .immediate); return }
+        let u = AVSpeechUtterance(string: text)
+        u.voice = AVSpeechSynthesisVoice(identifier: voiceID)
+        u.rate = Float(rate)
+        speaker.speaking = true
+        speaker.synth.speak(u)
+    }
+
+    /// Uses macOS's `say` to render the same voice to an .m4a file.
+    private func export() async {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.mpeg4Audio]
+        panel.nameFieldStringValue = "Speech.m4a"
+        guard panel.runModal() == .OK, let out = panel.url else { return }
+        let input = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-tts-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: input) }
+        do {
+            try text.write(to: input, atomically: true, encoding: .utf8)
+            let name = AVSpeechSynthesisVoice(identifier: voiceID)?.name ?? "Samantha"
+            let wpm = Int(90 + rate * 300)   // AVSpeech 0.5 ≈ 240 wpm
+            try await Shell.run("/usr/bin/say", ["-v", name, "-r", "\(wpm)", "-o", out.path, "--data-format=aac", "-f", input.path])
+            message = "Saved"
+            NSWorkspace.shared.activateFileViewerSelecting([out])
+        } catch { message = error.localizedDescription }
+    }
+}
+
+// MARK: - Record audio
+
+@MainActor @Observable
+final class AudioRecorderModel {
+    var recorder: AVAudioRecorder?
+    var level: Float = 0
+    var elapsed: TimeInterval = 0
+    var lastFile: URL?
+    private var timer: Timer?
+
+    var isRecording: Bool { recorder?.isRecording == true }
+
+    static var folder: URL {
+        let dir = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask)[0].appendingPathComponent("Toolshed Recordings")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    func start() async throws {
+        guard await AVCaptureDevice.requestAccess(for: .audio) else {
+            throw ToolError("Allow Microphone access for Toolshed in System Settings → Privacy & Security.")
+        }
+        let name = "Recording \(Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "."))"
+        let url = OutputPath.named(name, in: Self.folder, ext: "m4a")
+        let r = try AVAudioRecorder(url: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+                                                         AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 128000])
+        r.isMeteringEnabled = true
+        guard r.record() else { throw ToolError("Couldn't start recording.") }
+        recorder = r; lastFile = url
+        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, let r = self.recorder, r.isRecording else { return }
+                r.updateMeters()
+                self.level = max(0, (r.averagePower(forChannel: 0) + 60) / 60)
+                self.elapsed = r.currentTime
+            }
+        }
+    }
+
+    func stop() {
+        recorder?.stop(); recorder = nil
+        timer?.invalidate(); timer = nil
+        level = 0
+    }
+}
+
+struct RecordAudioTool: View {
+    @State private var model = AudioRecorderModel()
+    @State private var error: String?
+
+    var body: some View {
+        GlassPanel {
+            HStack(spacing: 20) {
+                Button {
+                    if model.isRecording { model.stop() }
+                    else { Task { do { try await model.start(); error = nil } catch { self.error = error.localizedDescription } } }
+                } label: {
+                    Image(systemName: model.isRecording ? "stop.fill" : "mic.fill")
+                        .font(.system(size: 28)).frame(width: 70, height: 70)
+                }
+                .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(model.isRecording ? .red : .accentColor)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(model.isRecording ? Timecode.format(model.elapsed) : "Ready")
+                        .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
+                    ProgressView(value: Double(model.level)).frame(width: 260)
+                }
+                Spacer()
+            }
+            if let error { Text(error).foregroundStyle(.red) }
+            HStack {
+                Text("Saved to Music → Toolshed Recordings").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if let file = model.lastFile, !model.isRecording {
+                    Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
+                }
+            }
+        }
+        .onDisappear { model.stop() }
+    }
+}
+
+// MARK: - Record screen (ScreenCaptureKit)
+
+@MainActor @Observable
+final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
+    var displays: [SCDisplay] = []
+    var displayID: CGDirectDisplayID = 0
+    var systemAudio = true
+    var microphone = false
+    var showCursor = true
+    var recording = false
+    var started: Date?
+    var lastFile: URL?
+    var error: String?
+    private var stream: SCStream?
+
+    func load() async {
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            displays = content.displays
+            if displayID == 0 { displayID = displays.first?.displayID ?? 0 }
+            error = nil
+        } catch {
+            self.error = "Allow Screen Recording for Toolshed in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen Toolshed."
+        }
+    }
+
+    func start() async {
+        guard let display = displays.first(where: { $0.displayID == displayID }) else { await load(); return }
+        do {
+            let me = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                .applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
+            let filter = SCContentFilter(display: display, excludingApplications: me, exceptingWindows: [])
+            let config = SCStreamConfiguration()
+            config.width = display.width * 2
+            config.height = display.height * 2
+            config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+            config.showsCursor = showCursor
+            config.capturesAudio = systemAudio
+            config.captureMicrophone = microphone
+            let dir = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0]
+            let name = "Screen Recording \(Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "."))"
+            let url = OutputPath.named(name, in: dir, ext: "mov")
+            let outConfig = SCRecordingOutputConfiguration()
+            outConfig.outputURL = url
+            outConfig.outputFileType = .mov
+            let output = SCRecordingOutput(configuration: outConfig, delegate: self)
+            let s = SCStream(filter: filter, configuration: config, delegate: nil)
+            try s.addRecordingOutput(output)
+            try await s.startCapture()
+            stream = s; lastFile = url; recording = true; started = .now; error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func stop() async {
+        try? await stream?.stopCapture()
+        stream = nil; recording = false; started = nil
+    }
+}
+
+struct RecordScreenTool: View {
+    @State private var model = ScreenRecorderModel()
+
+    var body: some View {
+        @Bindable var model = model
+        VStack(spacing: 16) {
+            GlassPanel {
+                Picker("Display", selection: $model.displayID) {
+                    ForEach(model.displays, id: \.displayID) { d in Text("Display \(d.displayID) · \(d.width)×\(d.height)").tag(d.displayID) }
+                }
+                Toggle("Record system audio", isOn: $model.systemAudio)
+                Toggle("Record microphone", isOn: $model.microphone)
+                Toggle("Show the pointer", isOn: $model.showCursor)
+                Text("Toolshed's own window is hidden from recordings. Files are saved to your Movies folder.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .disabled(model.recording)
+            HStack {
+                if let error = model.error { Text(error).foregroundStyle(.red) }
+                if let started = model.started {
+                    Image(systemName: "record.circle").foregroundStyle(.red).symbolEffect(.pulse)
+                    Text(started, style: .timer).monospacedDigit().font(.title3)
+                }
+                Spacer()
+                if let file = model.lastFile, !model.recording {
+                    Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
+                }
+                Button(model.recording ? "Stop Recording" : "Start Recording") {
+                    Task { model.recording ? await model.stop() : await model.start() }
+                }
+                .buttonStyle(.glassProminent).controlSize(.large).tint(model.recording ? .red : .accentColor)
+            }
+        }
+        .task { await model.load() }
+    }
+}
