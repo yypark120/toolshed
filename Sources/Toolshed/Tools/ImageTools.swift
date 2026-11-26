@@ -79,9 +79,9 @@ func offMain<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
 
 struct ConvertImagesTool: View {
     @State var files: [URL]
-    @State private var format: ImageFormat = .jpeg
-    @State private var quality = 0.85
-    @State private var keepMetadata = true
+    @AppStorage("ConvertImagesTool.format") private var format: ImageFormat = .jpeg
+    @AppStorage("ConvertImagesTool.quality") private var quality = 0.85
+    @AppStorage("ConvertImagesTool.keepMetadata") private var keepMetadata = true
 
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Convert", files: $files) {
@@ -105,10 +105,10 @@ struct ConvertImagesTool: View {
 
 struct CompressImagesTool: View {
     @State var files: [URL]
-    @State private var quality = 0.7
-    @State private var format: ImageFormat = .jpeg
-    @State private var limitSize = false
-    @State private var maxSide = 2560.0
+    @AppStorage("CompressImagesTool.quality") private var quality = 0.7
+    @AppStorage("CompressImagesTool.format") private var format: ImageFormat = .jpeg
+    @AppStorage("CompressImagesTool.limitSize") private var limitSize = false
+    @AppStorage("CompressImagesTool.maxSide") private var maxSide = 2560.0
 
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Compress", files: $files) {
@@ -135,9 +135,9 @@ struct CompressImagesTool: View {
 struct ResizeImagesTool: View {
     enum Mode: String, CaseIterable { case longest = "Longest side", percent = "Percent", width = "Width" }
     @State var files: [URL]
-    @State private var mode: Mode = .longest
-    @State private var pixels = 1920
-    @State private var percent = 50.0
+    @AppStorage("ResizeImagesTool.mode") private var mode: Mode = .longest
+    @AppStorage("ResizeImagesTool.pixels") private var pixels = 1920
+    @AppStorage("ResizeImagesTool.percent") private var percent = 50.0
 
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Resize", files: $files) {
@@ -193,7 +193,7 @@ struct RotateImagesTool: View {
         }
     }
     @State var files: [URL]
-    @State private var turn: Turn = .right
+    @AppStorage("RotateImagesTool.turn") private var turn: Turn = .right
 
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Rotate", files: $files) {
@@ -266,7 +266,7 @@ struct RemoveBackgroundTool: View {
 struct BlurFacesTool: View {
     enum Style: String, CaseIterable { case pixelate = "Pixelate", blur = "Blur", block = "Black box" }
     @State var files: [URL]
-    @State private var style: Style = .pixelate
+    @AppStorage("BlurFacesTool.style") private var style: Style = .pixelate
 
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Hide Faces", files: $files) {

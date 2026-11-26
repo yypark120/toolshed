@@ -10,10 +10,10 @@ struct CompressVideoTool: View {
     enum Mode: String, CaseIterable { case size = "Target size", quality = "Quality" }
     enum Quality: String, CaseIterable { case high = "High", medium = "Medium", small = "Smallest" }
     @State var files: [URL]
-    @State private var mode: Mode = .size
-    @State private var targetMB = 25.0
-    @State private var quality: Quality = .medium
-    @State private var hevc = false
+    @AppStorage("CompressVideoTool.mode") private var mode: Mode = .size
+    @AppStorage("CompressVideoTool.targetMB") private var targetMB = 25.0
+    @AppStorage("CompressVideoTool.quality") private var quality: Quality = .medium
+    @AppStorage("CompressVideoTool.hevc") private var hevc = false
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -76,8 +76,8 @@ struct ConvertVideoTool: View {
         }
     }
     @State var files: [URL]
-    @State private var target: Target = .mp4
-    @State private var fast = false
+    @AppStorage("ConvertVideoTool.target") private var target: Target = .mp4
+    @AppStorage("ConvertVideoTool.fast") private var fast = false
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -100,7 +100,7 @@ struct ConvertVideoTool: View {
 
 struct ResizeVideoTool: View {
     @State var files: [URL]
-    @State private var height = 1080
+    @AppStorage("ResizeVideoTool.height") private var height = 1080
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -136,8 +136,8 @@ struct CropRotateVideoTool: View {
     }
     enum Crop: String, CaseIterable { case none = "None", bars = "Remove black bars", square = "1:1", vertical = "9:16", wide = "16:9", portrait = "4:5" }
     @State var files: [URL]
-    @State private var turn: Turn = .none
-    @State private var crop: Crop = .none
+    @AppStorage("CropRotateVideoTool.turn") private var turn: Turn = .none
+    @AppStorage("CropRotateVideoTool.crop") private var crop: Crop = .none
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -186,8 +186,8 @@ struct TrimTool: View {
     let kind: Kind
     @State private var start = "0:00"
     @State private var end = ""
-    @State private var mode: Mode = .keep
-    @State private var fast = false
+    @AppStorage("TrimTool.mode") private var mode: Mode = .keep
+    @AppStorage("TrimTool.fast") private var fast = false
     @State private var player = AVPlayer()
     @State private var duration = 0.0
 
@@ -348,9 +348,9 @@ struct MergeVideosTool: View {
 struct ReplaceAudioTool: View {
     enum Mode: String, CaseIterable { case replace = "Replace original sound", mix = "Mix with original" }
     @State var files: [URL]
-    @State private var mode: Mode = .replace
-    @State private var originalVolume = 0.3
-    @State private var loop = true
+    @AppStorage("ReplaceAudioTool.mode") private var mode: Mode = .replace
+    @AppStorage("ReplaceAudioTool.originalVolume") private var originalVolume = 0.3
+    @AppStorage("ReplaceAudioTool.loop") private var loop = true
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -390,8 +390,8 @@ struct ReplaceAudioTool: View {
 
 struct VideoToGIFTool: View {
     @State var files: [URL]
-    @State private var fps = 15.0
-    @State private var width = 480.0
+    @AppStorage("VideoToGIFTool.fps") private var fps = 15.0
+    @AppStorage("VideoToGIFTool.width") private var width = 480.0
     @State private var start = ""
     @State private var length = ""
 
@@ -423,8 +423,8 @@ struct VideoToGIFTool: View {
 
 struct ChangeSpeedTool: View {
     @State var files: [URL]
-    @State private var speed = 2.0
-    @State private var dropAudio = false
+    @AppStorage("ChangeSpeedTool.speed") private var speed = 2.0
+    @AppStorage("ChangeSpeedTool.dropAudio") private var dropAudio = false
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -467,11 +467,11 @@ struct ChangeSpeedTool: View {
 struct ExtractFramesTool: View {
     enum Mode: String, CaseIterable { case interval = "Every few seconds", count = "A set number", single = "One frame" }
     @State var files: [URL]
-    @State private var mode: Mode = .interval
-    @State private var seconds = 1.0
-    @State private var count = 10
+    @AppStorage("ExtractFramesTool.mode") private var mode: Mode = .interval
+    @AppStorage("ExtractFramesTool.seconds") private var seconds = 1.0
+    @AppStorage("ExtractFramesTool.count") private var count = 10
     @State private var at = "0:00"
-    @State private var jpeg = false
+    @AppStorage("ExtractFramesTool.jpeg") private var jpeg = false
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -511,8 +511,8 @@ struct ExtractFramesTool: View {
 
 struct ConvertAudioTool: View {
     @State var files: [URL]
-    @State private var format = "mp3"
-    @State private var kbps = 192
+    @AppStorage("ConvertAudioTool.format") private var format = "mp3"
+    @AppStorage("ConvertAudioTool.kbps") private var kbps = 192
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -539,9 +539,9 @@ struct ConvertAudioTool: View {
 struct CleanAudioTool: View {
     enum Strength: String, CaseIterable { case light = "Light", medium = "Medium", strong = "Strong" }
     @State var files: [URL]
-    @State private var strength: Strength = .medium
-    @State private var normalize = true
-    @State private var cutRumble = true
+    @AppStorage("CleanAudioTool.strength") private var strength: Strength = .medium
+    @AppStorage("CleanAudioTool.normalize") private var normalize = true
+    @AppStorage("CleanAudioTool.cutRumble") private var cutRumble = true
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -576,8 +576,8 @@ struct CleanAudioTool: View {
 struct DownloadVideoTool: View {
     enum Format: String, CaseIterable { case best = "Best quality (MP4)", p1080 = "1080p max", p720 = "720p max", audio = "Audio only (MP3)" }
     @State private var link = ""
-    @State private var format: Format = .best
-    @State private var playlist = false
+    @AppStorage("DownloadVideoTool.format") private var format: Format = .best
+    @AppStorage("DownloadVideoTool.playlist") private var playlist = false
     @State private var running = false
     @State private var saved: [URL] = []
     @State private var error: String?

@@ -5,10 +5,14 @@ import UniformTypeIdentifiers
 enum SidebarItem: Hashable {
     case home
     case category(ToolCategory)
+    case setup
 }
 
 @MainActor @Observable
 final class AppModel {
+    /// One model for the whole app, so Spotlight, Finder actions and the menu bar can open tools.
+    static let shared = AppModel()
+
     let catalog: Catalog
     let engine: IntentSearch
 
@@ -27,10 +31,14 @@ final class AppModel {
     var droppedFiles: [URL] = []
     /// Files waiting to be picked up by a tool page when it appears.
     var pendingFiles: [String: [URL]] = [:]
+    /// Changes on every open so a tool page reloads even when it's already showing.
+    var pageToken = UUID()
     var searchFocusRequest = 0
     private(set) var recentIDs: [String]
+    /// Captured from SwiftUI so AppKit code (menu bar, Spotlight, services) can reopen the window.
+    var openMainWindow: (() -> Void)?
 
-    init() {
+    private init() {
         let catalog: Catalog
         do { catalog = try Catalog.load(from: Catalog.defaultDirectory()) }
         catch { fatalError("Couldn't load tool catalog: \(error)") }
@@ -55,7 +63,39 @@ final class AppModel {
         recentIDs.insert(tool.id, at: 0)
         recentIDs = Array(recentIDs.prefix(6))
         UserDefaults.standard.set(recentIDs, forKey: "recentTools")
+        pageToken = UUID()
         path = [tool.id]
+    }
+
+    /// Opens a tool from outside the window (Spotlight, Finder, menu bar), optionally with files.
+    func openTool(id: String, files: [URL] = []) {
+        guard let tool = catalog.tool(id: id) else { return showMainWindow() }
+        showMainWindow()
+        if sidebar != .home { sidebar = .home }
+        query = ""
+        droppedFiles = []
+        if !files.isEmpty { pendingFiles[tool.id] = files }
+        open(tool)
+    }
+
+    /// Shows the home screen with files attached, so search suggests tools that fit them.
+    func suggestTools(for files: [URL]) {
+        showMainWindow()
+        sidebar = .home
+        path = []
+        query = ""
+        droppedFiles = files
+        highlighted = 0
+        searchFocusRequest += 1
+    }
+
+    func showMainWindow() {
+        NSApp.activate()
+        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true && $0.canBecomeMain }) {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openMainWindow?()
+        }
     }
 
     /// Open a search result and record how the search did, so the phrase database can be improved.
@@ -77,6 +117,7 @@ final class AppModel {
     }
 
     func focusSearch() {
+        showMainWindow()
         sidebar = .home
         path = []
         searchFocusRequest += 1

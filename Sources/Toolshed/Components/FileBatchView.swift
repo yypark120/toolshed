@@ -17,6 +17,9 @@ struct FileBatchView<Options: View>: View {
     var combine: ([URL]) async throws -> URL = { $0[0] }
 
     @State private var running = false
+    @State private var job: Task<Void, Never>?
+    @State private var progress: Double?
+    @State private var current = 0
     @State private var outputs: [FileOutcome] = []
     @State private var isTargeted = false
 
@@ -43,14 +46,28 @@ struct FileBatchView<Options: View>: View {
                 GlassPanel(title: "Options") { options }
             }
 
-            HStack {
-                Spacer()
-                if running { ProgressView().controlSize(.small) }
-                Button(actionTitle) { Task { await run() } }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(files.isEmpty || running)
+            HStack(spacing: 12) {
+                if running {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let progress {
+                            ProgressView(value: progress)
+                        } else {
+                            ProgressView().progressViewStyle(.linear)
+                        }
+                        Text(statusText).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    Button("Cancel") { job?.cancel() }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
+                        .keyboardShortcut(.escape, modifiers: [])
+                } else {
+                    Spacer()
+                    Button(actionTitle) { job = Task { await run() } }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.large)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(files.isEmpty)
+                }
             }
 
             if !outputs.isEmpty {
@@ -115,17 +132,37 @@ struct FileBatchView<Options: View>: View {
         if panel.runModal() == .OK { add(panel.urls) }
     }
 
+    private var statusText: String {
+        var parts: [String] = []
+        if mode == .each, files.count > 1 { parts.append("File \(min(current + 1, files.count)) of \(files.count)") }
+        if let progress { parts.append("\(Int(progress * 100))%") }
+        return parts.isEmpty ? "Working…" : parts.joined(separator: " · ")
+    }
+
+    /// Runs one unit of work with progress reporting wired to the bar above.
+    private func tracked<T>(_ work: () async throws -> T) async throws -> T {
+        progress = nil
+        let update: @Sendable (Double) -> Void = { p in Task { @MainActor in progress = p } }
+        return try await JobProgress.$report.withValue(update) { try await work() }
+    }
+
     private func run() async {
         running = true
         outputs = []
-        defer { running = false }
+        current = 0
+        defer { running = false; progress = nil; job = nil }
+        let cancelled = FileOutcome.cancelled
         switch mode {
         case .combine:
-            do { outputs = [FileOutcome(input: files[0], result: .success(try await combine(files)))] }
+            do { outputs = [FileOutcome(input: files[0], result: .success(try await tracked { try await combine(files) }))] }
+            catch is CancellationError { outputs = [FileOutcome(input: files[0], result: .failure(cancelled))] }
             catch { outputs = [FileOutcome(input: files[0], result: .failure(error))] }
         case .each:
-            for url in files {
-                do { outputs.append(FileOutcome(input: url, result: .success(try await process(url)))) }
+            for (i, url) in files.enumerated() {
+                current = i
+                if Task.isCancelled { break }
+                do { outputs.append(FileOutcome(input: url, result: .success(try await tracked { try await process(url) }))) }
+                catch is CancellationError { outputs.append(FileOutcome(input: url, result: .failure(cancelled))); break }
                 catch { outputs.append(FileOutcome(input: url, result: .failure(error))) }
             }
         }
@@ -143,6 +180,7 @@ extension FileBatchView where Options == EmptyView {
 }
 
 struct FileOutcome: Identifiable {
+    static let cancelled = ToolError("Cancelled")
     let id = UUID()
     let input: URL
     let result: Result<URL, Error>

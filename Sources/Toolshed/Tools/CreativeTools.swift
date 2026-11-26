@@ -14,10 +14,10 @@ struct BeautifyScreenshotTool: View {
         ("Paper", [NSColor(white: 0.97, alpha: 1), NSColor(white: 0.88, alpha: 1)]),
     ]
     @State var files: [URL]
-    @State private var background = 0
-    @State private var padding = 0.08
-    @State private var radius = 14.0
-    @State private var shadow = true
+    @AppStorage("BeautifyScreenshotTool.background") private var background = 0
+    @AppStorage("BeautifyScreenshotTool.padding") private var padding = 0.08
+    @AppStorage("BeautifyScreenshotTool.radius") private var radius = 14.0
+    @AppStorage("BeautifyScreenshotTool.shadow") private var shadow = true
     @State private var preview: NSImage?
 
     var body: some View {
@@ -87,7 +87,7 @@ struct BeautifyScreenshotTool: View {
 
 struct TranscribeTool: View {
     @State var files: [URL]
-    @State private var localeID = Locale.current.identifier
+    @AppStorage("TranscribeTool.localeID") private var localeID = Locale.current.identifier
     @State private var text = ""
     @State private var segments: [SFTranscriptionSegment] = []
     @State private var running = false
@@ -241,8 +241,8 @@ struct CaptureTextTool: View {
 struct TranslateTool: View {
     @State private var input = ""
     @State private var output = ""
-    @State private var source = ""          // "" = detect
-    @State private var target = Locale.current.language.languageCode?.identifier ?? "en"
+    @AppStorage("TranslateTool.source") private var source = ""          // "" = detect
+    @AppStorage("TranslateTool.target") private var target = Locale.current.language.languageCode?.identifier ?? "en"
     @State private var languages: [Locale.Language] = []
     @State private var config: TranslationSession.Configuration?
     @State private var error: String?
@@ -303,8 +303,8 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
 struct TextToSpeechTool: View {
     @State private var text = ""
-    @State private var voiceID = AVSpeechSynthesisVoice(language: Locale.current.identifier.replacingOccurrences(of: "_", with: "-"))?.identifier ?? ""
-    @State private var rate = 0.5
+    @AppStorage("TextToSpeechTool.voiceID") private var voiceID = AVSpeechSynthesisVoice(language: Locale.current.identifier.replacingOccurrences(of: "_", with: "-"))?.identifier ?? ""
+    @AppStorage("TextToSpeechTool.rate") private var rate = 0.5
     @State private var speaker = Speaker()
     @State private var message: String?
 

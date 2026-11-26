@@ -1,13 +1,15 @@
 import SwiftUI
+import CoreSpotlight
 import ToolshedCore
 
 @main
 struct ToolshedApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var model = AppModel()
+    @State private var model = AppModel.shared
+    @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
 
     var body: some Scene {
-        WindowGroup("Toolshed") {
+        Window("Toolshed", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 900, minHeight: 600)
@@ -24,17 +26,43 @@ struct ToolshedApp: App {
                 Button("Show Search Log in Finder") { SearchLog.revealInFinder() }
             }
         }
+
+        MenuBarExtra("Toolshed", systemImage: "wrench.and.screwdriver", isInserted: $showMenuBarIcon) {
+            MenuBarContent().environment(model)
+        }
+
+        Settings {
+            SetupView().frame(width: 640, height: 720).environment(model)
+        }
     }
 }
 
-/// A SwiftPM executable isn't launched as a regular app until we ask for it.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // A SwiftPM executable isn't launched as a regular app until we ask for it.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+        NSApp.servicesProvider = FinderServices()
         // Background helpers that work while Toolshed is open.
         ClipboardHistory.shared.start()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }
+        Task { await SpotlightIndex.updateIfNeeded(AppModel.shared.catalog) }
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// Keep running in the menu bar when the window closes.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Clicking the Dock icon with no window open brings the window back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { Task { @MainActor in AppModel.shared.showMainWindow() } }
+        return true
+    }
+
+    /// A Toolshed result was picked in Spotlight.
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        guard let id = SpotlightIndex.toolID(from: userActivity) else { return false }
+        Task { @MainActor in AppModel.shared.openTool(id: id) }
+        return true
+    }
 }

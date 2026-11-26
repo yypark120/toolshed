@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 struct QRCodeTool: View {
     @State private var text = "https://"
-    @State private var correction = "M"
+    @AppStorage("QRCodeTool.correction") private var correction = "M"
 
     var body: some View {
         let image = Self.make(text, correction: correction)

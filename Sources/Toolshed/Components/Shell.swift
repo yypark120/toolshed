@@ -11,40 +11,63 @@ enum Shell {
     }
 
     /// Like `run`, but also returns stderr (FFmpeg reports analysis results there).
-    static func capture(_ path: String, _ args: [String], in directory: URL? = nil,
-                        allowFailure: Bool = false) async throws -> Output {
-        try await offMain {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: path)
-            process.arguments = args
-            if let directory { process.currentDirectoryURL = directory }
-            var env = ProcessInfo.processInfo.environment
-            env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-            process.environment = env
-            process.standardInput = FileHandle.nullDevice
-            let out = Pipe(), err = Pipe()
-            process.standardOutput = out
-            process.standardError = err
-            try process.run()
+    /// `onLine` receives stdout line by line as it arrives. Cancelling the calling task stops the process.
+    static func capture(_ path: String, _ args: [String], in directory: URL? = nil, allowFailure: Bool = false,
+                        onLine: (@Sendable (String) -> Void)? = nil) async throws -> Output {
+        let handle = ProcessHandle()
+        let process = handle.process
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = args
+        if let directory { process.currentDirectoryURL = directory }
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        process.environment = env
+        process.standardInput = FileHandle.nullDevice
+        let out = Pipe(), err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
 
-            // Drain stderr concurrently so a chatty tool can't fill the pipe and stall.
-            var errData = Data()
-            let group = DispatchGroup()
-            group.enter()
-            DispatchQueue.global().async {
-                errData = err.fileHandleForReading.readDataToEndOfFile()
-                group.leave()
-            }
-            let outData = out.fileHandleForReading.readDataToEndOfFile()
-            group.wait()
-            process.waitUntilExit()
+        return try await withTaskCancellationHandler {
+            try await offMain {
+                try handle.start()
 
-            let errText = String(decoding: errData, as: UTF8.self)
-            if process.terminationStatus != 0 && !allowFailure {
-                let lines = errText.split(separator: "\n").suffix(4).joined(separator: "\n")
-                throw ToolError(lines.isEmpty ? "\(URL(fileURLWithPath: path).lastPathComponent) failed." : lines)
+                // Drain stderr concurrently so a chatty tool can't fill the pipe and stall.
+                var errData = Data()
+                let group = DispatchGroup()
+                group.enter()
+                DispatchQueue.global().async {
+                    errData = err.fileHandleForReading.readDataToEndOfFile()
+                    group.leave()
+                }
+                var outData = Data()
+                if let onLine {
+                    var buffer = Data()
+                    while true {
+                        let chunk = out.fileHandleForReading.availableData
+                        if chunk.isEmpty { break }
+                        outData.append(chunk)
+                        buffer.append(chunk)
+                        while let nl = buffer.firstIndex(of: 0x0A) {
+                            onLine(String(decoding: buffer[buffer.startIndex..<nl], as: UTF8.self))
+                            buffer = Data(buffer[buffer.index(after: nl)...])
+                        }
+                    }
+                } else {
+                    outData = out.fileHandleForReading.readDataToEndOfFile()
+                }
+                group.wait()
+                process.waitUntilExit()
+
+                if handle.wasCancelled { throw CancellationError() }
+                let errText = String(decoding: errData, as: UTF8.self)
+                if process.terminationStatus != 0 && !allowFailure {
+                    let lines = errText.split(separator: "\n").suffix(4).joined(separator: "\n")
+                    throw ToolError(lines.isEmpty ? "\(URL(fileURLWithPath: path).lastPathComponent) failed." : lines)
+                }
+                return Output(stdout: outData, stderr: errText)
             }
-            return Output(stdout: outData, stderr: errText)
+        } onCancel: {
+            handle.cancel()
         }
     }
 
@@ -57,6 +80,32 @@ enum Shell {
 
     /// Quotes a path for use inside a /bin/sh command string.
     static func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+}
+
+/// Owns a Process so a cancel from another thread can stop it safely, even before it starts.
+final class ProcessHandle: @unchecked Sendable {
+    let process = Process()
+    private let lock = NSLock()
+    private var cancelled = false
+
+    func start() throws {
+        lock.lock(); defer { lock.unlock() }
+        if cancelled { throw CancellationError() }
+        try process.run()
+    }
+
+    func cancel() {
+        lock.lock(); defer { lock.unlock() }
+        cancelled = true
+        if process.isRunning { process.terminate() }
+    }
+
+    var wasCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+}
+
+/// Progress of the current job (0…1), set by FileBatchView and reported by long-running work like FFmpeg.
+enum JobProgress {
+    @TaskLocal static var report: (@Sendable (Double) -> Void)?
 }
 
 /// Homebrew-installed command-line tools that some tools depend on.
@@ -107,7 +156,43 @@ enum FFmpeg {
 
     static func run(_ args: [String], in directory: URL? = nil) async throws {
         guard let path else { throw ToolError("FFmpeg isn't installed: brew install ffmpeg") }
-        try await Shell.run(path, ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"] + args, in: directory)
+        let base = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+        let report = JobProgress.report
+        let total = report == nil ? 0 : await expectedOutputSeconds(args)
+        do {
+            if let report, total > 0 {
+                // FFmpeg writes "out_time_us=…" lines to stdout every half second.
+                _ = try await Shell.capture(path, base + ["-progress", "pipe:1", "-nostats"] + args, in: directory) { line in
+                    if line.hasPrefix("out_time_us="), let us = Double(line.dropFirst(12)) {
+                        report(min(1, max(0, us / 1_000_000 / total)))
+                    }
+                }
+            } else {
+                try await Shell.run(path, base + args, in: directory)
+            }
+        } catch {
+            // Don't leave a half-written file behind.
+            if let out = args.last, out.hasPrefix("/"), !out.contains("%") { try? FileManager.default.removeItem(atPath: out) }
+            throw error
+        }
+    }
+
+    /// How long the output will be, so progress can be shown as a fraction.
+    private static func expectedOutputSeconds(_ args: [String]) async -> Double {
+        func value(after flag: String) -> Double? {
+            args.firstIndex(of: flag).flatMap { args.index(after: $0) < args.count ? Double(args[args.index(after: $0)]) : nil }
+        }
+        var seconds: Double
+        if let t = value(after: "-t") { seconds = t }
+        else if let to = value(after: "-to") { seconds = to - (value(after: "-ss") ?? 0) }
+        else if let i = args.firstIndex(of: "-i"), i + 1 < args.count {
+            seconds = await duration(URL(fileURLWithPath: args[i + 1])) - (value(after: "-ss") ?? 0)
+        } else { return 0 }
+        // Speed changes shrink or stretch the output.
+        if let f = args.first(where: { $0.hasPrefix("setpts=PTS/") }), let speed = Double(f.dropFirst(11)), speed > 0 {
+            seconds /= speed
+        }
+        return max(seconds, 0)
     }
 
     /// Duration in seconds (via ffprobe, which reads every container FFmpeg can).

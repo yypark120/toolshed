@@ -7,7 +7,7 @@ struct DiffCheckerTool: View {
     enum Line: Hashable { case same(String), added(String), removed(String) }
     @State private var left = ""
     @State private var right = ""
-    @State private var ignoreWhitespace = false
+    @AppStorage("DiffCheckerTool.ignoreWhitespace") private var ignoreWhitespace = false
 
     var body: some View {
         let diff = Self.diff(left, right, ignoreWhitespace: ignoreWhitespace)
@@ -80,8 +80,8 @@ struct DiffCheckerTool: View {
 struct RegexTesterTool: View {
     @State private var pattern = #"(\w+)@(\w+)\.com"#
     @State private var text = "Contact ada@example.com or linus@kernel.com for details."
-    @State private var caseInsensitive = false
-    @State private var multiline = true
+    @AppStorage("RegexTesterTool.caseInsensitive") private var caseInsensitive = false
+    @AppStorage("RegexTesterTool.multiline") private var multiline = true
     @State private var replacement = ""
 
     var body: some View {
