@@ -7,8 +7,8 @@ import UniformTypeIdentifiers
 struct JSONFormatterTool: View {
     enum Mode: String, CaseIterable { case pretty = "Pretty", minify = "Minify" }
     @State private var input = ""
-    @State private var mode: Mode = .pretty
-    @State private var sortKeys = false
+    @AppStorage("JSONFormatterTool.mode") private var mode: Mode = .pretty
+    @AppStorage("JSONFormatterTool.sortKeys") private var sortKeys = false
 
     var body: some View {
         let (output, isError) = Self.format(input, mode: mode, sortKeys: sortKeys)
@@ -41,8 +41,8 @@ struct JSONFormatterTool: View {
 
 struct Base64Tool: View {
     @State private var input = ""
-    @State private var decode = false
-    @State private var urlSafe = false
+    @AppStorage("Base64Tool.decode") private var decode = false
+    @AppStorage("Base64Tool.urlSafe") private var urlSafe = false
 
     var body: some View {
         let result = Self.convert(input, decode: decode, urlSafe: urlSafe)
@@ -130,9 +130,9 @@ struct HashTool: View {
 // MARK: - UUID
 
 struct UUIDTool: View {
-    @State private var count = 5
-    @State private var uppercase = false
-    @State private var v7 = false
+    @AppStorage("UUIDTool.count") private var count = 5
+    @AppStorage("UUIDTool.uppercase") private var uppercase = false
+    @AppStorage("UUIDTool.v7") private var v7 = false
     @State private var uuids: [String] = []
 
     var body: some View {
@@ -336,7 +336,7 @@ struct UnicodeTool: View {
 // MARK: - Lorem ipsum
 
 struct LoremTool: View {
-    @State private var paragraphs = 3
+    @AppStorage("LoremTool.paragraphs") private var paragraphs = 3
     @State private var seed = 0
 
     static let words = """
@@ -388,11 +388,11 @@ struct LoremTool: View {
 // MARK: - Password generator
 
 struct PasswordTool: View {
-    @State private var length = 20.0
-    @State private var symbols = true
-    @State private var digits = true
-    @State private var avoidSimilar = true
-    @State private var passphrase = false
+    @AppStorage("PasswordTool.length") private var length = 20.0
+    @AppStorage("PasswordTool.symbols") private var symbols = true
+    @AppStorage("PasswordTool.digits") private var digits = true
+    @AppStorage("PasswordTool.avoidSimilar") private var avoidSimilar = true
+    @AppStorage("PasswordTool.passphrase") private var passphrase = false
     @State private var password = ""
 
     var body: some View {

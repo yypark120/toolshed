@@ -135,7 +135,7 @@ struct SignPDFTool: View {
     @State private var strokes: [[CGPoint]] = []
     @State private var signature: CGImage? = SignPDFTool.loadSaved()
     @State private var placing = false
-    @State private var width = 180.0
+    @AppStorage("SignPDFTool.width") private var width = 180.0
     @State private var placed: [(PDFPage, PDFAnnotation)] = []
     @State private var message: String?
 
@@ -337,9 +337,9 @@ struct OrganizePDFTool: View {
 struct CropPDFTool: View {
     enum Mode: String, CaseIterable { case auto = "Trim white margins", fixed = "Fixed margins" }
     @State var files: [URL]
-    @State private var mode: Mode = .auto
-    @State private var padding = 12.0
-    @State private var margin = 36.0
+    @AppStorage("CropPDFTool.mode") private var mode: Mode = .auto
+    @AppStorage("CropPDFTool.padding") private var padding = 12.0
+    @AppStorage("CropPDFTool.margin") private var margin = 36.0
 
     var body: some View {
         FileBatchView(accepted: [.pdf], actionTitle: "Crop", files: $files) {
@@ -457,7 +457,7 @@ struct CompressPDFTool: View {
         var setting: String { switch self { case .strong: "/screen"; case .balanced: "/ebook"; case .light: "/printer" } }
     }
     @State var files: [URL]
-    @State private var level: Level = .balanced
+    @AppStorage("CompressPDFTool.level") private var level: Level = .balanced
 
     var body: some View {
         Requires(tool: "gs", package: "ghostscript") {
@@ -529,7 +529,7 @@ struct OfficeToPDFTool: View {
 
 struct ConvertDocumentsTool: View {
     @State var files: [URL]
-    @State private var format = "docx"
+    @AppStorage("ConvertDocumentsTool.format") private var format = "docx"
     static let accepted = ["docx", "doc", "odt", "rtf", "txt", "html", "pages", "md"].compactMap { UTType(filenameExtension: $0) }
 
     var body: some View {
@@ -603,7 +603,7 @@ final class WebPDFRenderer: NSObject, WKNavigationDelegate {
 
 struct WebPageToPDFTool: View {
     @State private var link = ""
-    @State private var paginate = true
+    @AppStorage("WebPageToPDFTool.paginate") private var paginate = true
     @State private var running = false
     @State private var saved: URL?
     @State private var error: String?
@@ -650,7 +650,7 @@ struct WebPageToPDFTool: View {
 
 struct MarkdownToPDFTool: View {
     @State var files: [URL]
-    @State private var style = "Clean"
+    @AppStorage("MarkdownToPDFTool.style") private var style = "Clean"
 
     var body: some View {
         FileBatchView(accepted: ["md", "markdown"].compactMap { UTType(filenameExtension: $0) } + [.plainText],

@@ -36,11 +36,11 @@ struct BatchRenameTool: View {
     @State private var replace = ""
     @State private var prefix = ""
     @State private var suffix = ""
-    @State private var numbering = false
+    @AppStorage("BatchRenameTool.numbering") private var numbering = false
     @State private var baseName = ""
     @State private var start = 1
-    @State private var digits = 2
-    @State private var caseStyle = "Keep"
+    @AppStorage("BatchRenameTool.digits") private var digits = 2
+    @AppStorage("BatchRenameTool.caseStyle") private var caseStyle = "Keep"
     @State private var message: String?
 
     var body: some View {
@@ -274,7 +274,7 @@ struct ZipUnzipTool: View {
 struct OrganizeDownloadsTool: View {
     enum Mode: String, CaseIterable { case type = "By kind", month = "By month", source = "By website" }
     @State private var folder: URL? = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-    @State private var mode: Mode = .type
+    @AppStorage("OrganizeDownloadsTool.mode") private var mode: Mode = .type
     @State private var plan: [(URL, String)] = []
     @State private var message: String?
     @State private var lastMoves: [(URL, URL)] = []

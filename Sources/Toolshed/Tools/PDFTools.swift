@@ -85,8 +85,8 @@ struct ImagesToPDFTool: View {
 
 struct PDFToImagesTool: View {
     @State var files: [URL]
-    @State private var format: ImageFormat = .png
-    @State private var dpi = 150.0
+    @AppStorage("PDFToImagesTool.format") private var format: ImageFormat = .png
+    @AppStorage("PDFToImagesTool.dpi") private var dpi = 150.0
 
     var body: some View {
         FileBatchView(accepted: [.pdf], actionTitle: "Export Pages", files: $files) {
@@ -129,7 +129,7 @@ struct PDFToImagesTool: View {
 
 struct SplitPDFTool: View {
     @State var files: [URL]
-    @State private var every = 1
+    @AppStorage("SplitPDFTool.every") private var every = 1
 
     var body: some View {
         FileBatchView(accepted: [.pdf], actionTitle: "Split", files: $files) {

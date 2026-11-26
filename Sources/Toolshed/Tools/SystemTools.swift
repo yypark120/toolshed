@@ -254,7 +254,7 @@ struct WifiPasswordTool: View {
 struct DiskSpeedTool: View {
     @State private var volumes: [URL] = []
     @State private var volume: URL?
-    @State private var sizeGB = 1
+    @AppStorage("DiskSpeedTool.sizeGB") private var sizeGB = 1
     @State private var write: Double?
     @State private var read: Double?
     @State private var running = false
@@ -480,8 +480,8 @@ enum InputBlocker {
 struct CleanKeyboardTool: View {
     @State private var locked = false
     @State private var remaining = 0
-    @State private var lockPointer = false
-    @State private var seconds = 30
+    @AppStorage("CleanKeyboardTool.lockPointer") private var lockPointer = false
+    @AppStorage("CleanKeyboardTool.seconds") private var seconds = 30
     @State private var timer: Timer?
 
     var body: some View {
@@ -696,7 +696,7 @@ struct ResetPermissionsTool: View {
         ("Input Monitoring", "ListenEvent"), ("Bluetooth", "BluetoothAlways"), ("Location", "Location"),
     ]
     @State var files: [URL]
-    @State private var service = "All"
+    @AppStorage("ResetPermissionsTool.service") private var service = "All"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

@@ -1,0 +1,24 @@
+{
+  "fill-specializations" : [
+    { "value" : { "solid" : "extended-srgb:0.95000,0.95000,0.96000,1.00000" } },
+    { "appearance" : "dark", "value" : { "solid" : "extended-srgb:0.07000,0.07000,0.07500,1.00000" } }
+  ],
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "glyph.png",
+          "name" : "glyph",
+          "glass" : true,
+          "fill-specializations" : [
+            { "value" : { "solid" : "extended-srgb:0.16000,0.16000,0.17000,1.00000" } },
+            { "appearance" : "dark", "value" : { "solid" : "extended-srgb:0.96000,0.96000,0.96000,1.00000" } }
+          ]
+        }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+      "translucency" : { "enabled" : true, "value" : 0.4 }
+    }
+  ],
+  "supported-platforms" : { "squares" : [ "macOS" ] }
+}

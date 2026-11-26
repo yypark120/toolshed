@@ -1,8 +1,10 @@
 import SwiftUI
+import CoreSpotlight
 import ToolshedCore
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var model = model
@@ -15,12 +17,17 @@ struct ContentView: View {
                     switch model.sidebar ?? .home {
                     case .home: HomeView()
                     case .category(let c): CategoryView(category: c)
+                    case .setup: SetupView()
                     }
                 }
                 .navigationDestination(for: String.self) { id in
-                    if let tool = model.catalog.tool(id: id) { ToolPage(tool: tool) }
+                    if let tool = model.catalog.tool(id: id) { ToolPage(tool: tool).id(model.pageToken) }
                 }
             }
+        }
+        .onAppear { model.openMainWindow = { openWindow(id: "main") } }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = SpotlightIndex.toolID(from: activity) { model.openTool(id: id) }
         }
     }
 }
@@ -50,6 +57,10 @@ struct Sidebar: View {
                         .buttonStyle(.plain)
                     }
                 }
+            }
+
+            Section {
+                Label("Setup", systemImage: "gearshape").tag(SidebarItem.setup)
             }
         }
         .listStyle(.sidebar)
