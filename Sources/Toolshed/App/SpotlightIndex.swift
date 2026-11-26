@@ -13,7 +13,7 @@ enum SpotlightIndex {
     /// Reindexes only when the catalog changed since last time (cheap check at launch).
     static func updateIfNeeded(_ catalog: Catalog) async {
         let text = catalog.tools.map { "\($0.id)|\($0.name)|\($0.summary)|\($0.phrases.joined(separator: ";"))|\($0.keywords.joined(separator: ";"))" }
-            .joined(separator: "\n")
+            .joined(separator: "\n") + "\nformat-v2"
         let signature = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
         let key = "spotlightSignature"
         if UserDefaults.standard.string(forKey: key) == signature { return }
@@ -23,21 +23,36 @@ enum SpotlightIndex {
     static func reindex(_ catalog: Catalog) async throws {
         let index = CSSearchableIndex.default()
         try await index.deleteSearchableItems(withDomainIdentifiers: [domain])
-        let items = catalog.tools.map { tool -> CSSearchableItem in
-            let attrs = CSSearchableItemAttributeSet(contentType: .application)
-            attrs.title = tool.name
-            attrs.displayName = tool.name
-            attrs.contentDescription = "\(tool.summary)  ·  Toolshed › \(tool.category.title)"
-            // Keywords carry the phrase database, so plain-English searches match too.
-            var words = Set([tool.name, tool.category.title] + tool.keywords + tool.objects)
-            words.formUnion(tool.phrases)
-            attrs.keywords = Array(words)
-            attrs.thumbnailData = icon(for: tool)
-            let item = CSSearchableItem(uniqueIdentifier: prefix + tool.id, domainIdentifier: domain, attributeSet: attrs)
-            item.expirationDate = .distantFuture
-            return item
-        }
+        let items = catalog.tools.map { item(for: $0) }
         try await index.indexSearchableItems(items)
+    }
+
+    static func item(for tool: Tool, lastUsed: Date? = nil) -> CSSearchableItem {
+        let attrs = CSSearchableItemAttributeSet(contentType: .application)
+        attrs.title = tool.name
+        attrs.displayName = tool.name
+        attrs.contentDescription = "\(tool.summary)  ·  Toolshed › \(tool.category.title)"
+        // Keywords carry the phrase database, so plain-English searches match too.
+        var words = Set([tool.name, tool.category.title] + tool.keywords + tool.objects)
+        words.formUnion(tool.phrases)
+        attrs.keywords = Array(words)
+        attrs.alternateNames = [tool.name, "Toolshed \(tool.name)"]
+        attrs.thumbnailData = icon(for: tool)
+        // Ranking signals: top hint, and recency for tools you actually use.
+        attrs.rankingHint = 1.0
+        if let lastUsed {
+            attrs.lastUsedDate = lastUsed
+            attrs.contentModificationDate = lastUsed
+        }
+        let item = CSSearchableItem(uniqueIdentifier: prefix + tool.id, domainIdentifier: domain, attributeSet: attrs)
+        item.expirationDate = .distantFuture
+        item.isUpdate = lastUsed != nil
+        return item
+    }
+
+    /// Re-indexes one tool with a fresh "last used" date so Spotlight ranks it higher.
+    static func markUsed(_ tool: Tool) {
+        CSSearchableIndex.default().indexSearchableItems([item(for: tool, lastUsed: .now)])
     }
 
     static func toolID(from activity: NSUserActivity) -> String? {
