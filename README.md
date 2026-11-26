@@ -49,6 +49,12 @@ Long jobs show progress and can be cancelled; each tool remembers its last setti
    swift run -c release searchcheck "shrink my vid"
    ```
 
+## Testing
+
+- `./check-tools.sh`: headless checks of every tool's core logic (images, PDFs, text, developer tools, files, FFmpeg, Ghostscript, LibreOffice, progress/cancel) plus inputs that once crashed the app. Makes its own sample media.
+- `swift run -c release searchcheck`: search-quality regression tests.
+- UI self-test: opens every tool page with a matching sample file and logs each one that loads. Put sample files (a video, audio, image, PDF, docx, …) in a folder, then run `open --env TOOLSHED_SELFTEST=/path/to/folder /Applications/Toolshed.app` and read `selftest.log` there.
+
 ## Adding a tool implementation
 
 1. Write a SwiftUI view in `Sources/Toolshed/Tools/`. Use `FileBatchView` for file-in/file-out tools and `TextIOView` for text tools.

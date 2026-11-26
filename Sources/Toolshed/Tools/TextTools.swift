@@ -30,7 +30,15 @@ struct ExtractTextTool: View {
                 }
                 .padding(.vertical, 8)
             }
-            .dropDestination(for: URL.self) { urls, _ in files = urls; return true } isTargeted: { isTargeted = $0 }
+            .dropDestination(for: URL.self) { urls, _ in
+                // Only images and PDFs can be read.
+                let readable = urls.filter { url in
+                    guard let t = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
+                    return t.conforms(to: .image) || t.conforms(to: .pdf)
+                }
+                if !readable.isEmpty { files = readable }
+                return !readable.isEmpty
+            } isTargeted: { isTargeted = $0 }
 
             if let error { Text(error).foregroundStyle(.red) }
             GlassPanel {

@@ -25,6 +25,10 @@ struct JSONFormatterTool: View {
         guard !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return ("", false) }
         do {
             let obj = try JSONSerialization.jsonObject(with: Data(s.utf8), options: [.fragmentsAllowed, .json5Allowed])
+            // JSON5 accepts NaN and Infinity, but JSON can't contain them (writing them would crash).
+            let writable = (obj is [Any] || obj is [String: Any]) ? JSONSerialization.isValidJSONObject(obj)
+                : (obj as? NSNumber).map { $0.doubleValue.isFinite } ?? true
+            guard writable else { return ("NaN and Infinity aren't allowed in JSON.", true) }
             var opts: JSONSerialization.WritingOptions = [.withoutEscapingSlashes, .fragmentsAllowed]
             if mode == .pretty { opts.insert(.prettyPrinted) }
             if sortKeys { opts.insert(.sortedKeys) }
@@ -256,6 +260,8 @@ struct TimestampTool: View {
         if let n = Double(t) {
             // Guess the unit from magnitude: s, ms, µs.
             let secs = n > 1e14 ? n / 1e6 : n > 1e11 ? n / 1000 : n
+            // Beyond ±100,000 years the date can't be shown (and converting it would overflow).
+            guard secs.isFinite, abs(secs) < 3e12 else { return nil }
             return Date(timeIntervalSince1970: secs)
         }
         if let d = try? Date(t, strategy: .iso8601) { return d }
@@ -433,7 +439,7 @@ struct PasswordTool: View {
         var rng = SystemRandomNumberGenerator()
         if passphrase {
             let list = LoremTool.words.filter { $0.count >= 4 }
-            password = (0..<Int(length)).map { _ in list.randomElement(using: &rng)! }.joined(separator: "-")
+            password = (0..<Int(min(max(length, 3), 10))).map { _ in list.randomElement(using: &rng)! }.joined(separator: "-")
                 + "-\(Int.random(in: 10...99, using: &rng))"
             return
         }
@@ -441,7 +447,7 @@ struct PasswordTool: View {
         if digits { pool += Array("0123456789") }
         if symbols { pool += Array("!@#$%^&*-_=+?") }
         if avoidSimilar { pool.removeAll { "0O1lI".contains($0) } }
-        password = String((0..<Int(length)).map { _ in pool.randomElement(using: &rng)! })
+        password = String((0..<Int(min(max(length, 8), 64))).map { _ in pool.randomElement(using: &rng)! })
     }
 }
 
@@ -486,7 +492,12 @@ struct CSVJSONTool: View {
             var obj: [String: Any] = [:]
             for (i, key) in header.enumerated() {
                 let v = i < row.count ? row[i] : ""
-                obj[key] = Double(v).map { $0.truncatingRemainder(dividingBy: 1) == 0 && abs($0) < 1e15 ? Int($0) as Any : $0 as Any } ?? v
+                // Only finite numbers become JSON numbers; "nan"/"inf" stay text (JSON can't hold them).
+                if let d = Double(v), d.isFinite, !v.trimmingCharacters(in: .whitespaces).isEmpty {
+                    obj[key] = d.truncatingRemainder(dividingBy: 1) == 0 && abs(d) < 1e15 ? Int(d) as Any : d as Any
+                } else {
+                    obj[key] = v
+                }
             }
             return obj
         }

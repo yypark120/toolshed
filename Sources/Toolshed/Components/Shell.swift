@@ -218,14 +218,15 @@ enum Timecode {
         guard !t.isEmpty else { return nil }
         var total = 0.0
         for part in t.split(separator: ":") {
-            guard let v = Double(part) else { return nil }
+            guard let v = Double(part), v.isFinite, v >= 0 else { return nil }
             total = total * 60 + v
         }
-        return total
+        // Anything past ~100 days isn't a real media time; treat it as invalid.
+        return total <= 10_000_000 ? total : nil
     }
 
     static func format(_ s: Double) -> String {
-        guard s.isFinite, s >= 0 else { return "0:00" }
+        guard s.isFinite, s >= 0, s < 1e9 else { return "0:00" }
         let whole = Int(s), frac = s - Double(whole)
         let base = whole >= 3600 ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
                                  : String(format: "%d:%02d", whole / 60, whole % 60)
