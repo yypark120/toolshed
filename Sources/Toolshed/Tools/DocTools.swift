@@ -564,7 +564,15 @@ final class WebPDFRenderer: NSObject, WKNavigationDelegate {
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             continuation = c
             if let html { webView.loadHTMLString(html, baseURL: baseURL) }
-            else if let url { webView.load(URLRequest(url: url)) }
+            else if let url { webView.load(URLRequest(url: url, timeoutInterval: 30)) }
+            // Give up if the page never finishes loading.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(45))
+                guard let self, let pending = self.continuation else { return }
+                self.continuation = nil
+                self.webView.stopLoading()
+                pending.resume(throwing: ToolError("The page took too long to load."))
+            }
         }
         try await Task.sleep(for: .seconds(html == nil ? 1.5 : 0.3))   // let late images and fonts settle
         let data = try await webView.pdf(configuration: WKPDFConfiguration())

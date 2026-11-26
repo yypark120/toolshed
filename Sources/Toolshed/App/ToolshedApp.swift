@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClipboardHistory.shared.start()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }
         Task { await SpotlightIndex.updateIfNeeded(AppModel.shared.catalog) }
+        SelfTest.runIfRequested()
     }
 
     /// Keep running in the menu bar when the window closes.

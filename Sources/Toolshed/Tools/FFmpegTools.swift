@@ -44,6 +44,7 @@ struct CompressVideoTool: View {
                     let seconds = await FFmpeg.duration(url)
                     guard seconds > 0 else { throw ToolError("Couldn't read the video's length.") }
                     // Total bits ÷ seconds, minus 128 kbps for audio, with 5% headroom for the container.
+                    guard targetMB.isFinite, targetMB > 0, targetMB <= 100_000 else { throw ToolError("Enter a size between 1 and 100,000 MB.") }
                     let videoKbps = Int(targetMB * 8192 * 0.95 / seconds) - 128
                     guard videoKbps >= 80 else { throw ToolError("\(Int(targetMB)) MB is too small for a \(Timecode.format(seconds)) video.") }
                     args += ["-b:v", "\(videoKbps)k", "-maxrate", "\(videoKbps * 3 / 2)k", "-bufsize", "\(videoKbps * 2)k"]
@@ -177,6 +178,27 @@ struct CropRotateVideoTool: View {
     }
 }
 
+// MARK: - Native player (AVPlayerView)
+
+/// AppKit's own player view: QuickTime-style controls with frame stepping.
+struct PlayerView: NSViewRepresentable {
+    let player: AVPlayer
+    var compact = false
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.player = player
+        view.controlsStyle = compact ? .inline : .floating
+        view.showsFrameSteppingButtons = true
+        view.videoGravity = .resizeAspect
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
+    }
+}
+
 // MARK: - Trim (video and audio)
 
 struct TrimTool: View {
@@ -196,7 +218,7 @@ struct TrimTool: View {
             VStack(spacing: 16) {
                 if files.first != nil {
                     GlassPanel {
-                        VideoPlayer(player: player)
+                        PlayerView(player: player, compact: kind == .audio)
                             .frame(height: kind == .video ? 300 : 60)
                             .clipShape(.rect(cornerRadius: 12))
                         HStack {
@@ -228,11 +250,16 @@ struct TrimTool: View {
             }
         }
         .task(id: files.first) {
-            guard let url = files.first else { return }
+            player.pause()
+            guard let url = files.first else { player.replaceCurrentItem(with: nil); return }
             player.replaceCurrentItem(with: AVPlayerItem(url: url))
+            // A new file gets a fresh selection: the whole clip.
+            start = "0:00"
+            end = ""
             duration = await FFmpeg.duration(url)
-            if end.isEmpty { end = Timecode.format(duration) }
+            end = Timecode.format(duration)
         }
+        .onDisappear { player.pause() }
     }
 
     static func trim(_ url: URL, start: Double, end: Double?, mode: Mode, fast: Bool, kind: Kind) async throws -> URL {
@@ -306,15 +333,37 @@ struct MergeVideosTool: View {
                     defer { try? FileManager.default.removeItem(at: temp) }
                     let list = urls.map { "file '\($0.path.replacingOccurrences(of: "'", with: "'\\''"))'" }.joined(separator: "\n")
                     try list.write(to: temp, atomically: true, encoding: .utf8)
-                    do {
-                        try await FFmpeg.run(["-f", "concat", "-safe", "0", "-i", temp.path, "-c", "copy", "-movflags", "+faststart", out.path])
-                    } catch {
+                    // Stream copy is only safe when every clip has the same codecs, size and frame rate;
+                    // otherwise FFmpeg can "succeed" and still write a broken file.
+                    if await Self.allCompatible(urls) {
+                        do {
+                            try await FFmpeg.run(["-f", "concat", "-safe", "0", "-i", temp.path, "-c", "copy", "-movflags", "+faststart", out.path])
+                        } catch {
+                            try await Self.reencode(urls, to: out)
+                        }
+                    } else {
                         try await Self.reencode(urls, to: out)
                     }
                     return out
                 })
             }
         }
+    }
+
+    /// Codec, size, frame rate and audio layout of each clip, compared across clips.
+    static func allCompatible(_ urls: [URL]) async -> Bool {
+        guard let probe = FFmpeg.probe else { return false }
+        var signatures = Set<String>()
+        for url in urls {
+            let video = (try? await Shell.run(probe, ["-v", "error", "-select_streams", "v:0", "-show_entries",
+                                                      "stream=codec_name,width,height,r_frame_rate,pix_fmt", "-of", "csv=p=0", url.path]))
+                .map { String(decoding: $0, as: UTF8.self) } ?? "?"
+            let audio = (try? await Shell.run(probe, ["-v", "error", "-select_streams", "a:0", "-show_entries",
+                                                      "stream=codec_name,sample_rate,channels", "-of", "csv=p=0", url.path]))
+                .map { String(decoding: $0, as: UTF8.self) } ?? "?"
+            signatures.insert(video.trimmingCharacters(in: .whitespacesAndNewlines) + "|" + audio.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return signatures.count == 1
     }
 
     /// Scales every clip to the first clip's frame (letterboxing as needed) and concatenates.
@@ -375,7 +424,9 @@ struct ReplaceAudioTool: View {
                         args += ["-filter_complex", "[0:a]volume=\(originalVolume)[a0];[1:a]volume=1.0[a1];[a0][a1]amix=inputs=2:duration=first:normalize=0[a]",
                                  "-map", "0:v", "-map", "[a]"]
                     } else {
-                        args += ["-map", "0:v", "-map", "1:a", "-shortest"]
+                        // Stop at the video's end when looping; otherwise keep the whole video
+                        // (the new audio just ends early if it's shorter).
+                        args += ["-map", "0:v", "-map", "1:a"] + (loop ? ["-shortest"] : [])
                     }
                     args += ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out.path]
                     try await FFmpeg.run(args)
@@ -559,7 +610,10 @@ struct CleanAudioTool: View {
                 chain.append("afftdn=nr=\(nr):nf=\(nf):tn=1")
                 if normalize { chain.append("loudnorm=I=-16:TP=-1.5:LRA=11") }
                 let isVideo = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true
-                let ext = isVideo ? "mp4" : (["mp3", "wav", "flac", "aiff"].contains(url.pathExtension.lowercased()) ? url.pathExtension.lowercased() : "m4a")
+                // Videos keep their container (ProRes can't go into .mp4); audio keeps common formats.
+                let inExt = url.pathExtension.lowercased()
+                let ext = isVideo ? (["mov", "mp4", "m4v", "mkv"].contains(inExt) ? inExt : "mov")
+                                  : (["mp3", "wav", "flac", "aiff"].contains(inExt) ? inExt : "m4a")
                 let out = OutputPath.beside(url, suffix: " clean", ext: ext)
                 var args = ["-i", url.path, "-af", chain.joined(separator: ",")]
                 args += isVideo ? ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k"] : AudioCodec.args(for: ext, kbps: 192)

@@ -381,10 +381,16 @@ struct UninstallAppTool: View {
             }
         }
         .onAppear { if app == nil { app = files.first { $0.pathExtension == "app" } } }
-        .onChange(of: app, initial: true) { leftovers = app.map(Self.findLeftovers) ?? []; message = nil }
+        .task(id: app) {
+            message = nil
+            leftovers = []
+            guard let app else { return }
+            // Measuring leftover folders can take a while; keep the window responsive.
+            leftovers = await offMainNoThrow { Self.findLeftovers(app) }
+        }
     }
 
-    static func findLeftovers(_ app: URL) -> [Leftover] {
+    nonisolated static func findLeftovers(_ app: URL) -> [Leftover] {
         let bundle = Bundle(url: app)
         let id = bundle?.bundleIdentifier ?? ""
         let name = app.deletingPathExtension().lastPathComponent

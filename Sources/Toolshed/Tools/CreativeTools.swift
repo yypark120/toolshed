@@ -64,7 +64,7 @@ struct BeautifyScreenshotTool: View {
         guard let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw ToolError("Image too large.") }
-        let colors = backgrounds[background].1.map { $0.usingColorSpace(.sRGB)!.cgColor } as CFArray
+        let colors = backgrounds[min(max(background, 0), backgrounds.count - 1)].1.map { $0.usingColorSpace(.sRGB)!.cgColor } as CFArray
         let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors, locations: [0, 1])!
         ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: size.width, y: 0), options: [])
         let rect = CGRect(x: pad, y: pad, width: w, height: h)

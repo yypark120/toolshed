@@ -151,6 +151,7 @@ struct ResizeImagesTool: View {
             Text("Aspect ratio is always kept.").font(.caption).foregroundStyle(.secondary)
         } process: { [mode, pixels, percent] url in
             try await offMain {
+                guard (1...30_000).contains(pixels) || mode == .percent else { throw ToolError("Enter a size between 1 and 30,000 pixels.") }
                 let original = try ImageFile.load(url)
                 let w = Double(original.width), h = Double(original.height)
                 let scale: Double = switch mode {

@@ -94,8 +94,8 @@ struct FileBatchView<Options: View>: View {
                 Text("\(files.count) file\(files.count == 1 ? "" : "s")").font(.headline)
                 if mode == .combine { Text("· drag to reorder").foregroundStyle(.secondary) }
                 Spacer()
-                Button("Add…", action: choose).buttonStyle(.glass)
-                Button("Clear") { files = []; outputs = [] }.buttonStyle(.glass)
+                Button("Add…", action: choose).buttonStyle(.glass).disabled(running)
+                Button("Clear") { files = []; outputs = [] }.buttonStyle(.glass).disabled(running)
             }
             List {
                 ForEach(files, id: \.self) { url in
@@ -106,7 +106,7 @@ struct FileBatchView<Options: View>: View {
                         Spacer()
                         Text(FileSize.string(url)).foregroundStyle(.secondary).monospacedDigit()
                         Button { files.removeAll { $0 == url } } label: { Image(systemName: "xmark") }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.borderless).disabled(running)
                     }
                 }
                 .onMove { files.move(fromOffsets: $0, toOffset: $1) }
@@ -117,6 +117,7 @@ struct FileBatchView<Options: View>: View {
     }
 
     private func add(_ urls: [URL]) {
+        guard !running else { return }
         let ok = urls.filter { url in
             guard let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
             return accepted.isEmpty || accepted.contains { type.conforms(to: $0) }
@@ -152,13 +153,16 @@ struct FileBatchView<Options: View>: View {
         current = 0
         defer { running = false; progress = nil; job = nil }
         let cancelled = FileOutcome.cancelled
+        // Work from a snapshot: the list can't change mid-run, and the first file is always there.
+        let inputs = files
+        guard let first = inputs.first else { return }
         switch mode {
         case .combine:
-            do { outputs = [FileOutcome(input: files[0], result: .success(try await tracked { try await combine(files) }))] }
-            catch is CancellationError { outputs = [FileOutcome(input: files[0], result: .failure(cancelled))] }
-            catch { outputs = [FileOutcome(input: files[0], result: .failure(error))] }
+            do { outputs = [FileOutcome(input: first, result: .success(try await tracked { try await combine(inputs) }))] }
+            catch is CancellationError { outputs = [FileOutcome(input: first, result: .failure(cancelled))] }
+            catch { outputs = [FileOutcome(input: first, result: .failure(error))] }
         case .each:
-            for (i, url) in files.enumerated() {
+            for (i, url) in inputs.enumerated() {
                 current = i
                 if Task.isCancelled { break }
                 do { outputs.append(FileOutcome(input: url, result: .success(try await tracked { try await process(url) }))) }
