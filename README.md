@@ -5,8 +5,10 @@ A personal, offline Mac toolbox: 89 tools behind one "I need to…" search bar. 
 ## Build and run
 
 ```bash
-./build.sh release --open
+./build.sh release --install
 ```
+
+`--install` copies the app to `/Applications` (where macOS picks up its Spotlight actions) and opens it. Use `--open` to run it from `build/` instead.
 
 This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Command Line Tools if Xcode is missing). Needs macOS 26 or later.
 

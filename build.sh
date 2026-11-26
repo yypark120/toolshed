@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Builds Toolshed.app into ./build. Usage: ./build.sh [debug|release] [--open]
+# Builds Toolshed.app into ./build. Usage: ./build.sh [debug|release] [--open|--install]
+#   --install  copies the app to /Applications (where macOS indexes app actions for Spotlight) and opens it
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -64,3 +65,14 @@ codesign --force --deep --sign "${IDENTITY:--}" "$APP" >/dev/null
 echo "Built $APP (signed: ${IDENTITY:-ad-hoc})"
 
 if [[ "${2:-}" == "--open" ]]; then open "$APP"; fi
+if [[ "${2:-}" == "--install" ]]; then
+  pkill -x Toolshed 2>/dev/null && sleep 1 || true
+  rm -rf /Applications/Toolshed.app
+  cp -R "$APP" /Applications/Toolshed.app
+  # Forget the copy in ./build so Spotlight and Finder actions point at the installed app.
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/$APP" 2>/dev/null || true
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Toolshed.app
+  /System/Library/CoreServices/pbs -update 2>/dev/null || true
+  open /Applications/Toolshed.app
+  echo "Installed to /Applications/Toolshed.app"
+fi
