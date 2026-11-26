@@ -1,0 +1,108 @@
+{
+  "category": "files",
+  "tools": [
+    {
+      "id": "qr-code",
+      "name": "QR Code",
+      "symbol": "qrcode",
+      "summary": "Make a QR code from a link or text.",
+      "accepts": [],
+      "keywords": ["qr", "barcode", "code", "generate", "scan", "make"],
+      "objects": ["link", "text", "webpage", "wifi", "menu", "image"],
+      "excludes": ["pdf", "video", "password"],
+      "phrases": [
+        "make a qr code",
+        "generate a qr code for a link",
+        "create a qr code for my website",
+        "turn a url into a qr code",
+        "qr code for a menu",
+        "make a scannable code",
+        "qr code generator",
+        "make a qr code for a flyer"
+      ]
+    },
+    {
+      "id": "batch-rename",
+      "name": "Batch Rename",
+      "symbol": "pencil.and.list.clipboard",
+      "summary": "Rename many files at once with patterns, numbers and find/replace.",
+      "accepts": ["public.item"],
+      "keywords": ["rename", "name", "names", "batch", "bulk", "number", "sequence", "replace", "prefix", "suffix", "lots", "many"],
+      "objects": ["file", "folder", "image"],
+      "excludes": ["video", "pdf", "case"],
+      "phrases": [
+        "rename a bunch of files",
+        "batch rename photos",
+        "rename files with numbers",
+        "add a prefix to file names",
+        "find and replace in filenames",
+        "rename all files in a folder",
+        "number my files in order",
+        "change file names in bulk",
+        "rename photos by date"
+      ]
+    },
+    {
+      "id": "find-duplicates",
+      "name": "Find Duplicates",
+      "symbol": "square.on.square.dashed",
+      "summary": "Find identical files and free up space.",
+      "accepts": ["public.folder"],
+      "keywords": ["duplicate", "identical", "same", "copy", "copies", "twice", "space", "clean"],
+      "objects": ["file", "folder", "image", "downloads"],
+      "excludes": ["video", "pdf", "rename"],
+      "phrases": [
+        "find duplicate files",
+        "find duplicate photos",
+        "remove duplicate files",
+        "find files that are the same",
+        "find copies of files to delete",
+        "clean up duplicate downloads",
+        "do i have the same file twice",
+        "find identical images in a folder"
+      ]
+    },
+    {
+      "id": "zip-unzip",
+      "name": "Zip & Unzip",
+      "symbol": "doc.zipper",
+      "summary": "Create zip files and open zip, rar, 7z and tar archives.",
+      "accepts": ["public.archive", "public.zip-archive", "public.item"],
+      "keywords": ["zip", "unzip", "archive", "extract", "decompress", "unarchive", "open", "compress", "package"],
+      "objects": ["rar", "7z", "tar", "gz", "zip", "folder", "file", "archive"],
+      "excludes": ["video", "image", "pdf", "audio"],
+      "phrases": [
+        "unzip a file",
+        "open a rar file",
+        "extract a 7z archive",
+        "zip a folder",
+        "compress a folder into a zip",
+        "make a zip file",
+        "open a tar.gz",
+        "decompress an archive",
+        "unarchive a download",
+        "zip some files to send"
+      ]
+    },
+    {
+      "id": "organize-downloads",
+      "name": "Organize Downloads",
+      "symbol": "tray.full",
+      "summary": "Sort your Downloads folder by type, date or where files came from.",
+      "accepts": ["public.folder"],
+      "keywords": ["organize", "sort", "tidy", "clean", "messy", "cluttered", "group", "source"],
+      "objects": ["downloads", "folder", "file", "desktop"],
+      "excludes": ["video", "pdf", "image", "rename"],
+      "phrases": [
+        "organize my downloads folder",
+        "clean up my downloads",
+        "sort downloads by type",
+        "my downloads folder is a mess",
+        "group downloaded files by website",
+        "tidy up a folder",
+        "sort files into folders",
+        "where did i download this from"
+      ]
+    }
+  ]
+}

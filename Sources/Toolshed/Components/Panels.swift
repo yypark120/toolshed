@@ -1,0 +1,114 @@
+import SwiftUI
+import AppKit
+
+struct ToolError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+/// A rounded glass panel used for every tool section.
+struct GlassPanel<Content: View>: View {
+    var title: String?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let title { Text(title).font(.headline) }
+            content
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+    }
+}
+
+/// Input text on top, live output below. Used by most text and developer tools.
+struct TextIOView<Options: View>: View {
+    @Binding var input: String
+    let output: String
+    var inputLabel = "Input"
+    var outputLabel = "Output"
+    var isError = false
+    @ViewBuilder var options: Options
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassPanel(title: inputLabel) {
+                CodeEditor(text: $input)
+                    .frame(minHeight: 140, maxHeight: 260)
+            }
+            if !(Options.self == EmptyView.self) {
+                GlassPanel { options }
+            }
+            GlassPanel {
+                HStack {
+                    Text(outputLabel).font(.headline)
+                    Spacer()
+                    CopyButton(text: output).disabled(output.isEmpty || isError)
+                }
+                ScrollView {
+                    Text(output.isEmpty ? " " : output)
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(isError ? .red : .primary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: 120, maxHeight: 320)
+            }
+        }
+    }
+}
+
+extension TextIOView where Options == EmptyView {
+    init(input: Binding<String>, output: String, inputLabel: String = "Input",
+         outputLabel: String = "Output", isError: Bool = false) {
+        self.init(input: input, output: output, inputLabel: inputLabel,
+                  outputLabel: outputLabel, isError: isError) { EmptyView() }
+    }
+}
+
+struct CodeEditor: View {
+    @Binding var text: String
+    var body: some View {
+        TextEditor(text: $text)
+            .font(.system(.body, design: .monospaced))
+            .scrollContentBackground(.hidden)
+            .padding(8)
+            .background(.background.opacity(0.5), in: .rect(cornerRadius: 12))
+    }
+}
+
+struct CopyButton: View {
+    let text: String
+    var label = "Copy"
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+            Task { try? await Task.sleep(for: .seconds(1.2)); copied = false }
+        } label: {
+            Label(copied ? "Copied" : label, systemImage: copied ? "checkmark" : "doc.on.doc")
+        }
+        .buttonStyle(.glass)
+    }
+}
+
+/// A labelled value row with its own copy button (hashes, conversions, colors…).
+struct ValueRow: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
+            Text(value).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                .lineLimit(3).truncationMode(.middle)
+            Spacer()
+            CopyButton(text: value, label: "").labelStyle(.iconOnly)
+        }
+    }
+}

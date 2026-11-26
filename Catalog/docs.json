@@ -1,0 +1,424 @@
+{
+  "category": "docs",
+  "tools": [
+    {
+      "id": "scan-document",
+      "name": "Scan Document",
+      "symbol": "doc.viewfinder",
+      "summary": "Scan paper with your iPhone camera into a PDF.",
+      "accepts": [],
+      "keywords": ["scan", "scanner", "camera", "iphone", "paper", "receipt", "continuity"],
+      "objects": ["pdf", "document", "paper", "receipt", "form", "page"],
+      "excludes": ["video", "audio", "qr"],
+      "phrases": [
+        "scan a document to pdf",
+        "scan a receipt",
+        "use my iphone to scan a page",
+        "scan paper into my mac",
+        "make a pdf from a paper document",
+        "scan a signed form",
+        "digitize a document",
+        "scan multiple pages",
+        "turn a paper into a pdf",
+        "scan with continuity camera"
+      ]
+    },
+    {
+      "id": "fill-forms",
+      "name": "Fill & Flatten Forms",
+      "symbol": "list.bullet.rectangle.portrait",
+      "summary": "Fill in PDF form fields and flatten them so they can't change.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["fill", "form", "field", "flatten", "complete", "type", "application", "lock"],
+      "objects": ["pdf", "form", "document"],
+      "excludes": ["image", "video", "password"],
+      "phrases": [
+        "fill out a pdf form",
+        "type into a pdf",
+        "complete a pdf application",
+        "flatten a pdf form",
+        "fill in form fields",
+        "lock form fields so they can't be edited",
+        "fill out a tax form",
+        "make a filled form uneditable",
+        "write on a pdf form"
+      ]
+    },
+    {
+      "id": "ocr-pdf",
+      "name": "Make PDF Searchable",
+      "symbol": "text.magnifyingglass",
+      "summary": "Add a hidden text layer to scanned PDFs (OCR).",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["searchable", "ocr", "selectable", "copyable", "recognize", "text", "layer", "search"],
+      "objects": ["pdf", "scan", "document"],
+      "excludes": ["image", "video", "screen"],
+      "phrases": [
+        "make a pdf searchable",
+        "ocr a pdf",
+        "make text in a scanned pdf selectable",
+        "i can't search my scanned pdf",
+        "add text layer to a pdf",
+        "recognize text in a pdf",
+        "make a scanned document copyable",
+        "convert scanned pdf to searchable pdf",
+        "let me copy text from a pdf scan"
+      ]
+    },
+    {
+      "id": "sign-pdf",
+      "name": "Sign PDF",
+      "symbol": "signature",
+      "summary": "Draw or place your signature on a PDF.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["sign", "initial", "initials", "esign", "contract", "lease", "agreement"],
+      "objects": ["pdf", "document", "contract"],
+      "excludes": ["image", "video", "login"],
+      "phrases": [
+        "sign a pdf",
+        "add my signature to a document",
+        "e-sign a contract",
+        "put my signature on a lease",
+        "sign an agreement",
+        "add initials to a pdf",
+        "sign a document electronically",
+        "draw my signature on a pdf",
+        "sign this form"
+      ]
+    },
+    {
+      "id": "merge-pdfs",
+      "name": "Merge PDFs",
+      "symbol": "doc.on.doc",
+      "summary": "Combine several PDFs into one, in the order you choose.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["merge", "together", "one", "single", "multiple", "several"],
+      "objects": ["pdf", "document", "file"],
+      "excludes": ["image", "video", "audio"],
+      "phrases": [
+        "merge pdfs",
+        "combine pdf files into one",
+        "join two pdfs",
+        "put several pdfs together",
+        "make one pdf from many",
+        "append a pdf to another pdf",
+        "merge documents into a single pdf",
+        "combine my scans into one file",
+        "stitch pdfs together"
+      ]
+    },
+    {
+      "id": "split-pdf",
+      "name": "Split PDF",
+      "symbol": "rectangle.split.2x1",
+      "summary": "Split a PDF into single pages or chunks.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["split", "separate", "break", "divide", "chunk", "individual", "apart", "each"],
+      "objects": ["pdf", "page", "document"],
+      "excludes": ["image", "video"],
+      "phrases": [
+        "split a pdf",
+        "split a pdf into separate pages",
+        "break a pdf apart",
+        "divide a pdf into two files",
+        "save each page as its own pdf",
+        "split every 5 pages",
+        "separate a pdf into individual files",
+        "cut a pdf in half"
+      ]
+    },
+    {
+      "id": "organize-pdf",
+      "name": "Organize PDF",
+      "symbol": "square.grid.3x3.square",
+      "summary": "Reorder, rotate and rearrange PDF pages.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["reorder", "rearrange", "organize", "order", "move", "sort", "rotate", "shuffle", "arrange"],
+      "objects": ["pdf", "page"],
+      "excludes": ["image", "video", "download"],
+      "phrases": [
+        "reorder pdf pages",
+        "rearrange pages in a pdf",
+        "change the order of pages",
+        "move a page in a pdf",
+        "rotate a page in a pdf",
+        "organize pdf pages",
+        "my pdf pages are in the wrong order",
+        "put pdf pages in order",
+        "rotate a sideways pdf page"
+      ]
+    },
+    {
+      "id": "delete-pages",
+      "name": "Delete Pages",
+      "symbol": "trash.square",
+      "summary": "Remove pages from a PDF.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["delete", "remove", "blank", "unwanted", "drop", "page"],
+      "objects": ["pdf", "page"],
+      "excludes": ["image", "video", "password", "metadata"],
+      "phrases": [
+        "delete pages from a pdf",
+        "remove a page from a pdf",
+        "get rid of blank pages",
+        "remove the last page of a pdf",
+        "delete page 3",
+        "remove unwanted pages",
+        "take out pages from a pdf",
+        "drop the cover page"
+      ]
+    },
+    {
+      "id": "extract-pages",
+      "name": "Extract Pages",
+      "symbol": "doc.badge.arrow.up",
+      "summary": "Save selected pages as a new PDF.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["extract", "pull", "keep", "only", "save", "select", "page", "range"],
+      "objects": ["pdf", "page"],
+      "excludes": ["image", "video", "audio", "text"],
+      "phrases": [
+        "extract pages from a pdf",
+        "save some pages as a new pdf",
+        "keep only pages 2 to 5",
+        "pull one page out of a pdf",
+        "make a new pdf from selected pages",
+        "export a page range",
+        "save just the first page",
+        "copy pages into a new pdf"
+      ]
+    },
+    {
+      "id": "images-to-pdf",
+      "name": "Images to PDF",
+      "symbol": "photo.on.rectangle",
+      "summary": "Turn photos or screenshots into a PDF.",
+      "accepts": ["public.image"],
+      "keywords": ["convert", "combine", "make", "pdf"],
+      "objects": ["image", "jpeg", "png", "heic", "screenshot", "pdf"],
+      "excludes": ["video", "word", "excel", "powerpoint"],
+      "phrases": [
+        "convert images to pdf",
+        "jpg to pdf",
+        "make a pdf from photos",
+        "turn screenshots into a pdf",
+        "combine pictures into one pdf",
+        "png to pdf",
+        "heic to pdf",
+        "put images in a pdf",
+        "make a pdf out of my photos of a document"
+      ]
+    },
+    {
+      "id": "crop-pdf",
+      "name": "Crop PDF",
+      "symbol": "crop",
+      "summary": "Trim margins or crop PDF pages to an area.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["crop", "margin", "margins", "whitespace", "border", "edge", "trim"],
+      "objects": ["pdf", "page"],
+      "excludes": ["image", "video", "audio"],
+      "phrases": [
+        "crop a pdf",
+        "remove margins from a pdf",
+        "trim white space around pdf pages",
+        "crop pdf pages to content",
+        "cut off the edges of a pdf",
+        "make pdf margins smaller",
+        "crop a pdf for reading on ipad"
+      ]
+    },
+    {
+      "id": "compress-pdf",
+      "name": "Compress PDF",
+      "symbol": "arrow.down.doc",
+      "summary": "Shrink PDF file size (uses Ghostscript).",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["compress", "size", "mb", "reduce", "optimize", "lighter"],
+      "objects": ["pdf", "document", "email", "upload"],
+      "excludes": ["image", "video", "audio", "folder", "zip"],
+      "phrases": [
+        "compress a pdf",
+        "make a pdf smaller",
+        "reduce pdf file size",
+        "pdf is too big to email",
+        "shrink a pdf",
+        "make a pdf under 5mb",
+        "optimize a pdf",
+        "my pdf is too large to upload",
+        "make a pdf file lighter"
+      ]
+    },
+    {
+      "id": "add-password",
+      "name": "Add Password",
+      "symbol": "lock.doc",
+      "summary": "Password-protect and encrypt a PDF.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["password", "protect", "encrypt", "lock", "secure", "private", "add"],
+      "objects": ["pdf", "document"],
+      "excludes": ["remove", "unlock", "generate", "wifi", "random"],
+      "phrases": [
+        "password protect a pdf",
+        "add a password to a pdf",
+        "encrypt a pdf",
+        "lock a pdf",
+        "secure a document with a password",
+        "make a pdf private",
+        "put a password on a file"
+      ]
+    },
+    {
+      "id": "remove-password",
+      "name": "Remove Password",
+      "symbol": "lock.open",
+      "summary": "Remove the password from a PDF you can already open.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["password", "unlock", "decrypt", "remove", "unprotect", "open"],
+      "objects": ["pdf", "document"],
+      "excludes": ["add", "generate", "wifi", "random", "protect"],
+      "phrases": [
+        "remove password from a pdf",
+        "unlock a pdf",
+        "decrypt a pdf",
+        "stop a pdf asking for a password",
+        "take the password off a pdf",
+        "unprotect a pdf",
+        "save a pdf without the password"
+      ]
+    },
+    {
+      "id": "pdf-to-images",
+      "name": "PDF to Images",
+      "symbol": "photo.stack",
+      "summary": "Save each PDF page as a PNG or JPEG.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["convert", "export", "render", "save", "each"],
+      "objects": ["pdf", "image", "jpeg", "png", "page"],
+      "excludes": ["video", "word"],
+      "phrases": [
+        "convert pdf to jpg",
+        "pdf to png",
+        "save pdf pages as images",
+        "turn a pdf into pictures",
+        "export each page of a pdf as an image",
+        "make an image from a pdf page",
+        "pdf to image"
+      ]
+    },
+    {
+      "id": "convert-documents",
+      "name": "Convert Documents",
+      "symbol": "doc.badge.gearshape",
+      "summary": "Convert between Word, Pages-style RTF, ODT, TXT and more (uses LibreOffice).",
+      "accepts": ["public.text", "org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc", "org.oasis-open.opendocument.text", "public.rtf"],
+      "keywords": ["convert", "format", "export"],
+      "objects": ["document", "docx", "word", "odt", "rtf", "txt", "pages", "html", "epub"],
+      "excludes": ["pdf", "image", "video", "audio"],
+      "phrases": [
+        "convert a word document",
+        "convert docx to odt",
+        "convert rtf to docx",
+        "change doc to docx",
+        "convert a text file to word",
+        "convert odt to word",
+        "open a libreoffice document in word",
+        "convert word to txt",
+        "convert a document to html"
+      ]
+    },
+    {
+      "id": "word-to-pdf",
+      "name": "Word to PDF",
+      "symbol": "doc.richtext",
+      "summary": "Convert Word documents to PDF (uses LibreOffice).",
+      "accepts": ["org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc", "public.rtf", "org.oasis-open.opendocument.text"],
+      "keywords": ["convert", "export", "pdf"],
+      "objects": ["word", "docx", "document", "resume", "pdf", "essay"],
+      "excludes": ["image", "excel", "powerpoint", "webpage", "markdown"],
+      "phrases": [
+        "convert word to pdf",
+        "docx to pdf",
+        "save a word document as pdf",
+        "turn my resume into a pdf",
+        "convert doc to pdf",
+        "make a pdf from a word file",
+        "export an essay as pdf"
+      ]
+    },
+    {
+      "id": "powerpoint-to-pdf",
+      "name": "PowerPoint to PDF",
+      "symbol": "rectangle.on.rectangle.angled",
+      "summary": "Convert slide decks to PDF (uses LibreOffice).",
+      "accepts": ["org.openxmlformats.presentationml.presentation", "com.microsoft.powerpoint.ppt"],
+      "keywords": ["convert", "export", "pdf", "deck"],
+      "objects": ["powerpoint", "deck", "pdf"],
+      "excludes": ["image", "word", "excel", "screen"],
+      "phrases": [
+        "convert powerpoint to pdf",
+        "pptx to pdf",
+        "save slides as pdf",
+        "turn a presentation into a pdf",
+        "export a slide deck to pdf",
+        "make a pdf from my slides"
+      ]
+    },
+    {
+      "id": "excel-to-pdf",
+      "name": "Excel to PDF",
+      "symbol": "tablecells",
+      "summary": "Convert spreadsheets to PDF (uses LibreOffice).",
+      "accepts": ["org.openxmlformats.spreadsheetml.sheet", "com.microsoft.excel.xls", "public.comma-separated-values-text"],
+      "keywords": ["convert", "export", "pdf"],
+      "objects": ["excel", "pdf", "table", "csv"],
+      "excludes": ["image", "word", "powerpoint", "json"],
+      "phrases": [
+        "convert excel to pdf",
+        "xlsx to pdf",
+        "save a spreadsheet as pdf",
+        "turn a spreadsheet into a pdf",
+        "export a table to pdf",
+        "csv to pdf"
+      ]
+    },
+    {
+      "id": "webpage-to-pdf",
+      "name": "Web Page to PDF",
+      "symbol": "globe",
+      "summary": "Save any web page as a clean PDF.",
+      "accepts": [],
+      "keywords": ["save", "convert", "print", "archive", "pdf", "offline"],
+      "objects": ["webpage", "link", "article", "pdf", "html"],
+      "excludes": ["video", "image", "youtube", "word"],
+      "phrases": [
+        "save a web page as pdf",
+        "convert a website to pdf",
+        "turn an article into a pdf",
+        "print a webpage to pdf",
+        "save a url as a pdf",
+        "archive a web page",
+        "html to pdf",
+        "keep an offline copy of an article"
+      ]
+    },
+    {
+      "id": "markdown-to-pdf",
+      "name": "Markdown to PDF",
+      "symbol": "text.document",
+      "summary": "Render Markdown into a nicely styled PDF.",
+      "accepts": ["net.daringfireball.markdown", "public.plain-text"],
+      "keywords": ["markdown", "md", "convert", "render", "export", "readme"],
+      "objects": ["markdown", "md", "pdf", "readme", "notes"],
+      "excludes": ["image", "word", "webpage"],
+      "phrases": [
+        "convert markdown to pdf",
+        "md to pdf",
+        "turn a readme into a pdf",
+        "render markdown as a pdf",
+        "export my notes from markdown to pdf",
+        "make a pdf from a .md file"
+      ]
+    }
+  ]
+}

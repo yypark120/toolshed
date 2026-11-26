@@ -1,0 +1,120 @@
+{
+  "category": "audio",
+  "tools": [
+    {
+      "id": "clean-audio",
+      "name": "Clean Up Audio",
+      "symbol": "waveform.badge.magnifyingglass",
+      "summary": "Reduce background noise, hiss and hum in a recording.",
+      "accepts": ["public.audio", "public.movie"],
+      "keywords": ["noise", "background", "hiss", "hum", "denoise", "clean", "clear", "enhance", "reduce", "echo", "static", "wind", "crisp"],
+      "objects": ["audio", "voice", "recording", "podcast", "mic"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "remove background noise from audio",
+        "clean up a recording",
+        "reduce noise in a voice recording",
+        "get rid of hiss",
+        "remove hum from audio",
+        "make my podcast sound clearer",
+        "denoise audio",
+        "remove wind noise",
+        "make my mic sound better",
+        "enhance voice in a recording",
+        "remove static from a recording",
+        "clean up audio in a video",
+        "reduce background noise in a video"
+      ]
+    },
+    {
+      "id": "record-audio",
+      "name": "Record Audio",
+      "symbol": "mic",
+      "summary": "Record from your microphone.",
+      "accepts": [],
+      "keywords": ["record", "voicememo", "dictate", "memo"],
+      "objects": ["audio", "voice", "mic", "podcast"],
+      "excludes": ["screen", "screenrecord", "pdf", "video"],
+      "phrases": [
+        "record audio",
+        "record my voice",
+        "make a voice memo",
+        "record a voice note",
+        "record from my microphone",
+        "record a podcast",
+        "record a quick audio message",
+        "voice recorder",
+        "record sound",
+        "record a lecture"
+      ]
+    },
+    {
+      "id": "trim-audio",
+      "name": "Trim Audio",
+      "symbol": "waveform.path",
+      "summary": "Cut the start or end off an audio file.",
+      "accepts": ["public.audio"],
+      "keywords": ["trim", "beginning", "start", "end", "section", "part", "ringtone", "seconds"],
+      "objects": ["audio", "mp3", "m4a", "wav", "voice", "recording"],
+      "excludes": ["video", "pdf"],
+      "phrases": [
+        "trim an audio file",
+        "cut an mp3",
+        "shorten a song",
+        "cut the silence at the start of a recording",
+        "make a ringtone from a song",
+        "keep only part of an audio file",
+        "cut the end off a recording",
+        "trim a voice memo",
+        "clip part of a song",
+        "cut a wav file"
+      ]
+    },
+    {
+      "id": "extract-audio",
+      "name": "Extract Audio",
+      "symbol": "waveform.and.arrow.down",
+      "summary": "Save the soundtrack of a video as an audio file.",
+      "accepts": ["public.movie"],
+      "keywords": ["extract", "rip", "pull", "save", "separate", "get", "only"],
+      "objects": ["audio", "video", "mp3", "m4a", "wav"],
+      "excludes": ["pdf", "image", "text", "frame"],
+      "phrases": [
+        "extract audio from a video",
+        "convert video to mp3",
+        "save the audio from a video",
+        "get the sound out of a video",
+        "mp4 to mp3",
+        "mov to m4a",
+        "pull the music out of a video",
+        "rip audio from a clip",
+        "separate audio from video",
+        "just keep the audio of a video",
+        "video to audio"
+      ]
+    },
+    {
+      "id": "convert-audio",
+      "name": "Convert Audio",
+      "symbol": "arrow.triangle.2.circlepath",
+      "summary": "Convert between MP3, M4A, WAV, AIFF, FLAC and more.",
+      "accepts": ["public.audio"],
+      "keywords": ["convert", "format", "export", "bitrate"],
+      "objects": ["audio", "mp3", "m4a", "wav", "aiff", "flac", "aac", "ogg", "opus"],
+      "excludes": ["video", "pdf", "image"],
+      "phrases": [
+        "convert audio to mp3",
+        "convert wav to mp3",
+        "change m4a to mp3",
+        "convert flac to aac",
+        "convert an audio file",
+        "turn a voice memo into mp3",
+        "convert ogg to mp3",
+        "make an mp3 from a wav",
+        "change audio format",
+        "convert aiff to wav",
+        "export audio as mp3"
+      ]
+    }
+  ]
+}

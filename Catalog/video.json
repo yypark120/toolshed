@@ -1,0 +1,603 @@
+{
+  "category": "video",
+  "tools": [
+    {
+      "id": "download-video",
+      "name": "Download Video",
+      "symbol": "arrow.down.circle",
+      "summary": "Save a video from YouTube and other sites with yt-dlp.",
+      "accepts": [],
+      "keywords": [
+        "download",
+        "save",
+        "grab",
+        "offline"
+      ],
+      "objects": [
+        "video",
+        "youtube",
+        "tiktok",
+        "instagram",
+        "twitter",
+        "vimeo",
+        "reel",
+        "link",
+        "webpage",
+        "online"
+      ],
+      "excludes": [
+        "pdf",
+        "image"
+      ],
+      "phrases": [
+        "download a youtube video",
+        "save a video from youtube",
+        "download video from a link",
+        "save this video offline",
+        "grab a video from twitter",
+        "download a tiktok",
+        "download instagram reel",
+        "save a vimeo video",
+        "download youtube as mp4",
+        "download youtube audio as mp3",
+        "rip a video from a website",
+        "keep a copy of an online video",
+        "download a video from a url",
+        "watch a youtube video offline",
+        "save a clip from the internet",
+        "download a whole youtube playlist"
+      ]
+    },
+    {
+      "id": "change-speed",
+      "name": "Change Speed",
+      "symbol": "gauge.with.dots.needle.67percent",
+      "summary": "Speed up or slow down a video.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "speed",
+        "faster",
+        "slower",
+        "timelapse",
+        "playback",
+        "rate",
+        "2x",
+        "half"
+      ],
+      "objects": [
+        "video"
+      ],
+      "excludes": [
+        "pdf",
+        "internet",
+        "network",
+        "wifi",
+        "disk"
+      ],
+      "phrases": [
+        "speed up a video",
+        "slow down a video",
+        "make a video play faster",
+        "make a video slow motion",
+        "change video playback speed",
+        "play video at 2x",
+        "make a video half speed",
+        "turn a video into a timelapse",
+        "make my clip faster",
+        "change the speed of a video",
+        "make the video go faster",
+        "slow mo a video",
+        "make a video 1.5x speed"
+      ]
+    },
+    {
+      "id": "extract-frames",
+      "name": "Extract Frames",
+      "symbol": "film.stack",
+      "summary": "Save still images from a video.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "frame",
+        "frames",
+        "still",
+        "stills",
+        "thumbnail",
+        "snapshot",
+        "export"
+      ],
+      "objects": [
+        "video",
+        "image",
+        "png",
+        "jpeg"
+      ],
+      "excludes": [
+        "pdf",
+        "audio"
+      ],
+      "phrases": [
+        "extract frames from a video",
+        "save a frame from a video as an image",
+        "get a still from a video",
+        "export video frames as png",
+        "turn a video into images",
+        "take a screenshot of a video frame",
+        "grab a thumbnail from a video",
+        "save every frame of a video",
+        "pull images out of a video",
+        "get one frame every second",
+        "video to jpeg",
+        "convert video to image sequence"
+      ]
+    },
+    {
+      "id": "record-screen",
+      "name": "Record Screen",
+      "symbol": "record.circle",
+      "summary": "Record your screen, a window or an area, with optional audio.",
+      "accepts": [],
+      "keywords": [
+        "record",
+        "screenrecord",
+        "capture",
+        "recording",
+        "screencast"
+      ],
+      "objects": [
+        "screen",
+        "window",
+        "display",
+        "video",
+        "desktop"
+      ],
+      "excludes": [
+        "pdf",
+        "text",
+        "voicememo"
+      ],
+      "phrases": [
+        "record my screen",
+        "screen recording",
+        "make a screen recording with audio",
+        "record a video of my screen",
+        "record one window",
+        "capture my screen as a video",
+        "record a tutorial of my desktop",
+        "screencast",
+        "record part of the screen",
+        "record my screen with system audio",
+        "record a zoom call",
+        "make a video of what i'm doing on my mac",
+        "record a bug to show someone"
+      ]
+    },
+    {
+      "id": "compress-video",
+      "name": "Compress Video",
+      "symbol": "arrow.down.right.and.arrow.up.left",
+      "summary": "Shrink a video's file size, optionally to a target size.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "compress",
+        "size",
+        "mb",
+        "reduce",
+        "lighter",
+        "optimize"
+      ],
+      "objects": [
+        "video",
+        "mp4",
+        "mov",
+        "email",
+        "discord",
+        "upload"
+      ],
+      "excludes": [
+        "pdf",
+        "image",
+        "audio",
+        "folder",
+        "zip"
+      ],
+      "phrases": [
+        "compress a video",
+        "make a video smaller",
+        "reduce video file size",
+        "video is too big to email",
+        "shrink an mp4",
+        "compress a video for discord",
+        "make a video under 25mb",
+        "compress mov file",
+        "make my video small enough to send",
+        "reduce the size of a video",
+        "make a video file lighter",
+        "optimize a video for upload",
+        "my video is too large to upload",
+        "compress a screen recording",
+        "make a video 10mb"
+      ]
+    },
+    {
+      "id": "convert-video",
+      "name": "Convert Video",
+      "symbol": "arrow.triangle.2.circlepath",
+      "summary": "Convert between MP4, MOV, MKV, WebM and more.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "convert",
+        "format",
+        "export"
+      ],
+      "objects": [
+        "video",
+        "mp4",
+        "mov",
+        "mkv",
+        "webm",
+        "avi",
+        "hevc",
+        "h264",
+        "prores"
+      ],
+      "excludes": [
+        "pdf",
+        "image",
+        "mp3",
+        "audio",
+        "gif",
+        "document"
+      ],
+      "phrases": [
+        "convert a video to mp4",
+        "convert mov to mp4",
+        "change video format",
+        "convert mkv to mp4",
+        "turn webm into mp4",
+        "convert avi to mov",
+        "make a video play on my iphone",
+        "convert hevc to h264",
+        "convert video so it works in windows",
+        "make a video compatible with premiere",
+        "convert a video to prores",
+        "export video as mp4",
+        "my video won't play, convert it"
+      ]
+    },
+    {
+      "id": "resize-video",
+      "name": "Resize Video",
+      "symbol": "arrow.up.left.and.down.right.magnifyingglass",
+      "summary": "Change a video's resolution, e.g. 4K to 1080p.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "resize",
+        "resolution",
+        "dimension",
+        "1080p",
+        "720p",
+        "4k",
+        "480p",
+        "pixels",
+        "aspect"
+      ],
+      "objects": [
+        "video"
+      ],
+      "excludes": [
+        "pdf",
+        "image"
+      ],
+      "phrases": [
+        "resize a video",
+        "change video resolution",
+        "downscale 4k to 1080p",
+        "make a video 720p",
+        "lower the resolution of a video",
+        "make a video 1920 by 1080",
+        "change video dimensions",
+        "resize video for instagram",
+        "make a vertical video for tiktok",
+        "scale a video down",
+        "convert 4k to hd",
+        "make a video square"
+      ]
+    },
+    {
+      "id": "crop-rotate-video",
+      "name": "Crop & Rotate Video",
+      "symbol": "crop.rotate",
+      "summary": "Crop, rotate or flip a video.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "crop",
+        "rotate",
+        "flip",
+        "mirror",
+        "sideways",
+        "orientation",
+        "portrait",
+        "landscape",
+        "frame"
+      ],
+      "objects": [
+        "video"
+      ],
+      "excludes": [
+        "pdf",
+        "image"
+      ],
+      "phrases": [
+        "crop a video",
+        "rotate a video",
+        "my video is sideways",
+        "flip a video horizontally",
+        "mirror a video",
+        "rotate video 90 degrees",
+        "fix a video that is upside down",
+        "crop out the edges of a video",
+        "cut off black bars",
+        "change video from portrait to landscape",
+        "crop a video to a square",
+        "remove the black borders from a video",
+        "turn my video the right way"
+      ]
+    },
+    {
+      "id": "media-info",
+      "name": "Media Info",
+      "symbol": "info.circle",
+      "summary": "See codec, resolution, frame rate, bitrate and tracks.",
+      "accepts": [
+        "public.movie",
+        "public.audio"
+      ],
+      "keywords": [
+        "info",
+        "information",
+        "codec",
+        "bitrate",
+        "framerate",
+        "fps",
+        "detail",
+        "metadata",
+        "specs",
+        "properties",
+        "inspect"
+      ],
+      "objects": [
+        "video",
+        "audio",
+        "mp4",
+        "mov",
+        "track"
+      ],
+      "excludes": [
+        "pdf",
+        "image"
+      ],
+      "phrases": [
+        "what codec is this video",
+        "check video frame rate",
+        "show video bitrate",
+        "see video resolution",
+        "what format is this video",
+        "get info about a media file",
+        "inspect a video file",
+        "how long is this video",
+        "check audio sample rate",
+        "is this video hevc or h264",
+        "what fps is this",
+        "show me the tracks in a video",
+        "video file details"
+      ]
+    },
+    {
+      "id": "trim-video",
+      "name": "Trim Video",
+      "symbol": "timeline.selection",
+      "summary": "Cut the start or end off a video, or keep a section.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "trim",
+        "beginning",
+        "start",
+        "end",
+        "section",
+        "part",
+        "portion",
+        "seconds"
+      ],
+      "objects": [
+        "video"
+      ],
+      "excludes": [
+        "pdf",
+        "audio",
+        "mp3",
+        "image"
+      ],
+      "phrases": [
+        "trim a video",
+        "cut the start of a video",
+        "cut the end off a video",
+        "keep only part of a video",
+        "shorten a video",
+        "cut a section out of a video",
+        "remove the first 10 seconds of a video",
+        "clip a video",
+        "cut a video into a shorter clip",
+        "get rid of the beginning of a video",
+        "cut a video from 1:00 to 2:00",
+        "trim a screen recording"
+      ]
+    },
+    {
+      "id": "merge-videos",
+      "name": "Merge Videos",
+      "symbol": "rectangle.stack.badge.plus",
+      "summary": "Join several videos into one.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "merge",
+        "together",
+        "one",
+        "sequence",
+        "multiple",
+        "several"
+      ],
+      "objects": [
+        "video"
+      ],
+      "excludes": [
+        "pdf",
+        "image",
+        "audio"
+      ],
+      "phrases": [
+        "merge videos",
+        "combine videos into one",
+        "join two videos together",
+        "stitch clips together",
+        "put several videos into one file",
+        "concatenate mp4 files",
+        "append one video to another",
+        "make one video from multiple clips",
+        "combine my clips",
+        "join video files"
+      ]
+    },
+    {
+      "id": "mute-video",
+      "name": "Mute Video",
+      "symbol": "speaker.slash",
+      "summary": "Remove the audio track from a video.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "mute",
+        "silent",
+        "silence",
+        "without",
+        "quiet",
+        "no"
+      ],
+      "objects": [
+        "video",
+        "audio"
+      ],
+      "excludes": [
+        "pdf",
+        "image",
+        "noise",
+        "mp3"
+      ],
+      "phrases": [
+        "mute a video",
+        "remove audio from a video",
+        "remove the sound from a video",
+        "make a video silent",
+        "video without sound",
+        "delete the audio track",
+        "get rid of the sound in a video",
+        "strip audio from mp4",
+        "turn off sound in a video permanently",
+        "make my video have no audio",
+        "remove music from a video"
+      ]
+    },
+    {
+      "id": "replace-audio",
+      "name": "Replace Audio",
+      "symbol": "music.note.tv",
+      "summary": "Add music or swap the audio track on a video.",
+      "accepts": [
+        "public.movie",
+        "public.audio"
+      ],
+      "keywords": [
+        "replace",
+        "add",
+        "swap",
+        "background",
+        "soundtrack",
+        "dub",
+        "voiceover"
+      ],
+      "objects": [
+        "video",
+        "audio",
+        "mp3"
+      ],
+      "excludes": [
+        "pdf",
+        "image",
+        "subtitle",
+        "noise"
+      ],
+      "phrases": [
+        "add music to a video",
+        "replace the audio in a video",
+        "put a song on my video",
+        "add background music",
+        "swap the soundtrack",
+        "add a voiceover to a video",
+        "change the audio track of a video",
+        "put an mp3 over a video",
+        "dub a video",
+        "add audio to a video"
+      ]
+    },
+    {
+      "id": "video-to-gif",
+      "name": "Video to GIF",
+      "symbol": "photo.stack",
+      "summary": "Turn a video clip into an animated GIF.",
+      "accepts": [
+        "public.movie"
+      ],
+      "keywords": [
+        "gif",
+        "animated",
+        "animation",
+        "loop"
+      ],
+      "objects": [
+        "video",
+        "gif"
+      ],
+      "excludes": [
+        "pdf"
+      ],
+      "phrases": [
+        "convert a video to a gif",
+        "make a gif from a video",
+        "turn this clip into a gif",
+        "make an animated gif",
+        "mp4 to gif",
+        "mov to gif",
+        "make a looping gif",
+        "make a gif for slack",
+        "turn a screen recording into a gif",
+        "create a gif"
+      ]
+    }
+  ]
+}
