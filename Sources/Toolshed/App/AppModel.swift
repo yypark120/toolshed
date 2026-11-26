@@ -63,6 +63,9 @@ final class AppModel {
         recentIDs.insert(tool.id, at: 0)
         recentIDs = Array(recentIDs.prefix(6))
         UserDefaults.standard.set(recentIDs, forKey: "recentTools")
+        // Usage signals for Spotlight and Siri Suggestions.
+        SpotlightIndex.markUsed(tool)
+        ToolIntentDonation.donate(tool.id)
         pageToken = UUID()
         path = [tool.id]
     }

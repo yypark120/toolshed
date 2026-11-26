@@ -12,7 +12,7 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 
 ## Ways in
 
-- **Spotlight:** every tool is indexed with its search phrases. Type "compress video" or "heic to jpg" in Spotlight to open that tool.
+- **Spotlight:** every tool is a Spotlight *action* (an App Intent generated from the catalog by `Support/gen-intents.py`), which Spotlight lists above files. Tools are also indexed as content with their search phrases, and each use boosts that tool's ranking. The 10 most common tools are App Shortcuts ("Compress Video with Toolshed").
 - **Finder:** right-click files → Quick Actions/Services → "Compress with Toolshed", "Remove Background with Toolshed", "Open in Toolshed" and more (declared under `NSServices` in `Support/Info.plist`).
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
