@@ -53,6 +53,17 @@ do {
           && ImageFile.metadata(f("clean.jpg"))[kCGImagePropertyGPSDictionary] == nil)
     let pretty = try BeautifyScreenshotTool.render(cg, background: 99, padding: 0.1, radius: 14, shadow: true)
     check("beautify pads and tolerates bad background index", pretty.width == 480)
+    // Blur Faces: feathered ovals cover the face, leave everything else untouched.
+    let face = CGRect(x: 0.3, y: 0.3, width: 0.25, height: 0.4)
+    if let hard = BlurFacesTool.render(cg, faces: [face], style: .block, strength: 0.7, feather: 0),
+       let soft = BlurFacesTool.render(cg, faces: [face], style: .block, strength: 0.7, feather: 0.9) {
+        // Face center: x = (0.3 + 0.125) × 400 = 170, y = 100 (middle of the 200-px image).
+        let center = pixel(hard, 170, 100), corner = pixel(hard, 390, 10), cornerOrig = pixel(cg, 390, 10)
+        check("blur faces covers the face, leaves the rest untouched", center.0 < 40 && corner == cornerOrig)
+        let probe = (170 + Int(0.25 * 400 * 0.72) + 4, 100)   // just outside the hard oval
+        check("blur faces feathering softens the edge", pixel(hard, probe.0, probe.1) == pixel(cg, probe.0, probe.1)
+              && pixel(soft, probe.0, probe.1) != pixel(cg, probe.0, probe.1))
+    } else { check("blur faces render", false) }
     check("QR code renders", QRCodeTool.make("https://example.com", correction: "M") != nil)
 } catch { check("image tools", false, "\(error)") }
 

@@ -237,7 +237,7 @@ struct TrimTool: View {
                     }
                 }
                 FileBatchView(accepted: kind == .video ? [.movie] : [.audio], actionTitle: "Trim",
-                              allowsMultiple: false, files: $files) {
+                              allowsMultiple: false, files: $files, preview: .resultOnly) {
                     HStack {
                         TextField("Start", text: $start).frame(width: 90)
                         Text("to")

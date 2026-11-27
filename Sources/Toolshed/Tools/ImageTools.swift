@@ -262,52 +262,173 @@ struct RemoveBackgroundTool: View {
     }
 }
 
-// MARK: - Blur faces (Vision face detection)
+// MARK: - Blur faces (Vision face detection, feathered masks, live preview)
 
 struct BlurFacesTool: View {
-    enum Style: String, CaseIterable { case pixelate = "Pixelate", blur = "Blur", block = "Black box" }
+    enum Style: String, CaseIterable { case pixelate = "Pixelate", blur = "Blur", block = "Solid" }
+    enum Phase { case idle, scanning, found, applied }
     @State var files: [URL]
-    @AppStorage("BlurFacesTool.style") private var style: Style = .pixelate
+    @AppStorage("BlurFacesTool.style") private var style: Style = .blur
+    @AppStorage("BlurFacesTool.strength") private var strength = 0.6
+    @AppStorage("BlurFacesTool.feather") private var feather = 0.6
+    @State private var source: CGImage?          // downscaled copy of the first image, for the preview
+    @State private var faces: [CGRect] = []       // normalized, bottom-left origin (Vision)
+    @State private var rendered: CGImage?
+    @State private var phase: Phase = .idle
+    @State private var showOriginal = false
 
     var body: some View {
-        FileBatchView(accepted: [.image], actionTitle: "Hide Faces", files: $files) {
-            Picker("Style", selection: $style) { ForEach(Style.allCases, id: \.self) { Text($0.rawValue) } }
-                .pickerStyle(.segmented)
-        } process: { [style] url in
-            try await offMain {
-                let image = try ImageFile.load(url)
-                let request = VNDetectFaceRectanglesRequest()
-                try VNImageRequestHandler(cgImage: image).perform([request])
-                let faces = request.results ?? []
-                guard !faces.isEmpty else { throw ToolError("No faces found.") }
-
-                let base = CIImage(cgImage: image)
-                let extent = base.extent
-                let effect: CIImage = switch style {
-                case .pixelate:
-                    base.applyingFilter("CIPixellate", parameters: [kCIInputScaleKey: max(extent.width, extent.height) / 60,
-                                                                    kCIInputCenterKey: CIVector(x: 0, y: 0)])
-                case .blur:
-                    base.clampedToExtent().applyingGaussianBlur(sigma: max(extent.width, extent.height) / 80)
-                case .block:
-                    CIImage(color: .black)
+        VStack(spacing: 16) {
+            if let source {
+                GlassPanel {
+                    HStack {
+                        Text("Preview").font(.headline)
+                        Spacer()
+                        Text(statusText).foregroundStyle(.secondary).contentTransition(.numericText())
+                        Toggle("Show original", isOn: $showOriginal).toggleStyle(.button).buttonStyle(.glass)
+                            .disabled(phase != .applied)
+                    }
+                    FacePreview(image: showOriginal ? source : (phase == .applied ? (rendered ?? source) : source),
+                                faces: faces, phase: phase)
+                        .frame(maxHeight: 420)
                 }
-                var output = base
-                for face in faces {
-                    // Vision boxes are normalized with a bottom-left origin, same as Core Image.
-                    let r = VNImageRectForNormalizedRect(face.boundingBox, Int(extent.width), Int(extent.height))
-                        .insetBy(dx: -0.2 * face.boundingBox.width * extent.width,
-                                 dy: -0.25 * face.boundingBox.height * extent.height)
-                        .intersection(extent)
-                    output = effect.cropped(to: r).composited(over: output)
+            }
+            FileBatchView(accepted: [.image], actionTitle: "Hide Faces", files: $files, preview: .resultOnly) {
+                Picker("Style", selection: $style) { ForEach(Style.allCases, id: \.self) { Text($0.rawValue) } }
+                    .pickerStyle(.segmented)
+                Slider(value: $strength, in: 0.1...1) { Text("Strength") }
+                Slider(value: $feather, in: 0...1) { Text("Soft edges") }
+                Text("The preview updates as you change these. Faces are covered with soft-edged ovals.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } process: { [style, strength, feather] url in
+                try await offMain {
+                    let image = try ImageFile.load(url)
+                    let faces = try Self.detectFaces(image)
+                    guard !faces.isEmpty else { throw ToolError("No faces found.") }
+                    guard let cg = Self.render(image, faces: faces, style: style, strength: strength, feather: feather) else {
+                        throw ToolError("Couldn't render.")
+                    }
+                    let type = ImageFile.outputType(for: url)
+                    let out = OutputPath.beside(url, suffix: " faces hidden", ext: type.preferredFilenameExtension)
+                    try ImageFile.write(cg, to: out, type: type, quality: 0.92)
+                    return out
                 }
-                guard let cg = CIContext().createCGImage(output, from: extent) else { throw ToolError("Couldn't render.") }
-                let type = ImageFile.outputType(for: url)
-                let out = OutputPath.beside(url, suffix: " faces hidden", ext: type.preferredFilenameExtension)
-                try ImageFile.write(cg, to: out, type: type, quality: 0.92)
-                return out
             }
         }
+        // New image: scan, outline each face, then fade the effect in.
+        .task(id: files.first) {
+            guard let url = files.first, let image = try? await offMain({ try ImageFile.load(url, maxPixel: 1400) }) else {
+                source = nil; faces = []; phase = .idle; return
+            }
+            source = image; faces = []; rendered = nil
+            withAnimation(.easeInOut(duration: 0.3)) { phase = .scanning }
+            let found = (try? await offMain { try Self.detectFaces(image) }) ?? []
+            try? await Task.sleep(for: .seconds(0.9))     // let the scan read as a scan
+            withAnimation(.spring(duration: 0.5)) { faces = found; phase = .found }
+            rendered = await renderPreview()
+            try? await Task.sleep(for: .seconds(0.7))
+            withAnimation(.easeInOut(duration: 0.6)) { phase = found.isEmpty ? .found : .applied }
+        }
+        // Real-time updates while adjusting.
+        .task(id: "\(style.rawValue)|\(strength)|\(feather)") {
+            guard phase == .applied || phase == .found else { return }
+            rendered = await renderPreview()
+        }
+    }
+
+    private var statusText: String {
+        switch phase {
+        case .idle: ""
+        case .scanning: "Looking for faces…"
+        case .found, .applied: faces.isEmpty ? "No faces found" : "\(faces.count) face\(faces.count == 1 ? "" : "s") found"
+        }
+    }
+
+    private func renderPreview() async -> CGImage? {
+        guard let source, !faces.isEmpty else { return nil }
+        let (s, st, fe, f) = (style, strength, feather, faces)
+        return await offMainNoThrow { Self.render(source, faces: f, style: s, strength: st, feather: fe) }
+    }
+
+    nonisolated static func detectFaces(_ image: CGImage) throws -> [CGRect] {
+        let request = VNDetectFaceRectanglesRequest()
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        return (request.results ?? []).map(\.boundingBox)
+    }
+
+    /// Covers each face with an oval whose edge fades out over `feather` (0 = hard edge).
+    nonisolated static func render(_ image: CGImage, faces: [CGRect], style: Style, strength: Double, feather: Double) -> CGImage? {
+        let base = CIImage(cgImage: image)
+        let extent = base.extent
+        let longest = max(extent.width, extent.height)
+        let effect: CIImage = switch style {
+        case .pixelate:
+            base.applyingFilter("CIPixellate", parameters: [kCIInputScaleKey: longest / (110 - 90 * strength),
+                                                            kCIInputCenterKey: CIVector(x: 0, y: 0)]).cropped(to: extent)
+        case .blur:
+            base.clampedToExtent().applyingGaussianBlur(sigma: longest * (0.006 + 0.03 * strength)).cropped(to: extent)
+        case .block:
+            CIImage(color: CIColor(red: 0.08, green: 0.08, blue: 0.08)).cropped(to: extent)
+        }
+        var mask = CIImage(color: .black).cropped(to: extent)
+        for face in faces {
+            // Vision boxes hug the face; grow them to cover hair and chin.
+            let w = face.width * extent.width, h = face.height * extent.height
+            let center = CGPoint(x: extent.minX + face.midX * extent.width, y: extent.minY + face.midY * extent.height + h * 0.08)
+            let rx = w * 0.72, ry = h * 0.85
+            let outer = rx * (1 + 0.35 * feather)
+            let inner = max(1, rx * (1 - 0.55 * feather))
+            let oval = CIFilter(name: "CIRadialGradient", parameters: [
+                "inputCenter": CIVector(cgPoint: .zero), "inputRadius0": inner, "inputRadius1": max(inner + 1, outer),
+                "inputColor0": CIColor.white, "inputColor1": CIColor.black,
+            ])!.outputImage!
+                .transformed(by: CGAffineTransform(scaleX: 1, y: ry / rx).concatenating(.init(translationX: center.x, y: center.y)))
+            mask = oval.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: mask]).cropped(to: extent)
+        }
+        let output = effect.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: base, kCIInputMaskImageKey: mask])
+        // No color management: everything outside the ovals must come out byte-for-byte unchanged.
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        return context.createCGImage(output, from: extent, format: .RGBA8, colorSpace: image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!)
+    }
+}
+
+/// The photo with animated face outlines and a scanning line while faces are being found.
+struct FacePreview: View {
+    let image: CGImage
+    let faces: [CGRect]
+    let phase: BlurFacesTool.Phase
+    @State private var scan = false
+
+    var body: some View {
+        Image(decorative: image, scale: 1)
+            .resizable().scaledToFit()
+            .overlay {
+                GeometryReader { geo in
+                    let size = geo.size
+                    if phase == .scanning {
+                        LinearGradient(colors: [.clear, .accentColor.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 60)
+                            .offset(y: scan ? size.height - 30 : -30)
+                            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: scan)
+                            .onAppear { scan = true }
+                            .onDisappear { scan = false }
+                    }
+                    ForEach(Array(faces.enumerated()), id: \.offset) { _, f in
+                        // Vision's origin is bottom-left; SwiftUI's is top-left.
+                        let r = CGRect(x: f.minX * size.width, y: (1 - f.maxY) * size.height,
+                                       width: f.width * size.width, height: f.height * size.height)
+                            .insetBy(dx: -f.width * size.width * 0.22, dy: -f.height * size.height * 0.3)
+                        Ellipse()
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.5, dash: phase == .applied ? [] : [6, 4]))
+                            .frame(width: r.width, height: r.height)
+                            .position(x: r.midX, y: r.midY)
+                            .opacity(phase == .applied ? 0.35 : 1)
+                            .transition(.scale(scale: 1.6).combined(with: .opacity))
+                    }
+                }
+            }
+            .clipShape(.rect(cornerRadius: 12))
+            .frame(maxWidth: .infinity)
     }
 }
 
