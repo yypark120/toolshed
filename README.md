@@ -19,7 +19,9 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
 
-Long jobs show progress and can be cancelled; each tool remembers its last settings.
+Long jobs show progress and can be cancelled; each tool remembers its last settings. Media tools show a Before & after preview (video and audio play, GIFs animate, PDFs and folders show thumbnails); Blur Faces previews live, with soft-edged ovals.
+
+**Spotlight tips:** assign *quick keys* to the Toolshed actions you use most (Spotlight shows "Add quick keys" next to a result) to pin them to the top, and turn on *Launch at login* in Setup so actions don't have to start the app.
 
 ## Layout
 
@@ -53,7 +55,7 @@ Long jobs show progress and can be cancelled; each tool remembers its last setti
 
 - `./check-tools.sh`: headless checks of every tool's core logic (images, PDFs, text, developer tools, files, FFmpeg, Ghostscript, LibreOffice, progress/cancel) plus inputs that once crashed the app. Makes its own sample media.
 - `swift run -c release searchcheck`: search-quality regression tests.
-- UI self-test: opens every tool page with a matching sample file and logs each one that loads. Put sample files (a video, audio, image, PDF, docx, …) in a folder, then run `open --env TOOLSHED_SELFTEST=/path/to/folder /Applications/Toolshed.app` and read `selftest.log` there. Add `--env TOOLSHED_SELFTEST_RUN=1` to also press each file tool's main button on the samples and log a `RESULT ✓/✗` line per tool (two videos, two PDFs and two images let the merge tools run). Transcribe, Fix "App Is Damaged", Reset Permissions, Uninstall App and Batch Rename are never auto-run.
+- UI self-test: opens every tool page with a matching sample file and logs each one that loads. Put sample files (a video, audio, image, PDF, docx, …) in a folder, then run `open --env TOOLSHED_SELFTEST=/path/to/folder /Applications/Toolshed.app` and read `selftest.log` there. To open one tool with files (handy for screenshots): `open --env TOOLSHED_OPEN="tool-id|/path/a|/path/b" /Applications/Toolshed.app`, plus `--env TOOLSHED_OPEN_RUN=1` to press its button. Add `--env TOOLSHED_SELFTEST_RUN=1` to also press each file tool's main button on the samples and log a `RESULT ✓/✗` line per tool (two videos, two PDFs and two images let the merge tools run). Transcribe, Fix "App Is Damaged", Reset Permissions, Uninstall App and Batch Rename are never auto-run.
 
 ## Adding a tool implementation
 

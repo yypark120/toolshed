@@ -31,6 +31,7 @@ struct MediaInfoTool: View {
                 return true
             } isTargeted: { isTargeted = $0 }
 
+            if let url = files.first { GlassPanel(title: "Preview") { MediaPreview(url: url, height: 280) } }
             if let error { Text(error).foregroundStyle(.red) }
             ForEach(info, id: \.0) { section in
                 GlassPanel(title: section.0) {

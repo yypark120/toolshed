@@ -27,7 +27,7 @@ struct BeautifyScreenshotTool: View {
                     Image(nsImage: preview).resizable().scaledToFit().frame(maxHeight: 300).frame(maxWidth: .infinity)
                 }
             }
-            FileBatchView(accepted: [.image], actionTitle: "Beautify", files: $files) {
+            FileBatchView(accepted: [.image], actionTitle: "Beautify", files: $files, preview: .resultOnly) {
                 HStack {
                     ForEach(Self.backgrounds.indices, id: \.self) { i in
                         Button { background = i } label: {

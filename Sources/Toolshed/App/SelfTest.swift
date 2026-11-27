@@ -20,10 +20,26 @@ enum SelfTest {
     private static var autoRunArmed = false
 
     static func runIfRequested() {
+        openRequestedTool()
         guard let dir = samplesDir else { return }
         AutoRunHook.shouldRun = { shouldAutoRun() }
         AutoRunHook.report = { report($0) }
         Task { await run(URL(fileURLWithPath: dir)) }
+    }
+
+    /// Developer aid for screenshots: `TOOLSHED_OPEN="tool-id|/path/a|/path/b"` opens that tool
+    /// with those files; add `TOOLSHED_OPEN_RUN=1` to press its main button too.
+    static func openRequestedTool() {
+        guard let spec = ProcessInfo.processInfo.environment["TOOLSHED_OPEN"] else { return }
+        let parts = spec.split(separator: "|").map(String.init)
+        guard let id = parts.first else { return }
+        let files = parts.dropFirst().map { URL(fileURLWithPath: $0) }
+        if ProcessInfo.processInfo.environment["TOOLSHED_OPEN_RUN"] == "1" {
+            autoRunArmed = true
+            AutoRunHook.shouldRun = { shouldAutoRun() }
+            AutoRunHook.report = { _ in }
+        }
+        Task { try? await Task.sleep(for: .seconds(1)); AppModel.shared.openTool(id: id, files: files) }
     }
 
     /// Pages that would scan personal folders or prompt for access just by opening.

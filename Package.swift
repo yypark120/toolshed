@@ -14,7 +14,7 @@ let package = Package(
             path: "Sources/Toolshed",
             // AVKit isn't auto-linked when only SwiftUI's video bits reference it; without this,
             // any AVKit view crashes at runtime with "superclass metadata" errors.
-            linkerSettings: [.linkedFramework("AVKit")]
+            linkerSettings: [.linkedFramework("AVKit"), .linkedFramework("QuickLookThumbnailing")]
         ),
         // `swift run searchcheck` — regression tests for search quality.
         .executableTarget(

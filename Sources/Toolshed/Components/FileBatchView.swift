@@ -12,6 +12,8 @@ struct FileBatchView<Options: View>: View {
     var actionTitle = "Run"
     var allowsMultiple = true
     @Binding var files: [URL]
+    /// Before/After preview of the selected file (`.resultOnly` when the tool shows its own input).
+    var preview: PreviewMode = .full
     @ViewBuilder var options: Options
     var process: (URL) async throws -> URL = { $0 }
     var combine: ([URL]) async throws -> URL = { $0[0] }
@@ -22,6 +24,17 @@ struct FileBatchView<Options: View>: View {
     @State private var current = 0
     @State private var outputs: [FileOutcome] = []
     @State private var isTargeted = false
+    @State private var selectedInput: URL?
+    @State private var selectedOutput: URL?
+
+    /// The file shown as "Original": the one clicked in the list, or the first.
+    private var shownInput: URL? { selectedInput.flatMap { files.contains($0) ? $0 : nil } ?? files.first }
+    /// The result shown: the one clicked in Results, or the first successful one.
+    private var shownOutput: URL? {
+        if let selectedOutput { return selectedOutput }
+        for o in outputs { if case .success(let u) = o.result { return u } }
+        return nil
+    }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -70,9 +83,23 @@ struct FileBatchView<Options: View>: View {
                 }
             }
 
+            if preview != .none, !running || shownOutput == nil {
+                BeforeAfter(input: shownInput, output: running ? nil : shownOutput, mode: preview)
+            }
+
             if !outputs.isEmpty {
                 GlassPanel(title: "Results") {
-                    ForEach(outputs) { outcome in OutcomeRow(outcome: outcome) }
+                    ForEach(outputs) { outcome in
+                        OutcomeRow(outcome: outcome)
+                            .padding(.vertical, 2).padding(.horizontal, 6)
+                            .background(isShown(outcome) ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
+                            .contentShape(.rect)
+                            .onTapGesture {
+                                if case .success(let u) = outcome.result { selectedOutput = u }
+                                selectedInput = outcome.input
+                            }
+                    }
+                    if outputs.count > 1 { Text("Click a result to preview it.").font(.caption).foregroundStyle(.secondary) }
                 }
             }
         }
@@ -107,7 +134,10 @@ struct FileBatchView<Options: View>: View {
                     HStack {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                             .resizable().frame(width: 20, height: 20)
+                            .onTapGesture { selectedInput = url }
                         Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                            .fontWeight(files.count > 1 && url == shownInput ? .semibold : .regular)
+                            .onTapGesture { selectedInput = url; selectedOutput = outputFor(url) }
                         Spacer()
                         Text(FileSize.string(url)).foregroundStyle(.secondary).monospacedDigit()
                         Button { files.removeAll { $0 == url } } label: { Image(systemName: "xmark") }
@@ -119,6 +149,16 @@ struct FileBatchView<Options: View>: View {
             .scrollContentBackground(.hidden)
             .frame(height: min(CGFloat(files.count) * 32 + 12, 220))
         }
+    }
+
+    private func isShown(_ o: FileOutcome) -> Bool {
+        if case .success(let u) = o.result { return u == shownOutput }
+        return false
+    }
+
+    private func outputFor(_ input: URL) -> URL? {
+        for o in outputs where o.input == input { if case .success(let u) = o.result { return u } }
+        return nil
     }
 
     private func add(_ urls: [URL]) {
@@ -155,6 +195,7 @@ struct FileBatchView<Options: View>: View {
     private func run() async {
         running = true
         outputs = []
+        selectedOutput = nil
         current = 0
         defer { running = false; progress = nil; job = nil }
         let cancelled = FileOutcome.cancelled
@@ -180,11 +221,11 @@ struct FileBatchView<Options: View>: View {
 
 extension FileBatchView where Options == EmptyView {
     init(accepted: [UTType], mode: Mode = .each, actionTitle: String = "Run", allowsMultiple: Bool = true,
-         files: Binding<[URL]>,
+         files: Binding<[URL]>, preview: PreviewMode = .full,
          process: @escaping (URL) async throws -> URL = { $0 },
          combine: @escaping ([URL]) async throws -> URL = { $0[0] }) {
         self.init(accepted: accepted, mode: mode, actionTitle: actionTitle, allowsMultiple: allowsMultiple,
-                  files: files, options: { EmptyView() }, process: process, combine: combine)
+                  files: files, preview: preview, options: { EmptyView() }, process: process, combine: combine)
     }
 }
 

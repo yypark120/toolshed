@@ -40,6 +40,7 @@ struct ExtractTextTool: View {
                 return !readable.isEmpty
             } isTargeted: { isTargeted = $0 }
 
+            if files.count == 1, let url = files.first { GlassPanel(title: "Preview") { MediaPreview(url: url, height: 260) } }
             if let error { Text(error).foregroundStyle(.red) }
             GlassPanel {
                 HStack {
