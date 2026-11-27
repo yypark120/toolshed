@@ -7,33 +7,9 @@
       "symbol": "speedometer",
       "summary": "Test your internet speed with macOS's built-in networkQuality.",
       "accepts": [],
-      "keywords": [
-        "speed",
-        "test",
-        "bandwidth",
-        "latency",
-        "ping",
-        "slow",
-        "fast",
-        "mbps",
-        "upload",
-        "download"
-      ],
-      "objects": [
-        "internet",
-        "network",
-        "wifi",
-        "connection",
-        "ethernet"
-      ],
-      "excludes": [
-        "video",
-        "disk",
-        "slower",
-        "faster",
-        "password",
-        "youtube"
-      ],
+      "keywords": ["speed", "test", "bandwidth", "latency", "ping", "slow", "fast", "mbps", "upload", "download"],
+      "objects": ["internet", "network", "wifi", "connection", "ethernet"],
+      "excludes": ["video", "disk", "slower", "faster", "password", "youtube"],
       "phrases": [
         "test my internet speed",
         "how fast is my wifi",
@@ -49,28 +25,11 @@
       "id": "clipboard-history",
       "name": "Clipboard History",
       "symbol": "doc.on.clipboard",
-      "summary": "Keep a searchable history of everything you copy.",
+      "summary": "A searchable, pinnable history of text you copy while Toolshed is running.",
       "accepts": [],
-      "keywords": [
-        "clipboard",
-        "copy",
-        "copied",
-        "paste",
-        "history",
-        "previous",
-        "earlier",
-        "lost"
-      ],
-      "objects": [
-        "text",
-        "clipboard",
-        "image"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "screen"
-      ],
+      "keywords": ["clipboard", "copy", "copied", "paste", "history", "previous", "earlier", "lost"],
+      "objects": ["text", "clipboard", "image"],
+      "excludes": ["pdf", "video", "screen"],
       "phrases": [
         "see my clipboard history",
         "find something i copied earlier",
@@ -86,39 +45,11 @@
       "id": "storage-explorer",
       "name": "Storage Explorer",
       "symbol": "internaldrive",
-      "summary": "See what's taking up disk space and clean it up.",
-      "accepts": [
-        "public.folder"
-      ],
-      "keywords": [
-        "storage",
-        "space",
-        "full",
-        "free",
-        "big",
-        "large",
-        "largest",
-        "taking",
-        "usage",
-        "gigabytes",
-        "gb",
-        "clean"
-      ],
-      "objects": [
-        "disk",
-        "mac",
-        "file",
-        "folder",
-        "ssd"
-      ],
-      "excludes": [
-        "video",
-        "pdf",
-        "image",
-        "speed",
-        "duplicate",
-        "eject"
-      ],
+      "summary": "See what's taking up disk space and move items to the Trash.",
+      "accepts": ["public.folder"],
+      "keywords": ["storage", "space", "full", "free", "big", "large", "largest", "taking", "usage", "gigabytes", "gb", "clean"],
+      "objects": ["disk", "mac", "file", "folder", "ssd"],
+      "excludes": ["video", "pdf", "image", "speed", "duplicate", "eject"],
       "phrases": [
         "free up storage",
         "what's taking up space on my mac",
@@ -137,28 +68,9 @@
       "symbol": "wifi",
       "summary": "Show saved Wi-Fi passwords and share them as a QR code.",
       "accepts": [],
-      "keywords": [
-        "password",
-        "share",
-        "show",
-        "forgot",
-        "saved",
-        "network",
-        "guest",
-        "join"
-      ],
-      "objects": [
-        "wifi",
-        "network",
-        "router",
-        "qr"
-      ],
-      "excludes": [
-        "pdf",
-        "speed",
-        "generate",
-        "random"
-      ],
+      "keywords": ["password", "share", "show", "forgot", "saved", "network", "guest", "join"],
+      "objects": ["wifi", "network", "router", "qr"],
+      "excludes": ["pdf", "speed", "generate", "random"],
       "phrases": [
         "show my wifi password",
         "what is the wifi password",
@@ -176,30 +88,9 @@
       "symbol": "externaldrive.badge.checkmark",
       "summary": "Measure read and write speed of drives.",
       "accepts": [],
-      "keywords": [
-        "speed",
-        "test",
-        "read",
-        "write",
-        "benchmark",
-        "fast",
-        "slow",
-        "mb/s",
-        "performance"
-      ],
-      "objects": [
-        "disk",
-        "ssd",
-        "drive",
-        "usb"
-      ],
-      "excludes": [
-        "internet",
-        "wifi",
-        "network",
-        "video",
-        "storage"
-      ],
+      "keywords": ["speed", "test", "read", "write", "benchmark", "fast", "slow", "mb/s", "performance"],
+      "objects": ["disk", "ssd", "drive", "usb"],
+      "excludes": ["internet", "wifi", "network", "video", "storage"],
       "phrases": [
         "test disk speed",
         "how fast is my ssd",
@@ -216,27 +107,9 @@
       "symbol": "battery.75percent",
       "summary": "See battery health, cycle count and capacity.",
       "accepts": [],
-      "keywords": [
-        "battery",
-        "health",
-        "cycle",
-        "cycles",
-        "capacity",
-        "condition",
-        "charge",
-        "wear",
-        "draining",
-        "life"
-      ],
-      "objects": [
-        "battery",
-        "macbook",
-        "laptop"
-      ],
-      "excludes": [
-        "video",
-        "pdf"
-      ],
+      "keywords": ["battery", "health", "cycle", "cycles", "capacity", "condition", "charge", "wear", "draining", "life"],
+      "objects": ["battery", "macbook", "laptop"],
+      "excludes": ["video", "pdf"],
       "phrases": [
         "check battery health",
         "how many cycles does my battery have",
@@ -252,32 +125,11 @@
       "id": "keep-awake",
       "name": "Keep Awake",
       "symbol": "cup.and.saucer",
-      "summary": "Stop your Mac from sleeping for a while.",
+      "summary": "Keep your Mac and display awake for a set time.",
       "accepts": [],
-      "keywords": [
-        "awake",
-        "sleep",
-        "sleeping",
-        "prevent",
-        "stop",
-        "stay",
-        "on",
-        "dim",
-        "lock",
-        "idle",
-        "amphetamine"
-      ],
-      "objects": [
-        "mac",
-        "screen",
-        "display",
-        "laptop"
-      ],
-      "excludes": [
-        "video",
-        "pdf",
-        "keyboard"
-      ],
+      "keywords": ["awake", "sleep", "sleeping", "prevent", "stop", "stay", "on", "dim", "lock", "idle", "amphetamine"],
+      "objects": ["mac", "screen", "display", "laptop"],
+      "excludes": ["video", "pdf", "keyboard"],
       "phrases": [
         "keep my mac awake",
         "stop my mac from sleeping",
@@ -293,32 +145,11 @@
       "id": "uninstall-app",
       "name": "Uninstall App",
       "symbol": "xmark.app",
-      "summary": "Remove an app and its leftover files.",
-      "accepts": [
-        "com.apple.application-bundle"
-      ],
-      "keywords": [
-        "uninstall",
-        "remove",
-        "delete",
-        "leftover",
-        "leftovers",
-        "completely",
-        "clean",
-        "trash"
-      ],
-      "objects": [
-        "app"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "video",
-        "page",
-        "duplicate",
-        "metadata",
-        "background"
-      ],
+      "summary": "Move an app and its leftover files to the Trash.",
+      "accepts": ["com.apple.application-bundle"],
+      "keywords": ["uninstall", "remove", "delete", "leftover", "leftovers", "completely", "clean", "trash"],
+      "objects": ["app"],
+      "excludes": ["pdf", "image", "video", "page", "duplicate", "metadata", "background"],
       "phrases": [
         "uninstall an app",
         "remove an app completely",
@@ -333,29 +164,11 @@
       "id": "clean-keyboard",
       "name": "Clean Keyboard",
       "symbol": "keyboard",
-      "summary": "Lock the keyboard and trackpad while you wipe them.",
+      "summary": "Lock the keyboard (and optionally the trackpad) while you wipe them.",
       "accepts": [],
-      "keywords": [
-        "clean",
-        "wipe",
-        "lock",
-        "disable",
-        "keyboard",
-        "trackpad",
-        "dust",
-        "crumbs",
-        "cat"
-      ],
-      "objects": [
-        "keyboard",
-        "trackpad",
-        "keys"
-      ],
-      "excludes": [
-        "clipboard",
-        "pdf",
-        "video"
-      ],
+      "keywords": ["clean", "wipe", "lock", "disable", "keyboard", "trackpad", "dust", "crumbs", "cat"],
+      "objects": ["keyboard", "trackpad", "keys"],
+      "excludes": ["clipboard", "pdf", "video"],
       "phrases": [
         "clean my keyboard",
         "lock the keyboard so i can wipe it",
@@ -371,29 +184,9 @@
       "symbol": "eject",
       "summary": "Safely eject every external drive at once.",
       "accepts": [],
-      "keywords": [
-        "eject",
-        "unmount",
-        "safely",
-        "all",
-        "remove",
-        "unplug"
-      ],
-      "objects": [
-        "disk",
-        "usb",
-        "sd",
-        "card",
-        "drive",
-        "dmg",
-        "volume"
-      ],
-      "excludes": [
-        "app",
-        "pdf",
-        "video",
-        "image"
-      ],
+      "keywords": ["eject", "unmount", "safely", "all", "remove", "unplug"],
+      "objects": ["disk", "usb", "sd", "card", "drive", "dmg", "volume"],
+      "excludes": ["app", "pdf", "video", "image"],
       "phrases": [
         "eject all disks",
         "unmount every drive",
@@ -409,30 +202,10 @@
       "name": "Fix “App Is Damaged”",
       "symbol": "bandage",
       "summary": "Clear the quarantine flag on apps macOS calls damaged.",
-      "accepts": [
-        "com.apple.application-bundle"
-      ],
-      "keywords": [
-        "damaged",
-        "broken",
-        "quarantine",
-        "gatekeeper",
-        "unidentified",
-        "developer",
-        "trash",
-        "open",
-        "blocked",
-        "fix"
-      ],
-      "objects": [
-        "app"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "video",
-        "uninstall"
-      ],
+      "accepts": ["com.apple.application-bundle"],
+      "keywords": ["damaged", "broken", "quarantine", "gatekeeper", "unidentified", "developer", "trash", "open", "blocked", "fix"],
+      "objects": ["app"],
+      "excludes": ["pdf", "image", "video", "uninstall"],
       "phrases": [
         "app is damaged and can't be opened",
         "fix app is damaged error",
@@ -448,34 +221,10 @@
       "name": "Reset Permissions",
       "symbol": "hand.raised.slash",
       "summary": "Reset an app's camera, mic, screen recording and other privacy permissions.",
-      "accepts": [
-        "com.apple.application-bundle"
-      ],
-      "keywords": [
-        "permission",
-        "permissions",
-        "privacy",
-        "reset",
-        "access",
-        "allow",
-        "camera",
-        "mic",
-        "accessibility",
-        "prompt",
-        "tcc"
-      ],
-      "objects": [
-        "app",
-        "camera",
-        "mic",
-        "screen"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "video",
-        "password"
-      ],
+      "accepts": ["com.apple.application-bundle"],
+      "keywords": ["permission", "permissions", "privacy", "reset", "access", "allow", "camera", "mic", "accessibility", "prompt", "tcc"],
+      "objects": ["app", "camera", "mic", "screen"],
+      "excludes": ["pdf", "image", "video", "password"],
       "phrases": [
         "reset app permissions",
         "app won't ask for camera access",
@@ -490,34 +239,11 @@
       "id": "hidden-settings",
       "name": "Hidden Settings",
       "symbol": "slider.horizontal.3",
-      "summary": "Toggle hidden macOS preferences (Dock, Finder, screenshots…).",
+      "summary": "Toggle hidden Finder, Dock and screenshot preferences.",
       "accepts": [],
-      "keywords": [
-        "hidden",
-        "secret",
-        "tweak",
-        "setting",
-        "settings",
-        "defaults",
-        "dock",
-        "finder",
-        "show",
-        "extensions",
-        "customize",
-        "files"
-      ],
-      "objects": [
-        "mac",
-        "dock",
-        "finder",
-        "screenshot",
-        "menu"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "permission"
-      ],
+      "keywords": ["hidden", "secret", "tweak", "setting", "settings", "defaults", "dock", "finder", "show", "extensions", "customize", "files"],
+      "objects": ["mac", "dock", "finder", "screenshot", "menu"],
+      "excludes": ["pdf", "video", "permission"],
       "phrases": [
         "change hidden mac settings",
         "show hidden files in finder",
@@ -534,29 +260,11 @@
       "id": "display-control",
       "name": "Display Control",
       "symbol": "sun.max",
-      "summary": "Control external monitor brightness and volume.",
+      "summary": "Set an external monitor's brightness and volume (uses m1ddc).",
       "accepts": [],
-      "keywords": [
-        "brightness",
-        "bright",
-        "dim",
-        "dimmer",
-        "brighter",
-        "volume",
-        "contrast",
-        "ddc",
-        "external"
-      ],
-      "objects": [
-        "display",
-        "screen"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "deadpixel",
-        "awake"
-      ],
+      "keywords": ["brightness", "bright", "dim", "dimmer", "brighter", "volume", "contrast", "ddc", "external"],
+      "objects": ["display", "screen"],
+      "excludes": ["pdf", "video", "deadpixel", "awake"],
       "phrases": [
         "change external monitor brightness",
         "dim my second display",
@@ -570,39 +278,18 @@
       "id": "mouse-fixes",
       "name": "Mouse Fixes",
       "symbol": "computermouse",
-      "summary": "Reverse mouse scrolling separately from the trackpad, smooth scrolling and more.",
+      "summary": "Reverse mouse-wheel scrolling separately from the trackpad, or turn off mouse acceleration.",
       "accepts": [],
-      "keywords": [
-        "mouse",
-        "scroll",
-        "scrolling",
-        "reverse",
-        "natural",
-        "direction",
-        "wheel",
-        "backwards",
-        "invert",
-        "acceleration",
-        "smooth"
-      ],
-      "objects": [
-        "mouse",
-        "trackpad",
-        "wheel"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "screenshot"
-      ],
+      "keywords": ["mouse", "scroll", "scrolling", "reverse", "natural", "direction", "wheel", "backwards", "invert", "acceleration"],
+      "objects": ["mouse", "trackpad", "wheel"],
+      "excludes": ["pdf", "video", "screenshot"],
       "phrases": [
         "reverse mouse scroll",
         "change scroll direction for mouse only",
         "mouse scrolls the wrong way",
         "natural scrolling for trackpad but not mouse",
         "invert scroll wheel",
-        "turn off mouse acceleration",
-        "make mouse scrolling smooth"
+        "turn off mouse acceleration"
       ]
     }
   ]

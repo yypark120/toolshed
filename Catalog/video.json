@@ -5,30 +5,11 @@
       "id": "download-video",
       "name": "Download Video",
       "symbol": "arrow.down.circle",
-      "summary": "Save a video from YouTube and other sites with yt-dlp.",
+      "summary": "Save a video or its audio from YouTube and other sites (uses yt-dlp).",
       "accepts": [],
-      "keywords": [
-        "download",
-        "save",
-        "grab",
-        "offline"
-      ],
-      "objects": [
-        "video",
-        "youtube",
-        "tiktok",
-        "instagram",
-        "twitter",
-        "vimeo",
-        "reel",
-        "link",
-        "webpage",
-        "online"
-      ],
-      "excludes": [
-        "pdf",
-        "image"
-      ],
+      "keywords": ["download", "save", "grab", "offline"],
+      "objects": ["video", "youtube", "tiktok", "instagram", "twitter", "vimeo", "reel", "link", "webpage", "online"],
+      "excludes": ["pdf", "image"],
       "phrases": [
         "download a youtube video",
         "save a video from youtube",
@@ -53,29 +34,10 @@
       "name": "Change Speed",
       "symbol": "gauge.with.dots.needle.67percent",
       "summary": "Speed up or slow down a video.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "speed",
-        "faster",
-        "slower",
-        "timelapse",
-        "playback",
-        "rate",
-        "2x",
-        "half"
-      ],
-      "objects": [
-        "video"
-      ],
-      "excludes": [
-        "pdf",
-        "internet",
-        "network",
-        "wifi",
-        "disk"
-      ],
+      "accepts": ["public.movie"],
+      "keywords": ["speed", "faster", "slower", "timelapse", "playback", "rate", "2x", "half"],
+      "objects": ["video"],
+      "excludes": ["pdf", "internet", "network", "wifi", "disk"],
       "phrases": [
         "speed up a video",
         "slow down a video",
@@ -97,28 +59,10 @@
       "name": "Extract Frames",
       "symbol": "film.stack",
       "summary": "Save still images from a video.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "frame",
-        "frames",
-        "still",
-        "stills",
-        "thumbnail",
-        "snapshot",
-        "export"
-      ],
-      "objects": [
-        "video",
-        "image",
-        "png",
-        "jpeg"
-      ],
-      "excludes": [
-        "pdf",
-        "audio"
-      ],
+      "accepts": ["public.movie"],
+      "keywords": ["frame", "frames", "still", "stills", "thumbnail", "snapshot", "export"],
+      "objects": ["video", "image", "png", "jpeg"],
+      "excludes": ["pdf", "audio"],
       "phrases": [
         "extract frames from a video",
         "save a frame from a video as an image",
@@ -138,27 +82,11 @@
       "id": "record-screen",
       "name": "Record Screen",
       "symbol": "record.circle",
-      "summary": "Record your screen, a window or an area, with optional audio.",
+      "summary": "Record a whole display or one window, with optional system audio and microphone.",
       "accepts": [],
-      "keywords": [
-        "record",
-        "screenrecord",
-        "capture",
-        "recording",
-        "screencast"
-      ],
-      "objects": [
-        "screen",
-        "window",
-        "display",
-        "video",
-        "desktop"
-      ],
-      "excludes": [
-        "pdf",
-        "text",
-        "voicememo"
-      ],
+      "keywords": ["record", "screenrecord", "capture", "recording", "screencast"],
+      "objects": ["screen", "window", "display", "video", "desktop"],
+      "excludes": ["pdf", "text", "voicememo"],
       "phrases": [
         "record my screen",
         "screen recording",
@@ -168,11 +96,12 @@
         "capture my screen as a video",
         "record a tutorial of my desktop",
         "screencast",
-        "record part of the screen",
         "record my screen with system audio",
         "record a zoom call",
         "make a video of what i'm doing on my mac",
-        "record a bug to show someone"
+        "record a bug to show someone",
+        "record just one window",
+        "record an app window"
       ]
     },
     {
@@ -180,32 +109,10 @@
       "name": "Compress Video",
       "symbol": "arrow.down.right.and.arrow.up.left",
       "summary": "Shrink a video's file size, optionally to a target size.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "compress",
-        "size",
-        "mb",
-        "reduce",
-        "lighter",
-        "optimize"
-      ],
-      "objects": [
-        "video",
-        "mp4",
-        "mov",
-        "email",
-        "discord",
-        "upload"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "audio",
-        "folder",
-        "zip"
-      ],
+      "accepts": ["public.movie"],
+      "keywords": ["compress", "size", "mb", "reduce", "lighter", "optimize"],
+      "objects": ["video", "mp4", "mov", "email", "discord", "upload"],
+      "excludes": ["pdf", "image", "audio", "folder", "zip"],
       "phrases": [
         "compress a video",
         "make a video smaller",
@@ -228,34 +135,11 @@
       "id": "convert-video",
       "name": "Convert Video",
       "symbol": "arrow.triangle.2.circlepath",
-      "summary": "Convert between MP4, MOV, MKV, WebM and more.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "convert",
-        "format",
-        "export"
-      ],
-      "objects": [
-        "video",
-        "mp4",
-        "mov",
-        "mkv",
-        "webm",
-        "avi",
-        "hevc",
-        "h264",
-        "prores"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "mp3",
-        "audio",
-        "gif",
-        "document"
-      ],
+      "summary": "Convert videos to MP4 (H.264 or HEVC), MOV (ProRes), MKV or WebM.",
+      "accepts": ["public.movie"],
+      "keywords": ["convert", "format", "export"],
+      "objects": ["video", "mp4", "mov", "mkv", "webm", "avi", "hevc", "h264", "prores"],
+      "excludes": ["pdf", "image", "mp3", "audio", "gif", "document"],
       "phrases": [
         "convert a video to mp4",
         "convert mov to mp4",
@@ -277,27 +161,10 @@
       "name": "Resize Video",
       "symbol": "arrow.up.left.and.down.right.magnifyingglass",
       "summary": "Change a video's resolution, e.g. 4K to 1080p.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "resize",
-        "resolution",
-        "dimension",
-        "1080p",
-        "720p",
-        "4k",
-        "480p",
-        "pixels",
-        "aspect"
-      ],
-      "objects": [
-        "video"
-      ],
-      "excludes": [
-        "pdf",
-        "image"
-      ],
+      "accepts": ["public.movie"],
+      "keywords": ["resize", "resolution", "dimension", "1080p", "720p", "4k", "480p", "pixels", "aspect"],
+      "objects": ["video"],
+      "excludes": ["pdf", "image"],
       "phrases": [
         "resize a video",
         "change video resolution",
@@ -317,28 +184,11 @@
       "id": "crop-rotate-video",
       "name": "Crop & Rotate Video",
       "symbol": "crop.rotate",
-      "summary": "Crop, rotate or flip a video.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "crop",
-        "rotate",
-        "flip",
-        "mirror",
-        "sideways",
-        "orientation",
-        "portrait",
-        "landscape",
-        "frame"
-      ],
-      "objects": [
-        "video"
-      ],
-      "excludes": [
-        "pdf",
-        "image"
-      ],
+      "summary": "Crop to an aspect ratio or remove black bars; rotate or flip.",
+      "accepts": ["public.movie"],
+      "keywords": ["crop", "rotate", "flip", "mirror", "sideways", "orientation", "portrait", "landscape", "frame"],
+      "objects": ["video"],
+      "excludes": ["pdf", "image"],
       "phrases": [
         "crop a video",
         "rotate a video",
@@ -359,35 +209,11 @@
       "id": "media-info",
       "name": "Media Info",
       "symbol": "info.circle",
-      "summary": "See codec, resolution, frame rate, bitrate and tracks.",
-      "accepts": [
-        "public.movie",
-        "public.audio"
-      ],
-      "keywords": [
-        "info",
-        "information",
-        "codec",
-        "bitrate",
-        "framerate",
-        "fps",
-        "detail",
-        "metadata",
-        "specs",
-        "properties",
-        "inspect"
-      ],
-      "objects": [
-        "video",
-        "audio",
-        "mp4",
-        "mov",
-        "track"
-      ],
-      "excludes": [
-        "pdf",
-        "image"
-      ],
+      "summary": "See codec, resolution, frame rate, bitrate and tracks of a video or audio file.",
+      "accepts": ["public.movie", "public.audio"],
+      "keywords": ["info", "information", "codec", "bitrate", "framerate", "fps", "detail", "metadata", "specs", "properties", "inspect"],
+      "objects": ["video", "audio", "mp4", "mov", "track"],
+      "excludes": ["pdf", "image"],
       "phrases": [
         "what codec is this video",
         "check video frame rate",
@@ -408,29 +234,11 @@
       "id": "trim-video",
       "name": "Trim Video",
       "symbol": "timeline.selection",
-      "summary": "Cut the start or end off a video, or keep a section.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "trim",
-        "beginning",
-        "start",
-        "end",
-        "section",
-        "part",
-        "portion",
-        "seconds"
-      ],
-      "objects": [
-        "video"
-      ],
-      "excludes": [
-        "pdf",
-        "audio",
-        "mp3",
-        "image"
-      ],
+      "summary": "Keep a section of a video, or cut a section out.",
+      "accepts": ["public.movie"],
+      "keywords": ["trim", "beginning", "start", "end", "section", "part", "portion", "seconds"],
+      "objects": ["video"],
+      "excludes": ["pdf", "audio", "mp3", "image"],
       "phrases": [
         "trim a video",
         "cut the start of a video",
@@ -451,25 +259,10 @@
       "name": "Merge Videos",
       "symbol": "rectangle.stack.badge.plus",
       "summary": "Join several videos into one.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "merge",
-        "together",
-        "one",
-        "sequence",
-        "multiple",
-        "several"
-      ],
-      "objects": [
-        "video"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "audio"
-      ],
+      "accepts": ["public.movie"],
+      "keywords": ["merge", "together", "one", "sequence", "multiple", "several"],
+      "objects": ["video"],
+      "excludes": ["pdf", "image", "audio"],
       "phrases": [
         "merge videos",
         "combine videos into one",
@@ -488,27 +281,10 @@
       "name": "Mute Video",
       "symbol": "speaker.slash",
       "summary": "Remove the audio track from a video.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "mute",
-        "silent",
-        "silence",
-        "without",
-        "quiet",
-        "no"
-      ],
-      "objects": [
-        "video",
-        "audio"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "noise",
-        "mp3"
-      ],
+      "accepts": ["public.movie"],
+      "keywords": ["mute", "silent", "silence", "without", "quiet", "no"],
+      "objects": ["video", "audio"],
+      "excludes": ["pdf", "image", "noise", "mp3"],
       "phrases": [
         "mute a video",
         "remove audio from a video",
@@ -528,30 +304,10 @@
       "name": "Replace Audio",
       "symbol": "music.note.tv",
       "summary": "Add music or swap the audio track on a video.",
-      "accepts": [
-        "public.movie",
-        "public.audio"
-      ],
-      "keywords": [
-        "replace",
-        "add",
-        "swap",
-        "background",
-        "soundtrack",
-        "dub",
-        "voiceover"
-      ],
-      "objects": [
-        "video",
-        "audio",
-        "mp3"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "subtitle",
-        "noise"
-      ],
+      "accepts": ["public.movie", "public.audio"],
+      "keywords": ["replace", "add", "swap", "background", "soundtrack", "dub", "voiceover"],
+      "objects": ["video", "audio", "mp3"],
+      "excludes": ["pdf", "image", "subtitle", "noise"],
       "phrases": [
         "add music to a video",
         "replace the audio in a video",
@@ -570,22 +326,10 @@
       "name": "Video to GIF",
       "symbol": "photo.stack",
       "summary": "Turn a video clip into an animated GIF.",
-      "accepts": [
-        "public.movie"
-      ],
-      "keywords": [
-        "gif",
-        "animated",
-        "animation",
-        "loop"
-      ],
-      "objects": [
-        "video",
-        "gif"
-      ],
-      "excludes": [
-        "pdf"
-      ],
+      "accepts": ["public.movie"],
+      "keywords": ["gif", "animated", "animation", "loop"],
+      "objects": ["video", "gif"],
+      "excludes": ["pdf"],
       "phrases": [
         "convert a video to a gif",
         "make a gif from a video",

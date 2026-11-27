@@ -4,7 +4,12 @@ import ToolshedCore
 struct ToolPage: View {
     let tool: Tool
     @Environment(AppModel.self) private var model
-    @State private var initialFiles: [URL]?
+    /// Files handed to this page, tagged with the exact tool and visit they were sent for.
+    /// SwiftUI can reuse a page's state when you jump from one tool straight to another, so
+    /// the tag stops a tool from ever showing (or running on) the previous tool's files.
+    @State private var loaded: (key: String, files: [URL])?
+
+    private var visitKey: String { "\(tool.id)|\(model.pageToken)" }
 
     var body: some View {
         ScrollView {
@@ -17,9 +22,10 @@ struct ToolPage: View {
                     }
                 }
 
-                if let files = initialFiles {
-                    if let view = ToolRegistry.view(for: tool.id, files: files) {
-                        view
+                if let loaded, loaded.key == visitKey {
+                    if let view = ToolRegistry.view(for: tool.id, files: loaded.files) {
+                        // A fresh identity per visit, so the tool's own state starts clean too.
+                        view.id(visitKey)
                     } else {
                         NotBuiltView(tool: tool)
                     }
@@ -30,7 +36,7 @@ struct ToolPage: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle(tool.name)
-        .onAppear { if initialFiles == nil { initialFiles = model.takePendingFiles(for: tool.id) } }
+        .task(id: visitKey) { loaded = (visitKey, model.takePendingFiles(for: tool.id)) }
     }
 }
 

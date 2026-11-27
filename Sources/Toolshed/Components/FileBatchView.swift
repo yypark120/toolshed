@@ -76,6 +76,11 @@ struct FileBatchView<Options: View>: View {
                 }
             }
         }
+        .task {
+            // Developer self-test (TOOLSHED_SELFTEST_RUN): press the main button by itself.
+            guard !files.isEmpty, AutoRunHook.shouldRun() else { return }
+            job = Task { await run(); AutoRunHook.report(outputs) }
+        }
     }
 
     private var dropPrompt: some View {
@@ -181,6 +186,13 @@ extension FileBatchView where Options == EmptyView {
         self.init(accepted: accepted, mode: mode, actionTitle: actionTitle, allowsMultiple: allowsMultiple,
                   files: files, options: { EmptyView() }, process: process, combine: combine)
     }
+}
+
+/// Lets the developer self-test drive batch tools without the tool code depending on it.
+@MainActor
+enum AutoRunHook {
+    static var shouldRun: () -> Bool = { false }
+    static var report: ([FileOutcome]) -> Void = { _ in }
 }
 
 struct FileOutcome: Identifiable {

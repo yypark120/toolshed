@@ -452,8 +452,12 @@ struct RecordAudioTool: View {
 
 @MainActor @Observable
 final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
+    enum Source: String, CaseIterable { case display = "Whole display", window = "One window" }
+    var source: Source = .display
     var displays: [SCDisplay] = []
     var displayID: CGDirectDisplayID = 0
+    var windows: [SCWindow] = []
+    var windowID: CGWindowID = 0
     var systemAudio = true
     var microphone = false
     var showCursor = true
@@ -467,6 +471,13 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             displays = content.displays
+            // Real app windows only: on screen, normal level, a reasonable size, not Toolshed itself.
+            windows = content.windows.filter { w in
+                w.isOnScreen && w.windowLayer == 0 && w.frame.width >= 120 && w.frame.height >= 80
+                    && w.owningApplication?.bundleIdentifier != Bundle.main.bundleIdentifier
+                    && w.owningApplication != nil
+            }.sorted { ($0.owningApplication?.applicationName ?? "") < ($1.owningApplication?.applicationName ?? "") }
+            if !windows.contains(where: { $0.windowID == windowID }) { windowID = windows.first?.windowID ?? 0 }
             if displayID == 0 { displayID = displays.first?.displayID ?? 0 }
             error = nil
         } catch {
@@ -475,14 +486,26 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
     }
 
     func start() async {
-        guard let display = displays.first(where: { $0.displayID == displayID }) else { await load(); return }
+        let window = windows.first { $0.windowID == windowID }
+        let display = displays.first { $0.displayID == displayID }
+        if source == .window, window == nil { error = "Choose a window to record."; return }
+        if source == .display, display == nil { await load(); return }
         do {
             let me = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 .applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
-            let filter = SCContentFilter(display: display, excludingApplications: me, exceptingWindows: [])
+            let filter: SCContentFilter
+            let size: CGSize
+            if source == .window, let window {
+                filter = SCContentFilter(desktopIndependentWindow: window)
+                size = window.frame.size
+            } else {
+                filter = SCContentFilter(display: display!, excludingApplications: me, exceptingWindows: [])
+                size = CGSize(width: display!.width, height: display!.height)
+            }
             let config = SCStreamConfiguration()
-            config.width = display.width * 2
-            config.height = display.height * 2
+            // Record at Retina resolution; sizes must be even for the video encoder.
+            config.width = Int(size.width) * 2
+            config.height = Int(size.height) * 2
             config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
             config.showsCursor = showCursor
             config.capturesAudio = systemAudio
@@ -514,8 +537,24 @@ struct RecordScreenTool: View {
         @Bindable var model = model
         VStack(spacing: 16) {
             GlassPanel {
+                Picker("Record", selection: $model.source) {
+                    ForEach(ScreenRecorderModel.Source.allCases, id: \.self) { Text($0.rawValue) }
+                }.pickerStyle(.segmented)
+                if model.source == .window {
+                    HStack {
+                        Picker("Window", selection: $model.windowID) {
+                            ForEach(model.windows, id: \.windowID) { w in
+                                Text("\(w.owningApplication?.applicationName ?? "App") — \(w.title?.isEmpty == false ? w.title! : "Untitled")")
+                                    .tag(w.windowID)
+                            }
+                        }
+                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.load() } }.buttonStyle(.glass)
+                    }
+                    if model.windows.isEmpty { Text("No windows found. Open the window you want, then click Refresh.").font(.caption).foregroundStyle(.secondary) }
+                } else {
                 Picker("Display", selection: $model.displayID) {
                     ForEach(model.displays, id: \.displayID) { d in Text("Display \(d.displayID) · \(d.width)×\(d.height)").tag(d.displayID) }
+                }
                 }
                 Toggle("Record system audio", isOn: $model.systemAudio)
                 Toggle("Record microphone", isOn: $model.microphone)

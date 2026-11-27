@@ -5,37 +5,11 @@
       "id": "transcribe",
       "name": "Transcribe",
       "symbol": "waveform.and.mic",
-      "summary": "Turn speech in audio or video into text, on-device.",
-      "accepts": [
-        "public.audio",
-        "public.movie"
-      ],
-      "keywords": [
-        "transcribe",
-        "text",
-        "write",
-        "dictate",
-        "subtitle",
-        "notes",
-        "words"
-      ],
-      "objects": [
-        "audio",
-        "video",
-        "recording",
-        "voicememo",
-        "meeting",
-        "lecture",
-        "podcast",
-        "interview",
-        "voice"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "screen",
-        "speak"
-      ],
+      "summary": "Turn speech in audio or video into text or subtitles (.srt), on-device.",
+      "accepts": ["public.audio", "public.movie"],
+      "keywords": ["transcribe", "text", "write", "dictate", "subtitle", "notes", "words"],
+      "objects": ["audio", "video", "recording", "voicememo", "meeting", "lecture", "podcast", "interview", "voice"],
+      "excludes": ["pdf", "image", "screen", "speak"],
       "phrases": [
         "transcribe audio",
         "turn a recording into text",
@@ -55,36 +29,11 @@
       "id": "extract-text",
       "name": "Extract Text",
       "symbol": "text.viewfinder",
-      "summary": "Copy text out of images and photos (OCR).",
-      "accepts": [
-        "public.image",
-        "com.adobe.pdf"
-      ],
-      "keywords": [
-        "extract",
-        "text",
-        "ocr",
-        "copy",
-        "read",
-        "recognize",
-        "words",
-        "get"
-      ],
-      "objects": [
-        "image",
-        "screenshot",
-        "receipt",
-        "scan",
-        "jpeg",
-        "png"
-      ],
-      "excludes": [
-        "audio",
-        "video",
-        "screen",
-        "speak",
-        "searchable"
-      ],
+      "summary": "Copy text out of images, photos and PDFs (OCR).",
+      "accepts": ["public.image", "com.adobe.pdf"],
+      "keywords": ["extract", "text", "ocr", "copy", "read", "recognize", "words", "get"],
+      "objects": ["image", "screenshot", "receipt", "scan", "jpeg", "png"],
+      "excludes": ["audio", "video", "screen", "speak", "searchable"],
       "phrases": [
         "extract text from an image",
         "copy text from a photo",
@@ -104,31 +53,9 @@
       "symbol": "rectangle.dashed.and.paperclip",
       "summary": "Select any area of the screen and copy the text in it.",
       "accepts": [],
-      "keywords": [
-        "capture",
-        "copy",
-        "text",
-        "select",
-        "grab",
-        "ocr",
-        "uncopyable",
-        "anywhere"
-      ],
-      "objects": [
-        "screen",
-        "area",
-        "window",
-        "video",
-        "webpage"
-      ],
-      "excludes": [
-        "image",
-        "pdf",
-        "audio",
-        "screenrecord",
-        "record",
-        "screenshot"
-      ],
+      "keywords": ["capture", "copy", "text", "select", "grab", "ocr", "uncopyable", "anywhere"],
+      "objects": ["screen", "area", "window", "video", "webpage"],
+      "excludes": ["image", "pdf", "audio", "screenrecord", "record", "screenshot"],
       "phrases": [
         "copy text from my screen",
         "grab text from anywhere on screen",
@@ -146,33 +73,10 @@
       "name": "Translate",
       "symbol": "translate",
       "summary": "Translate text between languages, on-device.",
-      "accepts": [
-        "public.plain-text"
-      ],
-      "keywords": [
-        "translate",
-        "language",
-        "foreign",
-        "english",
-        "spanish",
-        "french",
-        "korean",
-        "japanese",
-        "chinese",
-        "german"
-      ],
-      "objects": [
-        "text",
-        "message",
-        "paragraph",
-        "email",
-        "language"
-      ],
-      "excludes": [
-        "image",
-        "video",
-        "audio"
-      ],
+      "accepts": ["public.plain-text"],
+      "keywords": ["translate", "language", "foreign", "english", "spanish", "french", "korean", "japanese", "chinese", "german"],
+      "objects": ["text", "message", "paragraph", "email", "language"],
+      "excludes": ["image", "video", "audio"],
       "phrases": [
         "translate text",
         "translate this to english",
@@ -189,33 +93,11 @@
       "id": "text-to-speech",
       "name": "Text to Speech",
       "symbol": "speaker.wave.2.bubble",
-      "summary": "Read text aloud or save it as an audio file.",
-      "accepts": [
-        "public.plain-text"
-      ],
-      "keywords": [
-        "speak",
-        "voice",
-        "read",
-        "say",
-        "narrate",
-        "narration",
-        "listen",
-        "aloud"
-      ],
-      "objects": [
-        "text",
-        "article",
-        "audio",
-        "mp3",
-        "voice"
-      ],
-      "excludes": [
-        "transcribe",
-        "record",
-        "image",
-        "video"
-      ],
+      "summary": "Read text aloud, or save it as an audio file.",
+      "accepts": ["public.plain-text"],
+      "keywords": ["speak", "voice", "read", "say", "narrate", "narration", "listen", "aloud"],
+      "objects": ["text", "article", "audio", "mp3", "voice"],
+      "excludes": ["transcribe", "record", "image", "video"],
       "phrases": [
         "read this text out loud",
         "text to speech",
@@ -233,36 +115,10 @@
       "name": "Word Counter",
       "symbol": "number.square",
       "summary": "Count words, characters, sentences and reading time.",
-      "accepts": [
-        "public.plain-text"
-      ],
-      "keywords": [
-        "count",
-        "counter",
-        "words",
-        "characters",
-        "letters",
-        "sentences",
-        "paragraphs",
-        "length",
-        "limit",
-        "reading",
-        "time",
-        "many"
-      ],
-      "objects": [
-        "text",
-        "essay",
-        "tweet",
-        "paragraph"
-      ],
-      "excludes": [
-        "pdf",
-        "image",
-        "convert",
-        "video",
-        "docx"
-      ],
+      "accepts": ["public.plain-text"],
+      "keywords": ["count", "counter", "words", "characters", "letters", "sentences", "paragraphs", "length", "limit", "reading", "time", "many"],
+      "objects": ["text", "essay", "tweet", "paragraph"],
+      "excludes": ["pdf", "image", "convert", "video", "docx"],
       "phrases": [
         "count words",
         "how many words is this",

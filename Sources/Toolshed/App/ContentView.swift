@@ -39,12 +39,16 @@ struct Sidebar: View {
         @Bindable var model = model
         List(selection: $model.sidebar) {
             Label("All Tools", systemImage: "square.grid.2x2").tag(SidebarItem.home)
+                .contentShape(.rect)
+                .simultaneousGesture(TapGesture().onEnded { model.sidebarClicked(.home) })
 
             Section("Categories") {
                 ForEach(ToolCategory.allCases) { category in
                     Label(category.title, systemImage: category.symbol)
                         .badge(model.catalog.tools(in: category).count)
                         .tag(SidebarItem.category(category))
+                        .contentShape(.rect)
+                        .simultaneousGesture(TapGesture().onEnded { model.sidebarClicked(.category(category)) })
                 }
             }
 
@@ -61,6 +65,8 @@ struct Sidebar: View {
 
             Section {
                 Label("Setup", systemImage: "gearshape").tag(SidebarItem.setup)
+                    .contentShape(.rect)
+                    .simultaneousGesture(TapGesture().onEnded { model.sidebarClicked(.setup) })
             }
         }
         .listStyle(.sidebar)

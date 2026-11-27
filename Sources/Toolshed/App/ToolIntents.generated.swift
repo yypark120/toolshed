@@ -3,7 +3,7 @@ import AppIntents
 
 struct OpenDownloadVideoIntent: AppIntent {
     static let title: LocalizedStringResource = "Download Video"
-    static let description = IntentDescription("Save a video from YouTube and other sites with yt-dlp.", categoryName: "Video", searchKeywords: ["download", "save", "grab", "offline", "video", "youtube", "tiktok", "instagram", "twitter", "vimeo", "reel", "link", "webpage", "online"])
+    static let description = IntentDescription("Save a video or its audio from YouTube and other sites (uses yt-dlp).", categoryName: "Video", searchKeywords: ["download", "save", "grab", "offline", "video", "youtube", "tiktok", "instagram", "twitter", "vimeo", "reel", "link", "webpage", "online"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "download-video")
@@ -33,7 +33,7 @@ struct OpenExtractFramesIntent: AppIntent {
 
 struct OpenRecordScreenIntent: AppIntent {
     static let title: LocalizedStringResource = "Record Screen"
-    static let description = IntentDescription("Record your screen, a window or an area, with optional audio.", categoryName: "Video", searchKeywords: ["record", "screenrecord", "capture", "recording", "screencast", "screen", "window", "display", "video", "desktop"])
+    static let description = IntentDescription("Record a whole display or one window, with optional system audio and microphone.", categoryName: "Video", searchKeywords: ["record", "screenrecord", "capture", "recording", "screencast", "screen", "window", "display", "video", "desktop"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "record-screen")
@@ -53,7 +53,7 @@ struct OpenCompressVideoIntent: AppIntent {
 
 struct OpenConvertVideoIntent: AppIntent {
     static let title: LocalizedStringResource = "Convert Video"
-    static let description = IntentDescription("Convert between MP4, MOV, MKV, WebM and more.", categoryName: "Video", searchKeywords: ["convert", "format", "export", "video", "mp4", "mov", "mkv", "webm", "avi", "hevc", "h264", "prores"])
+    static let description = IntentDescription("Convert videos to MP4 (H.264 or HEVC), MOV (ProRes), MKV or WebM.", categoryName: "Video", searchKeywords: ["convert", "format", "export", "video", "mp4", "mov", "mkv", "webm", "avi", "hevc", "h264", "prores"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "convert-video")
@@ -73,7 +73,7 @@ struct OpenResizeVideoIntent: AppIntent {
 
 struct OpenCropRotateVideoIntent: AppIntent {
     static let title: LocalizedStringResource = "Crop & Rotate Video"
-    static let description = IntentDescription("Crop, rotate or flip a video.", categoryName: "Video", searchKeywords: ["crop", "rotate", "flip", "mirror", "sideways", "orientation", "portrait", "landscape", "frame", "video"])
+    static let description = IntentDescription("Crop to an aspect ratio or remove black bars; rotate or flip.", categoryName: "Video", searchKeywords: ["crop", "rotate", "flip", "mirror", "sideways", "orientation", "portrait", "landscape", "frame", "video"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "crop-rotate-video")
@@ -83,7 +83,7 @@ struct OpenCropRotateVideoIntent: AppIntent {
 
 struct OpenMediaInfoIntent: AppIntent {
     static let title: LocalizedStringResource = "Media Info"
-    static let description = IntentDescription("See codec, resolution, frame rate, bitrate and tracks.", categoryName: "Video", searchKeywords: ["info", "information", "codec", "bitrate", "framerate", "fps", "detail", "metadata", "specs", "properties", "inspect", "video", "audio", "mp4", "mov", "track"])
+    static let description = IntentDescription("See codec, resolution, frame rate, bitrate and tracks of a video or audio file.", categoryName: "Video", searchKeywords: ["info", "information", "codec", "bitrate", "framerate", "fps", "detail", "metadata", "specs", "properties", "inspect", "video", "audio", "mp4", "mov", "track"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "media-info")
@@ -93,7 +93,7 @@ struct OpenMediaInfoIntent: AppIntent {
 
 struct OpenTrimVideoIntent: AppIntent {
     static let title: LocalizedStringResource = "Trim Video"
-    static let description = IntentDescription("Cut the start or end off a video, or keep a section.", categoryName: "Video", searchKeywords: ["trim", "beginning", "start", "end", "section", "part", "portion", "seconds", "video"])
+    static let description = IntentDescription("Keep a section of a video, or cut a section out.", categoryName: "Video", searchKeywords: ["trim", "beginning", "start", "end", "section", "part", "portion", "seconds", "video"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "trim-video")
@@ -143,7 +143,7 @@ struct OpenVideoToGifIntent: AppIntent {
 
 struct OpenCleanAudioIntent: AppIntent {
     static let title: LocalizedStringResource = "Clean Up Audio"
-    static let description = IntentDescription("Reduce background noise, hiss and hum in a recording.", categoryName: "Audio", searchKeywords: ["noise", "background", "hiss", "hum", "denoise", "clean", "clear", "enhance", "reduce", "echo", "static", "wind", "crisp", "audio", "voice", "recording"])
+    static let description = IntentDescription("Reduce background noise, hiss and hum, and even out loudness.", categoryName: "Audio", searchKeywords: ["noise", "background", "hiss", "hum", "denoise", "clean", "clear", "enhance", "reduce", "echo", "static", "wind", "crisp", "audio", "voice", "recording"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "clean-audio")
@@ -163,7 +163,7 @@ struct OpenRecordAudioIntent: AppIntent {
 
 struct OpenTrimAudioIntent: AppIntent {
     static let title: LocalizedStringResource = "Trim Audio"
-    static let description = IntentDescription("Cut the start or end off an audio file.", categoryName: "Audio", searchKeywords: ["trim", "beginning", "start", "end", "section", "part", "ringtone", "seconds", "audio", "mp3", "m4a", "wav", "voice", "recording"])
+    static let description = IntentDescription("Keep a section of an audio file, or cut a section out.", categoryName: "Audio", searchKeywords: ["trim", "beginning", "start", "end", "section", "part", "ringtone", "seconds", "audio", "mp3", "m4a", "wav", "voice", "recording"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "trim-audio")
@@ -173,7 +173,7 @@ struct OpenTrimAudioIntent: AppIntent {
 
 struct OpenExtractAudioIntent: AppIntent {
     static let title: LocalizedStringResource = "Extract Audio"
-    static let description = IntentDescription("Save the soundtrack of a video as an audio file.", categoryName: "Audio", searchKeywords: ["extract", "rip", "pull", "save", "separate", "get", "only", "audio", "video", "mp3", "m4a", "wav"])
+    static let description = IntentDescription("Save the soundtrack of a video as an M4A audio file.", categoryName: "Audio", searchKeywords: ["extract", "rip", "pull", "save", "separate", "get", "only", "audio", "video", "mp3", "m4a", "wav"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "extract-audio")
@@ -183,7 +183,7 @@ struct OpenExtractAudioIntent: AppIntent {
 
 struct OpenConvertAudioIntent: AppIntent {
     static let title: LocalizedStringResource = "Convert Audio"
-    static let description = IntentDescription("Convert between MP3, M4A, WAV, AIFF, FLAC and more.", categoryName: "Audio", searchKeywords: ["convert", "format", "export", "bitrate", "audio", "mp3", "m4a", "wav", "aiff", "flac", "aac", "ogg", "opus"])
+    static let description = IntentDescription("Convert audio to MP3, M4A, WAV, FLAC, AIFF or Opus.", categoryName: "Audio", searchKeywords: ["convert", "format", "export", "bitrate", "audio", "mp3", "m4a", "wav", "aiff", "flac", "aac", "ogg", "opus"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "convert-audio")
@@ -193,7 +193,7 @@ struct OpenConvertAudioIntent: AppIntent {
 
 struct OpenBlurFacesIntent: AppIntent {
     static let title: LocalizedStringResource = "Blur Faces"
-    static let description = IntentDescription("Find faces in photos and blur or pixelate them.", categoryName: "Images", searchKeywords: ["blur", "face", "faces", "privacy", "hide", "people", "kids", "identity", "image", "person", "kid"])
+    static let description = IntentDescription("Find faces in photos and blur, pixelate or black them out.", categoryName: "Images", searchKeywords: ["blur", "face", "faces", "privacy", "hide", "people", "kids", "identity", "image", "person", "kid"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "blur-faces")
@@ -223,7 +223,7 @@ struct OpenRemoveBackgroundIntent: AppIntent {
 
 struct OpenConvertImagesIntent: AppIntent {
     static let title: LocalizedStringResource = "Convert Images"
-    static let description = IntentDescription("Convert HEIC, PNG, JPEG, TIFF, WebP and more.", categoryName: "Images", searchKeywords: ["convert", "format", "export", "image", "heic", "jpeg", "png", "webp", "tiff", "bmp", "avif"])
+    static let description = IntentDescription("Convert HEIC, PNG, JPEG, TIFF, WebP and more to JPEG, PNG, HEIC or TIFF.", categoryName: "Images", searchKeywords: ["convert", "format", "export", "image", "heic", "jpeg", "png", "webp", "tiff", "bmp", "avif"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "convert-images")
@@ -233,7 +233,7 @@ struct OpenConvertImagesIntent: AppIntent {
 
 struct OpenCompressImagesIntent: AppIntent {
     static let title: LocalizedStringResource = "Compress Images"
-    static let description = IntentDescription("Reduce photo file sizes while keeping quality.", categoryName: "Images", searchKeywords: ["compress", "size", "mb", "kb", "reduce", "optimize", "lighter", "quality", "image", "jpeg", "png", "heic", "email", "upload", "webpage"])
+    static let description = IntentDescription("Reduce photo file sizes as JPEG or HEIC, optionally limiting dimensions.", categoryName: "Images", searchKeywords: ["compress", "size", "mb", "kb", "reduce", "optimize", "lighter", "quality", "image", "jpeg", "png", "heic", "email", "upload", "webpage"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "compress-images")
@@ -273,7 +273,7 @@ struct OpenRemoveMetadataIntent: AppIntent {
 
 struct OpenColorPickerIntent: AppIntent {
     static let title: LocalizedStringResource = "Color Picker"
-    static let description = IntentDescription("Pick any color on screen and copy it as HEX, RGB or HSL.", categoryName: "Images", searchKeywords: ["eyedropper", "color", "colour", "hex", "rgb", "hsl", "pick", "sample", "shade", "screen", "pixel", "image", "webpage"])
+    static let description = IntentDescription("Pick any color on screen and copy it as HEX, RGB, HSL or SwiftUI code.", categoryName: "Images", searchKeywords: ["eyedropper", "color", "colour", "hex", "rgb", "hsl", "pick", "sample", "shade", "screen", "pixel", "image", "webpage"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "color-picker")
@@ -283,7 +283,7 @@ struct OpenColorPickerIntent: AppIntent {
 
 struct OpenScanDocumentIntent: AppIntent {
     static let title: LocalizedStringResource = "Scan Document"
-    static let description = IntentDescription("Scan paper with your iPhone camera into a PDF.", categoryName: "Docs", searchKeywords: ["scan", "scanner", "camera", "iphone", "paper", "receipt", "continuity", "pdf", "document", "form", "page"])
+    static let description = IntentDescription("Scan paper into a PDF with your iPhone or iPad camera.", categoryName: "Docs", searchKeywords: ["scan", "scanner", "camera", "iphone", "paper", "receipt", "continuity", "pdf", "document", "form", "page"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "scan-document")
@@ -383,7 +383,7 @@ struct OpenImagesToPdfIntent: AppIntent {
 
 struct OpenCropPdfIntent: AppIntent {
     static let title: LocalizedStringResource = "Crop PDF"
-    static let description = IntentDescription("Trim margins or crop PDF pages to an area.", categoryName: "Docs", searchKeywords: ["crop", "margin", "margins", "whitespace", "border", "edge", "trim", "pdf", "page"])
+    static let description = IntentDescription("Trim white margins from PDF pages, or cut a fixed margin from each edge.", categoryName: "Docs", searchKeywords: ["crop", "margin", "margins", "whitespace", "border", "edge", "trim", "pdf", "page"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "crop-pdf")
@@ -433,7 +433,7 @@ struct OpenPdfToImagesIntent: AppIntent {
 
 struct OpenConvertDocumentsIntent: AppIntent {
     static let title: LocalizedStringResource = "Convert Documents"
-    static let description = IntentDescription("Convert between Word, Pages-style RTF, ODT, TXT and more (uses LibreOffice).", categoryName: "Docs", searchKeywords: ["convert", "format", "export", "document", "docx", "word", "odt", "rtf", "txt", "pages", "html", "epub"])
+    static let description = IntentDescription("Convert documents to Word, ODT, RTF, TXT, HTML or EPUB (uses LibreOffice).", categoryName: "Docs", searchKeywords: ["convert", "format", "export", "document", "docx", "word", "odt", "rtf", "txt", "pages", "html", "epub"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "convert-documents")
@@ -473,7 +473,7 @@ struct OpenExcelToPdfIntent: AppIntent {
 
 struct OpenWebpageToPdfIntent: AppIntent {
     static let title: LocalizedStringResource = "Web Page to PDF"
-    static let description = IntentDescription("Save any web page as a clean PDF.", categoryName: "Docs", searchKeywords: ["save", "convert", "print", "archive", "pdf", "offline", "webpage", "link", "article", "html"])
+    static let description = IntentDescription("Save a web page as a PDF, as Letter-size pages or one long page.", categoryName: "Docs", searchKeywords: ["save", "convert", "print", "archive", "pdf", "offline", "webpage", "link", "article", "html"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "webpage-to-pdf")
@@ -493,7 +493,7 @@ struct OpenMarkdownToPdfIntent: AppIntent {
 
 struct OpenTranscribeIntent: AppIntent {
     static let title: LocalizedStringResource = "Transcribe"
-    static let description = IntentDescription("Turn speech in audio or video into text, on-device.", categoryName: "Text & Speech", searchKeywords: ["text", "write", "dictate", "subtitle", "notes", "words", "audio", "video", "recording", "voicememo", "meeting", "lecture", "podcast", "interview", "voice"])
+    static let description = IntentDescription("Turn speech in audio or video into text or subtitles (.srt), on-device.", categoryName: "Text & Speech", searchKeywords: ["text", "write", "dictate", "subtitle", "notes", "words", "audio", "video", "recording", "voicememo", "meeting", "lecture", "podcast", "interview", "voice"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "transcribe")
@@ -503,7 +503,7 @@ struct OpenTranscribeIntent: AppIntent {
 
 struct OpenExtractTextIntent: AppIntent {
     static let title: LocalizedStringResource = "Extract Text"
-    static let description = IntentDescription("Copy text out of images and photos (OCR).", categoryName: "Text & Speech", searchKeywords: ["extract", "text", "ocr", "copy", "read", "recognize", "words", "get", "image", "screenshot", "receipt", "scan", "jpeg", "png"])
+    static let description = IntentDescription("Copy text out of images, photos and PDFs (OCR).", categoryName: "Text & Speech", searchKeywords: ["extract", "text", "ocr", "copy", "read", "recognize", "words", "get", "image", "screenshot", "receipt", "scan", "jpeg", "png"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "extract-text")
@@ -533,7 +533,7 @@ struct OpenTranslateIntent: AppIntent {
 
 struct OpenTextToSpeechIntent: AppIntent {
     static let title: LocalizedStringResource = "Text to Speech"
-    static let description = IntentDescription("Read text aloud or save it as an audio file.", categoryName: "Text & Speech", searchKeywords: ["speak", "voice", "read", "say", "narrate", "narration", "listen", "aloud", "text", "article", "audio", "mp3"])
+    static let description = IntentDescription("Read text aloud, or save it as an audio file.", categoryName: "Text & Speech", searchKeywords: ["speak", "voice", "read", "say", "narrate", "narration", "listen", "aloud", "text", "article", "audio", "mp3"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "text-to-speech")
@@ -563,7 +563,7 @@ struct OpenQrCodeIntent: AppIntent {
 
 struct OpenBatchRenameIntent: AppIntent {
     static let title: LocalizedStringResource = "Batch Rename"
-    static let description = IntentDescription("Rename many files at once with patterns, numbers and find/replace.", categoryName: "Files", searchKeywords: ["rename", "name", "names", "batch", "bulk", "number", "sequence", "replace", "prefix", "suffix", "lots", "many", "file", "folder", "image"])
+    static let description = IntentDescription("Rename many files at once with find/replace, prefixes, numbering and case changes.", categoryName: "Files", searchKeywords: ["rename", "name", "names", "batch", "bulk", "number", "sequence", "replace", "prefix", "suffix", "lots", "many", "file", "folder", "image"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "batch-rename")
@@ -573,7 +573,7 @@ struct OpenBatchRenameIntent: AppIntent {
 
 struct OpenFindDuplicatesIntent: AppIntent {
     static let title: LocalizedStringResource = "Find Duplicates"
-    static let description = IntentDescription("Find identical files and free up space.", categoryName: "Files", searchKeywords: ["duplicate", "identical", "same", "copy", "copies", "twice", "space", "clean", "file", "folder", "image", "downloads"])
+    static let description = IntentDescription("Find identical files in a folder and move the extra copies to the Trash.", categoryName: "Files", searchKeywords: ["duplicate", "identical", "same", "copy", "copies", "twice", "space", "clean", "file", "folder", "image", "downloads"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "find-duplicates")
@@ -583,7 +583,7 @@ struct OpenFindDuplicatesIntent: AppIntent {
 
 struct OpenZipUnzipIntent: AppIntent {
     static let title: LocalizedStringResource = "Zip & Unzip"
-    static let description = IntentDescription("Create zip files and open zip, rar, 7z and tar archives.", categoryName: "Files", searchKeywords: ["zip", "unzip", "archive", "extract", "decompress", "unarchive", "open", "compress", "package", "rar", "7z", "tar", "gz", "folder", "file"])
+    static let description = IntentDescription("Zip files and folders, or extract zip, rar, 7z, tar and iso archives.", categoryName: "Files", searchKeywords: ["zip", "unzip", "archive", "extract", "decompress", "unarchive", "open", "compress", "package", "rar", "7z", "tar", "gz", "folder", "file"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "zip-unzip")
@@ -593,7 +593,7 @@ struct OpenZipUnzipIntent: AppIntent {
 
 struct OpenOrganizeDownloadsIntent: AppIntent {
     static let title: LocalizedStringResource = "Organize Downloads"
-    static let description = IntentDescription("Sort your Downloads folder by type, date or where files came from.", categoryName: "Files", searchKeywords: ["organize", "sort", "tidy", "clean", "messy", "cluttered", "group", "source", "downloads", "folder", "file", "desktop"])
+    static let description = IntentDescription("Sort your Downloads folder by kind, month or source website, with Undo.", categoryName: "Files", searchKeywords: ["organize", "sort", "tidy", "clean", "messy", "cluttered", "group", "source", "downloads", "folder", "file", "desktop"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "organize-downloads")
@@ -613,7 +613,7 @@ struct OpenSpeedTestIntent: AppIntent {
 
 struct OpenClipboardHistoryIntent: AppIntent {
     static let title: LocalizedStringResource = "Clipboard History"
-    static let description = IntentDescription("Keep a searchable history of everything you copy.", categoryName: "Mac", searchKeywords: ["clipboard", "copy", "copied", "paste", "history", "previous", "earlier", "lost", "text", "image"])
+    static let description = IntentDescription("A searchable, pinnable history of text you copy while Toolshed is running.", categoryName: "Mac", searchKeywords: ["clipboard", "copy", "copied", "paste", "history", "previous", "earlier", "lost", "text", "image"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "clipboard-history")
@@ -623,7 +623,7 @@ struct OpenClipboardHistoryIntent: AppIntent {
 
 struct OpenStorageExplorerIntent: AppIntent {
     static let title: LocalizedStringResource = "Storage Explorer"
-    static let description = IntentDescription("See what's taking up disk space and clean it up.", categoryName: "Mac", searchKeywords: ["storage", "space", "full", "free", "big", "large", "largest", "taking", "usage", "gigabytes", "gb", "clean", "disk", "mac", "file", "folder"])
+    static let description = IntentDescription("See what's taking up disk space and move items to the Trash.", categoryName: "Mac", searchKeywords: ["storage", "space", "full", "free", "big", "large", "largest", "taking", "usage", "gigabytes", "gb", "clean", "disk", "mac", "file", "folder"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "storage-explorer")
@@ -663,7 +663,7 @@ struct OpenBatteryHealthIntent: AppIntent {
 
 struct OpenKeepAwakeIntent: AppIntent {
     static let title: LocalizedStringResource = "Keep Awake"
-    static let description = IntentDescription("Stop your Mac from sleeping for a while.", categoryName: "Mac", searchKeywords: ["awake", "sleep", "sleeping", "prevent", "stop", "stay", "on", "dim", "lock", "idle", "amphetamine", "mac", "screen", "display", "laptop"])
+    static let description = IntentDescription("Keep your Mac and display awake for a set time.", categoryName: "Mac", searchKeywords: ["awake", "sleep", "sleeping", "prevent", "stop", "stay", "on", "dim", "lock", "idle", "amphetamine", "mac", "screen", "display", "laptop"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "keep-awake")
@@ -673,7 +673,7 @@ struct OpenKeepAwakeIntent: AppIntent {
 
 struct OpenUninstallAppIntent: AppIntent {
     static let title: LocalizedStringResource = "Uninstall App"
-    static let description = IntentDescription("Remove an app and its leftover files.", categoryName: "Mac", searchKeywords: ["uninstall", "remove", "delete", "leftover", "leftovers", "completely", "clean", "trash", "app"])
+    static let description = IntentDescription("Move an app and its leftover files to the Trash.", categoryName: "Mac", searchKeywords: ["uninstall", "remove", "delete", "leftover", "leftovers", "completely", "clean", "trash", "app"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "uninstall-app")
@@ -683,7 +683,7 @@ struct OpenUninstallAppIntent: AppIntent {
 
 struct OpenCleanKeyboardIntent: AppIntent {
     static let title: LocalizedStringResource = "Clean Keyboard"
-    static let description = IntentDescription("Lock the keyboard and trackpad while you wipe them.", categoryName: "Mac", searchKeywords: ["clean", "wipe", "lock", "disable", "keyboard", "trackpad", "dust", "crumbs", "cat", "keys"])
+    static let description = IntentDescription("Lock the keyboard (and optionally the trackpad) while you wipe them.", categoryName: "Mac", searchKeywords: ["clean", "wipe", "lock", "disable", "keyboard", "trackpad", "dust", "crumbs", "cat", "keys"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "clean-keyboard")
@@ -723,7 +723,7 @@ struct OpenResetPermissionsIntent: AppIntent {
 
 struct OpenHiddenSettingsIntent: AppIntent {
     static let title: LocalizedStringResource = "Hidden Settings"
-    static let description = IntentDescription("Toggle hidden macOS preferences (Dock, Finder, screenshots…).", categoryName: "Mac", searchKeywords: ["hidden", "secret", "tweak", "setting", "settings", "defaults", "dock", "finder", "show", "extensions", "customize", "files", "mac", "screenshot", "menu"])
+    static let description = IntentDescription("Toggle hidden Finder, Dock and screenshot preferences.", categoryName: "Mac", searchKeywords: ["hidden", "secret", "tweak", "setting", "settings", "defaults", "dock", "finder", "show", "extensions", "customize", "files", "mac", "screenshot", "menu"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "hidden-settings")
@@ -733,7 +733,7 @@ struct OpenHiddenSettingsIntent: AppIntent {
 
 struct OpenDisplayControlIntent: AppIntent {
     static let title: LocalizedStringResource = "Display Control"
-    static let description = IntentDescription("Control external monitor brightness and volume.", categoryName: "Mac", searchKeywords: ["brightness", "bright", "dim", "dimmer", "brighter", "volume", "contrast", "ddc", "external", "display", "screen"])
+    static let description = IntentDescription("Set an external monitor's brightness and volume (uses m1ddc).", categoryName: "Mac", searchKeywords: ["brightness", "bright", "dim", "dimmer", "brighter", "volume", "contrast", "ddc", "external", "display", "screen"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "display-control")
@@ -743,7 +743,7 @@ struct OpenDisplayControlIntent: AppIntent {
 
 struct OpenMouseFixesIntent: AppIntent {
     static let title: LocalizedStringResource = "Mouse Fixes"
-    static let description = IntentDescription("Reverse mouse scrolling separately from the trackpad, smooth scrolling and more.", categoryName: "Mac", searchKeywords: ["mouse", "scroll", "scrolling", "reverse", "natural", "direction", "wheel", "backwards", "invert", "acceleration", "smooth", "trackpad"])
+    static let description = IntentDescription("Reverse mouse-wheel scrolling separately from the trackpad, or turn off mouse acceleration.", categoryName: "Mac", searchKeywords: ["mouse", "scroll", "scrolling", "reverse", "natural", "direction", "wheel", "backwards", "invert", "acceleration", "trackpad"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "mouse-fixes")
@@ -773,7 +773,7 @@ struct OpenBase64Intent: AppIntent {
 
 struct OpenHashGeneratorIntent: AppIntent {
     static let title: LocalizedStringResource = "Hash Generator"
-    static let description = IntentDescription("MD5, SHA-1, SHA-256 and SHA-512 of text or files.", categoryName: "Developer", searchKeywords: ["hash", "checksum", "md5", "sha", "sha1", "sha256", "sha512", "verify", "integrity", "digest", "file", "text", "string", "download"])
+    static let description = IntentDescription("MD5, SHA-1, SHA-256 and SHA-512 of text or files, with checksum verification.", categoryName: "Developer", searchKeywords: ["hash", "checksum", "md5", "sha", "sha1", "sha256", "sha512", "verify", "integrity", "digest", "file", "text", "string", "download"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "hash-generator")
@@ -783,7 +783,7 @@ struct OpenHashGeneratorIntent: AppIntent {
 
 struct OpenUuidGeneratorIntent: AppIntent {
     static let title: LocalizedStringResource = "UUID Generator"
-    static let description = IntentDescription("Generate UUIDs in bulk.", categoryName: "Developer", searchKeywords: ["uuid", "generate", "unique", "id", "identifier", "random", "v4", "v7"])
+    static let description = IntentDescription("Generate random (v4) or time-ordered (v7) UUIDs in bulk.", categoryName: "Developer", searchKeywords: ["uuid", "generate", "unique", "id", "identifier", "random", "v4", "v7"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "uuid-generator")
@@ -793,7 +793,7 @@ struct OpenUuidGeneratorIntent: AppIntent {
 
 struct OpenJwtDecoderIntent: AppIntent {
     static let title: LocalizedStringResource = "JWT Decoder"
-    static let description = IntentDescription("Decode a JSON Web Token's header, payload and expiry.", categoryName: "Developer", searchKeywords: ["jwt", "decode", "token", "bearer", "claims", "expiry", "expired", "payload", "header", "auth"])
+    static let description = IntentDescription("Decode a JSON Web Token's header and payload, and check its expiry.", categoryName: "Developer", searchKeywords: ["jwt", "decode", "token", "bearer", "claims", "expiry", "expired", "payload", "header", "auth"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "jwt-decoder")
@@ -823,7 +823,7 @@ struct OpenDiffCheckerIntent: AppIntent {
 
 struct OpenRegexTesterIntent: AppIntent {
     static let title: LocalizedStringResource = "Regex Tester"
-    static let description = IntentDescription("Test regular expressions with live match highlighting.", categoryName: "Developer", searchKeywords: ["regex", "pattern", "match", "matches", "test", "capture", "group", "expression", "text"])
+    static let description = IntentDescription("Test regular expressions with live highlighting, capture groups and replace.", categoryName: "Developer", searchKeywords: ["regex", "pattern", "match", "matches", "test", "capture", "group", "expression", "text"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "regex-tester")
@@ -843,7 +843,7 @@ struct OpenCleanLinksIntent: AppIntent {
 
 struct OpenCoordinatePickerIntent: AppIntent {
     static let title: LocalizedStringResource = "Coordinate Picker"
-    static let description = IntentDescription("Get the pixel coordinates of any point on screen.", categoryName: "Developer", searchKeywords: ["coordinate", "coordinates", "position", "point", "pixel", "cursor", "location", "measure", "xy", "x", "y", "screen", "mouse"])
+    static let description = IntentDescription("Get the coordinates of any point on screen, or measure a distance.", categoryName: "Developer", searchKeywords: ["coordinate", "coordinates", "position", "point", "pixel", "cursor", "location", "measure", "xy", "x", "y", "screen", "mouse"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "coordinate-picker")
@@ -853,7 +853,7 @@ struct OpenCoordinatePickerIntent: AppIntent {
 
 struct OpenUnicodeInspectorIntent: AppIntent {
     static let title: LocalizedStringResource = "Unicode Inspector"
-    static let description = IntentDescription("See each character's code point, name and bytes.", categoryName: "Developer", searchKeywords: ["unicode", "character", "characters", "codepoint", "emoji", "invisible", "hidden", "utf8", "utf", "zero", "width", "weird", "symbol", "text", "string"])
+    static let description = IntentDescription("See each character's code point, name and bytes, including invisible ones.", categoryName: "Developer", searchKeywords: ["unicode", "character", "characters", "codepoint", "emoji", "invisible", "hidden", "utf8", "utf", "zero", "width", "weird", "symbol", "text", "string"])
     static let supportedModes: IntentModes = .foreground
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "unicode-inspector")
