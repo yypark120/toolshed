@@ -190,39 +190,84 @@ struct SpeedTestTool: View {
 
 struct BatteryHealthTool: View {
     @State private var props: [String: Any]?
+    @State private var report: Report?
+    @State private var loaded = false
+
+    /// What macOS itself reports (the same numbers as System Settings → Battery).
+    struct Report: Sendable { var maxCapacity: Int?; var condition: String?; var cycles: Int? }
 
     var body: some View {
         Group {
             if let p = props {
-                let design = p["DesignCapacity"] as? Int ?? 0
-                let full = (p["AppleRawMaxCapacity"] as? Int) ?? (p["NominalChargeCapacity"] as? Int) ?? 0
-                let health = design > 0 ? Double(full) / Double(design) : 0
+                let design = Self.int(p, "DesignCapacity") ?? 0
+                let full = Self.int(p, "AppleRawMaxCapacity") ?? Self.int(p, "FullChargeCapacity") ?? Self.int(p, "NominalChargeCapacity") ?? 0
+                // Prefer macOS's own figure; fall back to full-charge ÷ design capacity.
+                let percent: Int? = report?.maxCapacity ?? (design > 0 && full > 0 ? Int((Double(full) / Double(design) * 100).rounded()) : nil)
                 VStack(spacing: 16) {
                     GlassPanel {
                         HStack(spacing: 20) {
-                            Text("\(Int((health * 100).rounded()))%")
+                            Text(percent.map { "\($0)%" } ?? "–")
                                 .font(.system(size: 56, weight: .semibold, design: .rounded))
-                                .foregroundStyle(health > 0.8 ? .green : health > 0.6 ? .orange : .red)
-                            VStack(alignment: .leading) {
-                                Text("Battery health").font(.title3.weight(.semibold))
-                                Text("Full charge now holds \(full) of the original \(design) mAh.").foregroundStyle(.secondary)
+                                .foregroundStyle(Self.color(percent))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Maximum capacity").font(.title3.weight(.semibold))
+                                if let condition = report?.condition {
+                                    Text("Condition: \(condition == "Good" ? "Normal" : condition)").foregroundStyle(.secondary)
+                                }
+                                if design > 0, full > 0 {
+                                    Text("A full charge holds about \(full) of the original \(design) mAh.").foregroundStyle(.secondary)
+                                }
+                                if !loaded { ProgressView().controlSize(.small) }
                             }
                         }
                     }
                     GlassPanel(title: "Details") {
-                        ValueRow(label: "Cycle count", value: "\(p["CycleCount"] as? Int ?? 0)")
-                        ValueRow(label: "Charge", value: "\(p["CurrentCapacity"] as? Int ?? 0)%")
+                        ValueRow(label: "Cycle count", value: "\(report?.cycles ?? Self.int(p, "CycleCount") ?? 0)"
+                                 + (Self.int(p, "DesignCycleCount9C").map { " of \($0) rated" } ?? ""))
+                        ValueRow(label: "Charge", value: "\(Self.int(p, "CurrentCapacity") ?? 0)%")
                         ValueRow(label: "Charging", value: (p["IsCharging"] as? Bool ?? false) ? "Yes" : "No")
                         ValueRow(label: "Plugged in", value: (p["ExternalConnected"] as? Bool ?? false) ? "Yes" : "No")
-                        if let t = p["Temperature"] as? Int { ValueRow(label: "Temperature", value: String(format: "%.1f °C", Double(t) / 100)) }
-                        if let c = p["Serial"] as? String { ValueRow(label: "Serial", value: c) }
+                        if let t = Self.int(p, "Temperature") { ValueRow(label: "Temperature", value: String(format: "%.1f °C", Double(t) / 100)) }
                     }
                 }
             } else {
                 GlassPanel { Label("No battery found. This Mac is probably a desktop.", systemImage: "powerplug") }
             }
         }
-        .onAppear { props = Self.read() }
+        .task {
+            props = Self.read()
+            guard props != nil else { loaded = true; return }
+            report = await Self.systemReport()
+            loaded = true
+        }
+    }
+
+    static func color(_ percent: Int?) -> Color {
+        guard let percent else { return .secondary }
+        return percent >= 80 ? .green : percent >= 60 ? .orange : .red
+    }
+
+    /// Looks a key up at the top level, then inside nested dictionaries (newer macOS versions
+    /// move capacities into "BatteryData" and similar sub-sections).
+    static func int(_ dict: [String: Any], _ key: String) -> Int? {
+        if let v = dict[key] as? Int { return v }
+        if let v = dict[key] as? NSNumber { return v.intValue }
+        for value in dict.values {
+            if let sub = value as? [String: Any], let v = int(sub, key) { return v }
+        }
+        return nil
+    }
+
+    /// Battery health exactly as System Settings shows it (via system_profiler).
+    static func systemReport() async -> Report? {
+        guard let data = try? await Shell.run("/usr/sbin/system_profiler", ["SPPowerDataType", "-json"]),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = json["SPPowerDataType"] as? [[String: Any]],
+              let info = items.compactMap({ $0["sppower_battery_health_info"] as? [String: Any] }).first else { return nil }
+        let max = (info["sppower_battery_health_maximum_capacity"] as? String)
+            .flatMap { Int($0.trimmingCharacters(in: CharacterSet(charactersIn: "% "))) }
+        return Report(maxCapacity: max, condition: info["sppower_battery_health"] as? String,
+                      cycles: info["sppower_battery_cycle_count"] as? Int)
     }
 
     static func read() -> [String: Any]? {

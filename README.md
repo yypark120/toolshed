@@ -53,7 +53,7 @@ Long jobs show progress and can be cancelled; each tool remembers its last setti
 
 - `./check-tools.sh`: headless checks of every tool's core logic (images, PDFs, text, developer tools, files, FFmpeg, Ghostscript, LibreOffice, progress/cancel) plus inputs that once crashed the app. Makes its own sample media.
 - `swift run -c release searchcheck`: search-quality regression tests.
-- UI self-test: opens every tool page with a matching sample file and logs each one that loads. Put sample files (a video, audio, image, PDF, docx, …) in a folder, then run `open --env TOOLSHED_SELFTEST=/path/to/folder /Applications/Toolshed.app` and read `selftest.log` there.
+- UI self-test: opens every tool page with a matching sample file and logs each one that loads. Put sample files (a video, audio, image, PDF, docx, …) in a folder, then run `open --env TOOLSHED_SELFTEST=/path/to/folder /Applications/Toolshed.app` and read `selftest.log` there. Add `--env TOOLSHED_SELFTEST_RUN=1` to also press each file tool's main button on the samples and log a `RESULT ✓/✗` line per tool (two videos, two PDFs and two images let the merge tools run). Transcribe, Fix "App Is Damaged", Reset Permissions, Uninstall App and Batch Rename are never auto-run.
 
 ## Adding a tool implementation
 

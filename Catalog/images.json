@@ -5,31 +5,11 @@
       "id": "blur-faces",
       "name": "Blur Faces",
       "symbol": "face.dashed",
-      "summary": "Find faces in photos and blur or pixelate them.",
-      "accepts": [
-        "public.image"
-      ],
-      "keywords": [
-        "blur",
-        "face",
-        "faces",
-        "privacy",
-        "hide",
-        "people",
-        "kids",
-        "identity"
-      ],
-      "objects": [
-        "image",
-        "people",
-        "person",
-        "kid"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "background"
-      ],
+      "summary": "Find faces in photos and blur, pixelate or black them out.",
+      "accepts": ["public.image"],
+      "keywords": ["blur", "face", "faces", "privacy", "hide", "people", "kids", "identity"],
+      "objects": ["image", "people", "person", "kid"],
+      "excludes": ["pdf", "video", "background"],
       "phrases": [
         "blur faces in a photo",
         "hide people's faces",
@@ -48,33 +28,10 @@
       "name": "Beautify Screenshot",
       "symbol": "sparkles.rectangle.stack",
       "summary": "Add a background, padding, rounded corners and shadow.",
-      "accepts": [
-        "public.image"
-      ],
-      "keywords": [
-        "beautify",
-        "pretty",
-        "nice",
-        "background",
-        "padding",
-        "shadow",
-        "rounded",
-        "corner",
-        "frame",
-        "mockup",
-        "polish",
-        "gradient"
-      ],
-      "objects": [
-        "screenshot",
-        "image"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "json",
-        "code"
-      ],
+      "accepts": ["public.image"],
+      "keywords": ["beautify", "pretty", "nice", "background", "padding", "shadow", "rounded", "corner", "frame", "mockup", "polish", "gradient"],
+      "objects": ["screenshot", "image"],
+      "excludes": ["pdf", "video", "json", "code"],
       "phrases": [
         "beautify a screenshot",
         "make a screenshot look nice",
@@ -94,31 +51,10 @@
       "name": "Remove Background",
       "symbol": "person.crop.rectangle.badge.plus",
       "summary": "Cut out the subject and make the background transparent.",
-      "accepts": [
-        "public.image"
-      ],
-      "keywords": [
-        "background",
-        "transparent",
-        "cutout",
-        "isolate",
-        "subject",
-        "lift",
-        "alpha"
-      ],
-      "objects": [
-        "image",
-        "png",
-        "product",
-        "person",
-        "logo"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "audio",
-        "noise"
-      ],
+      "accepts": ["public.image"],
+      "keywords": ["background", "transparent", "cutout", "isolate", "subject", "lift", "alpha"],
+      "objects": ["image", "png", "product", "person", "logo"],
+      "excludes": ["pdf", "video", "audio", "noise"],
       "phrases": [
         "remove background from an image",
         "remove the background of a photo",
@@ -138,32 +74,11 @@
       "id": "convert-images",
       "name": "Convert Images",
       "symbol": "photo.on.rectangle.angled",
-      "summary": "Convert HEIC, PNG, JPEG, TIFF, WebP and more.",
-      "accepts": [
-        "public.image"
-      ],
-      "keywords": [
-        "convert",
-        "format",
-        "export"
-      ],
-      "objects": [
-        "image",
-        "heic",
-        "jpeg",
-        "png",
-        "webp",
-        "tiff",
-        "bmp",
-        "avif"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "gif",
-        "audio",
-        "document"
-      ],
+      "summary": "Convert HEIC, PNG, JPEG, TIFF, WebP and more to JPEG, PNG, HEIC or TIFF.",
+      "accepts": ["public.image"],
+      "keywords": ["convert", "format", "export"],
+      "objects": ["image", "heic", "jpeg", "png", "webp", "tiff", "bmp", "avif"],
+      "excludes": ["pdf", "video", "gif", "audio", "document"],
       "phrases": [
         "convert heic to jpg",
         "convert an image to png",
@@ -183,36 +98,11 @@
       "id": "compress-images",
       "name": "Compress Images",
       "symbol": "arrow.down.right.and.arrow.up.left.square",
-      "summary": "Reduce photo file sizes while keeping quality.",
-      "accepts": [
-        "public.image"
-      ],
-      "keywords": [
-        "compress",
-        "size",
-        "mb",
-        "kb",
-        "reduce",
-        "optimize",
-        "lighter",
-        "quality"
-      ],
-      "objects": [
-        "image",
-        "jpeg",
-        "png",
-        "heic",
-        "email",
-        "upload",
-        "webpage"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "audio",
-        "folder",
-        "zip"
-      ],
+      "summary": "Reduce photo file sizes as JPEG or HEIC, optionally limiting dimensions.",
+      "accepts": ["public.image"],
+      "keywords": ["compress", "size", "mb", "kb", "reduce", "optimize", "lighter", "quality"],
+      "objects": ["image", "jpeg", "png", "heic", "email", "upload", "webpage"],
+      "excludes": ["pdf", "video", "audio", "folder", "zip"],
       "phrases": [
         "compress images",
         "make a photo smaller",
@@ -232,33 +122,10 @@
       "name": "Resize Images",
       "symbol": "arrow.up.left.and.arrow.down.right",
       "summary": "Change image dimensions in pixels or percent.",
-      "accepts": [
-        "public.image"
-      ],
-      "keywords": [
-        "resize",
-        "dimension",
-        "pixels",
-        "px",
-        "width",
-        "height",
-        "percent",
-        "thumbnail",
-        "bigger",
-        "aspect"
-      ],
-      "objects": [
-        "image",
-        "jpeg",
-        "png",
-        "profile",
-        "avatar",
-        "icon"
-      ],
-      "excludes": [
-        "pdf",
-        "video"
-      ],
+      "accepts": ["public.image"],
+      "keywords": ["resize", "dimension", "pixels", "px", "width", "height", "percent", "thumbnail", "bigger", "aspect"],
+      "objects": ["image", "jpeg", "png", "profile", "avatar", "icon"],
+      "excludes": ["pdf", "video"],
       "phrases": [
         "resize an image",
         "resize photos to 1080 pixels wide",
@@ -279,26 +146,10 @@
       "name": "Rotate Images",
       "symbol": "rotate.right",
       "summary": "Rotate or flip images, in bulk.",
-      "accepts": [
-        "public.image"
-      ],
-      "keywords": [
-        "rotate",
-        "flip",
-        "mirror",
-        "sideways",
-        "orientation",
-        "degrees",
-        "turn",
-        "straighten"
-      ],
-      "objects": [
-        "image"
-      ],
-      "excludes": [
-        "pdf",
-        "video"
-      ],
+      "accepts": ["public.image"],
+      "keywords": ["rotate", "flip", "mirror", "sideways", "orientation", "degrees", "turn", "straighten"],
+      "objects": ["image"],
+      "excludes": ["pdf", "video"],
       "phrases": [
         "rotate an image",
         "rotate photos 90 degrees",
@@ -316,31 +167,10 @@
       "name": "Remove Metadata",
       "symbol": "location.slash",
       "summary": "Strip EXIF, GPS location and camera data from photos.",
-      "accepts": [
-        "public.image"
-      ],
-      "keywords": [
-        "metadata",
-        "exif",
-        "gps",
-        "location",
-        "privacy",
-        "camera",
-        "data",
-        "geotag",
-        "info",
-        "clean"
-      ],
-      "objects": [
-        "image",
-        "jpeg",
-        "heic"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "background"
-      ],
+      "accepts": ["public.image"],
+      "keywords": ["metadata", "exif", "gps", "location", "privacy", "camera", "data", "geotag", "info", "clean"],
+      "objects": ["image", "jpeg", "heic"],
+      "excludes": ["pdf", "video", "background"],
       "phrases": [
         "remove exif data",
         "remove location from a photo",
@@ -358,30 +188,11 @@
       "id": "color-picker",
       "name": "Color Picker",
       "symbol": "eyedropper",
-      "summary": "Pick any color on screen and copy it as HEX, RGB or HSL.",
+      "summary": "Pick any color on screen and copy it as HEX, RGB, HSL or SwiftUI code.",
       "accepts": [],
-      "keywords": [
-        "eyedropper",
-        "color",
-        "colour",
-        "hex",
-        "rgb",
-        "hsl",
-        "pick",
-        "sample",
-        "shade"
-      ],
-      "objects": [
-        "screen",
-        "pixel",
-        "image",
-        "webpage"
-      ],
-      "excludes": [
-        "pdf",
-        "video",
-        "deadpixel"
-      ],
+      "keywords": ["eyedropper", "color", "colour", "hex", "rgb", "hsl", "pick", "sample", "shade"],
+      "objects": ["screen", "pixel", "image", "webpage"],
+      "excludes": ["pdf", "video", "deadpixel"],
       "phrases": [
         "pick a color from the screen",
         "what color is this",

@@ -119,6 +119,19 @@ final class AppModel {
         highlighted = 0
     }
 
+    /// Clicking a sidebar row always lands on that row's top level, even if it's already
+    /// selected and a tool is open on top of it. "All Tools" also resets the search (home button).
+    func sidebarClicked(_ item: SidebarItem) {
+        if sidebar != item { sidebar = item }
+        path = []
+        if item == .home {
+            query = ""
+            droppedFiles = []
+            highlighted = 0
+            searchFocusRequest += 1
+        }
+    }
+
     func focusSearch() {
         showMainWindow()
         sidebar = .home

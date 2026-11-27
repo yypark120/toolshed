@@ -5,7 +5,7 @@
       "id": "clean-audio",
       "name": "Clean Up Audio",
       "symbol": "waveform.badge.magnifyingglass",
-      "summary": "Reduce background noise, hiss and hum in a recording.",
+      "summary": "Reduce background noise, hiss and hum, and even out loudness.",
       "accepts": ["public.audio", "public.movie"],
       "keywords": ["noise", "background", "hiss", "hum", "denoise", "clean", "clear", "enhance", "reduce", "echo", "static", "wind", "crisp"],
       "objects": ["audio", "voice", "recording", "podcast", "mic"],
@@ -52,7 +52,7 @@
       "id": "trim-audio",
       "name": "Trim Audio",
       "symbol": "waveform.path",
-      "summary": "Cut the start or end off an audio file.",
+      "summary": "Keep a section of an audio file, or cut a section out.",
       "accepts": ["public.audio"],
       "keywords": ["trim", "beginning", "start", "end", "section", "part", "ringtone", "seconds"],
       "objects": ["audio", "mp3", "m4a", "wav", "voice", "recording"],
@@ -73,8 +73,8 @@
     {
       "id": "extract-audio",
       "name": "Extract Audio",
-      "symbol": "waveform.and.arrow.down",
-      "summary": "Save the soundtrack of a video as an audio file.",
+      "symbol": "music.note",
+      "summary": "Save the soundtrack of a video as an M4A audio file.",
       "accepts": ["public.movie"],
       "keywords": ["extract", "rip", "pull", "save", "separate", "get", "only"],
       "objects": ["audio", "video", "mp3", "m4a", "wav"],
@@ -90,14 +90,15 @@
         "rip audio from a clip",
         "separate audio from video",
         "just keep the audio of a video",
-        "video to audio"
+        "video to audio",
+        "get the audio out of a video as m4a"
       ]
     },
     {
       "id": "convert-audio",
       "name": "Convert Audio",
       "symbol": "arrow.triangle.2.circlepath",
-      "summary": "Convert between MP3, M4A, WAV, AIFF, FLAC and more.",
+      "summary": "Convert audio to MP3, M4A, WAV, FLAC, AIFF or Opus.",
       "accepts": ["public.audio"],
       "keywords": ["convert", "format", "export", "bitrate"],
       "objects": ["audio", "mp3", "m4a", "wav", "aiff", "flac", "aac", "ogg", "opus"],

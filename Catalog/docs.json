@@ -5,7 +5,7 @@
       "id": "scan-document",
       "name": "Scan Document",
       "symbol": "doc.viewfinder",
-      "summary": "Scan paper with your iPhone camera into a PDF.",
+      "summary": "Scan paper into a PDF with your iPhone or iPad camera.",
       "accepts": [],
       "keywords": ["scan", "scanner", "camera", "iphone", "paper", "receipt", "continuity"],
       "objects": ["pdf", "document", "paper", "receipt", "form", "page"],
@@ -213,7 +213,7 @@
       "id": "crop-pdf",
       "name": "Crop PDF",
       "symbol": "crop",
-      "summary": "Trim margins or crop PDF pages to an area.",
+      "summary": "Trim white margins from PDF pages, or cut a fixed margin from each edge.",
       "accepts": ["com.adobe.pdf"],
       "keywords": ["crop", "margin", "margins", "whitespace", "border", "edge", "trim"],
       "objects": ["pdf", "page"],
@@ -224,8 +224,7 @@
         "trim white space around pdf pages",
         "crop pdf pages to content",
         "cut off the edges of a pdf",
-        "make pdf margins smaller",
-        "crop a pdf for reading on ipad"
+        "make pdf margins smaller"
       ]
     },
     {
@@ -310,7 +309,7 @@
       "id": "convert-documents",
       "name": "Convert Documents",
       "symbol": "doc.badge.gearshape",
-      "summary": "Convert between Word, Pages-style RTF, ODT, TXT and more (uses LibreOffice).",
+      "summary": "Convert documents to Word, ODT, RTF, TXT, HTML or EPUB (uses LibreOffice).",
       "accepts": ["public.text", "org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc", "org.oasis-open.opendocument.text", "public.rtf"],
       "keywords": ["convert", "format", "export"],
       "objects": ["document", "docx", "word", "odt", "rtf", "txt", "pages", "html", "epub"],
@@ -386,7 +385,7 @@
       "id": "webpage-to-pdf",
       "name": "Web Page to PDF",
       "symbol": "globe",
-      "summary": "Save any web page as a clean PDF.",
+      "summary": "Save a web page as a PDF, as Letter-size pages or one long page.",
       "accepts": [],
       "keywords": ["save", "convert", "print", "archive", "pdf", "offline"],
       "objects": ["webpage", "link", "article", "pdf", "html"],

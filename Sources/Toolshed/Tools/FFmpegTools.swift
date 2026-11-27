@@ -45,8 +45,11 @@ struct CompressVideoTool: View {
                     guard seconds > 0 else { throw ToolError("Couldn't read the video's length.") }
                     // Total bits ÷ seconds, minus 128 kbps for audio, with 5% headroom for the container.
                     guard targetMB.isFinite, targetMB > 0, targetMB <= 100_000 else { throw ToolError("Enter a size between 1 and 100,000 MB.") }
-                    let videoKbps = Int(targetMB * 8192 * 0.95 / seconds) - 128
+                    var videoKbps = Int(targetMB * 8192 * 0.95 / seconds) - 128
                     guard videoKbps >= 80 else { throw ToolError("\(Int(targetMB)) MB is too small for a \(Timecode.format(seconds)) video.") }
+                    // Never ask for more than the original has; that would make the file bigger.
+                    let sourceKbps = Int(Double(FileSize.bytes(url)) * 8 / 1000 / seconds)
+                    if sourceKbps > 0 { videoKbps = min(videoKbps, max(80, sourceKbps * 7 / 10)) }
                     args += ["-b:v", "\(videoKbps)k", "-maxrate", "\(videoKbps * 3 / 2)k", "-bufsize", "\(videoKbps * 2)k"]
                 case .quality:
                     let crf = switch quality { case .high: hevc ? 24 : 21; case .medium: hevc ? 28 : 25; case .small: hevc ? 32 : 30 }
@@ -54,6 +57,10 @@ struct CompressVideoTool: View {
                 }
                 args += ["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out.path]
                 try await FFmpeg.run(args)
+                if FileSize.bytes(out) >= FileSize.bytes(url) {
+                    try? FileManager.default.removeItem(at: out)
+                    throw ToolError("Already compact: compressing didn't make it smaller, so nothing was saved.")
+                }
                 return out
             }
         }

@@ -186,5 +186,35 @@ if FileManager.default.fileExists(atPath: LibreOffice.path) {
     } catch { check("LibreOffice", false, "\(error)") }
 }
 
+// MARK: Tools that talk to macOS
+await MainActor.run { KeepAwake.shared.start(for: 60) }
+let assertions = String(decoding: (try? await Shell.run("/usr/bin/pmset", ["-g", "assertions"])) ?? Data(), as: UTF8.self)
+check("Keep Awake registers with macOS", assertions.contains("Toolshed Keep Awake"))
+await MainActor.run { KeepAwake.shared.stop() }
+let after = String(decoding: (try? await Shell.run("/usr/bin/pmset", ["-g", "assertions"])) ?? Data(), as: UTF8.self)
+check("Keep Awake releases when stopped", !after.contains("Toolshed Keep Awake"))
+do {
+    let (data, _) = try await WebPDFRenderer().render(html: Markdown.html("# Report\n\n" + String(repeating: "Line of text.\n\n", count: 200), title: "R", style: "Clean"),
+                                                      baseURL: nil, paginate: true)
+    let pdf = PDFDocument(data: data)
+    check("Markdown/Web → PDF renders and paginates", (pdf?.pageCount ?? 0) > 1 && (pdf?.string ?? "").contains("Report"), "\(pdf?.pageCount ?? 0) pages")
+} catch { check("Markdown/Web → PDF", false, "\(error)") }
+do {
+    let dl = f("downloads"); try FileManager.default.createDirectory(at: dl, withIntermediateDirectories: true)
+    for n in ["a.pdf", "b.png", "c.mp4", "d.zip", "e.txt"] { try Data("x".utf8).write(to: dl.appendingPathComponent(n)) }
+    let plan = OrganizeDownloadsTool.makePlan(dl, mode: .type)
+    let groups = Set(plan.map(\.1))
+    check("Organize Downloads plans by kind", plan.count == 5 && groups.isSuperset(of: ["PDFs", "Images", "Videos", "Documents"]), "\(groups.sorted())")
+}
+if let battery = BatteryHealthTool.read() {
+    let design = BatteryHealthTool.int(battery, "DesignCapacity") ?? 0
+    let full = BatteryHealthTool.int(battery, "AppleRawMaxCapacity") ?? BatteryHealthTool.int(battery, "FullChargeCapacity") ?? 0
+    check("Battery Health finds capacities (was 0%)", design > 0 && full > 0, "design \(design), full \(full)")
+    let report = await BatteryHealthTool.systemReport()
+    check("Battery Health reads macOS's own figure", (report?.maxCapacity ?? 0) > 0, "\(report?.maxCapacity.map { "\($0)%" } ?? "none"), \(report?.condition ?? "?")")
+}
+check("Wi-Fi: networksetup is available", (try? await Shell.run("/usr/sbin/networksetup", ["-listallhardwareports"])) != nil)
+if let m1 = Brew.path("m1ddc") { check("Display Control: m1ddc runs", (try? await Shell.capture(m1, ["display", "list"], allowFailure: true)) != nil) }
+
 print(fails == 0 ? "All \(passes) tool checks passed." : "\(fails) of \(passes + fails) tool checks FAILED.")
 exit(fails == 0 ? 0 : 1)
