@@ -17,7 +17,8 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 40) {
+            // Lazy, so only the shelves on screen exist while scrolling.
+            LazyVStack(alignment: .leading, spacing: 40) {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Toolshed").font(.system(size: 34, weight: .bold))
                     SearchPanel()
