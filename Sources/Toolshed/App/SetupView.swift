@@ -8,7 +8,6 @@ struct SetupView: View {
     @Environment(AppModel.self) private var model
     @State private var loginItem = LoginItem.shared
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
-    @AppStorage("windowGlass") private var windowGlass = WindowGlassStyle.regular
     @State private var spotlightMessage: String?
     @State private var installing: String?
     @State private var installError: String?
@@ -62,17 +61,6 @@ struct SetupView: View {
                     Text("Show Toolshed in the menu bar")
                     Text("Clipboard History and Mouse Fixes only work while Toolshed is running, so launching at login keeps them on.")
                 }
-            }
-
-            Section("Appearance") {
-                Picker(selection: $windowGlass) {
-                    ForEach(WindowGlassStyle.allCases) { Text($0.title).tag($0) }
-                } label: {
-                    Text("Window glass")
-                    Text("Regular frosts what's behind the window. Clear shows more of it, like the Lock Screen clock.")
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
             }
 
             Section("Spotlight") {

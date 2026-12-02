@@ -7,7 +7,6 @@ struct ToolshedApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel.shared
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
-    @AppStorage("windowGlass") private var windowGlass = WindowGlassStyle.regular
 
     var body: some Scene {
         Window("Toolshed", id: "main") {
@@ -16,7 +15,7 @@ struct ToolshedApp: App {
                 .frame(minWidth: 900, minHeight: 600)
                 // The window is real Liquid Glass: it refracts the desktop behind it.
                 .containerBackground(.clear, for: .window)
-                .background { WindowGlassBackground(style: windowGlass).ignoresSafeArea() }
+                .background { WindowGlassBackground().ignoresSafeArea() }
         }
         .defaultSize(width: 1180, height: 780)
         .commands {

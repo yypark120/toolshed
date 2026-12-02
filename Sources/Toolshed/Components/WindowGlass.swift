@@ -1,14 +1,6 @@
 import SwiftUI
 import AppKit
 
-/// Which Liquid Glass the window itself is made of.
-enum WindowGlassStyle: String, CaseIterable, Identifiable {
-    case regular, clear
-    var id: String { rawValue }
-    var title: String { self == .regular ? "Regular" : "Clear" }
-    var appKit: NSGlassEffectView.Style { self == .regular ? .regular : .clear }
-}
-
 /// Makes the window itself a pane of real Liquid Glass.
 ///
 /// SwiftUI's `.glassEffect` only refracts what's drawn inside the same window, and a material
@@ -17,20 +9,23 @@ enum WindowGlassStyle: String, CaseIterable, Identifiable {
 /// non-opaque window it bends, blurs and tints the desktop behind the window, and it adapts its
 /// tint to what's underneath. Everything else in the window (sidebar, cards, search bar) then
 /// sits on top of real glass.
+///
+/// It always uses the standard (`.regular`) style with no tint of our own, so the system owns
+/// how see-through it is: System Settings → Appearance → Liquid Glass (Clear ↔ Tinted) and
+/// Accessibility → Reduce Transparency change this window exactly as they change Finder.
+/// The `.clear` style is deliberately not offered: it's a fixed, see-through style meant for
+/// small controls over photos and video, it ignores that slider, and text over it isn't legible.
 struct WindowGlassBackground: NSViewRepresentable {
-    var style: WindowGlassStyle = .regular
-
     func makeNSView(context: Context) -> GlassHost { GlassHost() }
-
-    func updateNSView(_ view: GlassHost, context: Context) {
-        view.glass.style = style.appKit
-    }
+    func updateNSView(_ view: GlassHost, context: Context) {}
 
     final class GlassHost: NSView {
         let glass = NSGlassEffectView()
 
         override init(frame: NSRect) {
             super.init(frame: frame)
+            glass.style = .regular
+            glass.tintColor = nil
             glass.frame = bounds
             glass.autoresizingMask = [.width, .height]
             addSubview(glass)
