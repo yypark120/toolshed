@@ -14,7 +14,7 @@ struct GlassPanel<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let title { Text(title).displayFont(19) }
+            if let title { Text(title).font(.title3.weight(.semibold)) }
             content
         }
         .padding(22)

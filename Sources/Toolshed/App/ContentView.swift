@@ -54,7 +54,6 @@ struct Sidebar: View {
             Section("Categories") {
                 ForEach(ToolCategory.allCases) { category in
                     Label(category.title, systemImage: category.symbol)
-                        .badge(model.catalog.tools(in: category).count)
                         .tag(SidebarItem.category(category))
                         .contentShape(.rect)
                         .simultaneousGesture(TapGesture().onEnded { model.sidebarClicked(.category(category)) })
