@@ -7,6 +7,9 @@ struct ContentView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        if ProcessInfo.processInfo.environment["TOOLSHED_DRAWTEST"] != nil { DrawTestGrid() } else { main }
+    }
+    @ViewBuilder var main: some View {
         @Bindable var model = model
         NavigationSplitView {
             Sidebar()
@@ -78,5 +81,28 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+    }
+}
+
+/// Developer aid (`TOOLSHED_DRAWTEST=1`): every catalog symbol drawing itself in slow motion
+/// with Apple's Draw On. Symbols still mid-stroke after the others finish have Apple's own draw
+/// data; they belong in `SymbolOutline.nativeDraw`.
+struct DrawTestGrid: View {
+    @Environment(AppModel.self) private var model
+    @State private var hidden = true
+    var body: some View {
+        let names = Array(Set(model.catalog.tools.map(\.symbol))).sorted()
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(118)), count: 9), spacing: 2) {
+            ForEach(names, id: \.self) { n in
+                VStack(spacing: 2) {
+                    Image(systemName: n).font(.system(size: 34, weight: .medium))
+                        .symbolEffect(.drawOff, options: .speed(0.1), isActive: hidden)
+                        .frame(height: 44)
+                    Text(n).font(.system(size: 8)).lineLimit(1)
+                }
+            }
+        }
+        .padding()
+        .task { try? await Task.sleep(for: .seconds(2)); hidden = false }
     }
 }
