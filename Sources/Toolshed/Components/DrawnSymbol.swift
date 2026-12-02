@@ -146,10 +146,11 @@ enum SymbolOutline {
     }
 }
 
-/// One stroke, drawn from its start up to where the pen has reached at `progress` (0...1 of
-/// the whole drawing; each stroke has its own slot within that).
-struct StrokeReveal: Shape {
-    let stroke: SymbolStroke
+/// Every stroke drawn up to where the pen has reached at `progress` (0...1 of the whole
+/// drawing; each stroke has its own slot within that), merged into one filled shape so
+/// overlapping strokes never stack up brighter where they cross.
+struct StrokesReveal: Shape {
+    let strokes: [SymbolStroke]
     var progress: CGFloat
 
     var animatableData: CGFloat {
@@ -158,32 +159,32 @@ struct StrokeReveal: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let span = max(stroke.end - stroke.start, 0.0001)
-        let t = min(max((progress - stroke.start) / span, 0), 1)
-        var path = Path()
-        guard t > 0, let first = stroke.points.first else { return path }
         let side = min(rect.width, rect.height)
         let origin = CGPoint(x: rect.midX - side / 2, y: rect.midY - side / 2)
         func place(_ p: CGPoint) -> CGPoint { CGPoint(x: origin.x + p.x * side, y: origin.y + p.y * side) }
-        path.move(to: place(first))
-        let reach = stroke.length * t
-        for i in 1..<stroke.points.count {
-            if stroke.lengths[i] <= reach {
-                path.addLine(to: place(stroke.points[i]))
-            } else {
-                // Partway along this segment.
-                let a = stroke.points[i - 1], b = stroke.points[i]
-                let segment = stroke.lengths[i] - stroke.lengths[i - 1]
-                let f = segment > 0 ? (reach - stroke.lengths[i - 1]) / segment : 0
-                path.addLine(to: place(CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)))
-                break
+        var outline = Path()
+        for stroke in strokes {
+            let t = min(max((progress - stroke.start) / max(stroke.end - stroke.start, 0.0001), 0), 1)
+            guard t > 0, let first = stroke.points.first else { continue }
+            var line = Path()
+            line.move(to: place(first))
+            let reach = stroke.length * t
+            for i in 1..<stroke.points.count {
+                if stroke.lengths[i] <= reach {
+                    line.addLine(to: place(stroke.points[i]))
+                } else {
+                    // Partway along this segment.
+                    let a = stroke.points[i - 1], b = stroke.points[i]
+                    let segment = stroke.lengths[i] - stroke.lengths[i - 1]
+                    let f = segment > 0 ? (reach - stroke.lengths[i - 1]) / segment : 0
+                    line.addLine(to: place(CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)))
+                    break
+                }
             }
+            if stroke.points.count == 2 && stroke.length < 0.02 { line.addLine(to: place(stroke.points[1])) } // a dot
+            outline.addPath(line.strokedPath(StrokeStyle(lineWidth: stroke.width * side, lineCap: .round, lineJoin: .round)))
         }
-        if stroke.points.count == 2 && stroke.length < 0.02 {
-            // A dot: the pen just touches down.
-            path.addLine(to: place(stroke.points[1]))
-        }
-        return path
+        return outline
     }
 }
 
@@ -210,6 +211,8 @@ struct DrawnSymbol: View {
     @State private var playing = false
     @State private var side: CGFloat = 0
     @State private var nativeCopy = false
+    /// While a drawing plays, everything is drawn as one shape filled once (see `body`).
+    @State private var active = false
 
     init(name: String, trigger: Int = 0, drawsOnAppear: Bool = false, duration: Double = 1.1) {
         self.name = name
@@ -222,21 +225,26 @@ struct DrawnSymbol: View {
     var body: some View {
         // Symbol and strokes share one square, the same one the strokes were found in.
         ZStack {
-            SymbolGlyph(name: name).opacity(symbol)
-            if nativeCopy {
-                // Apple's Draw On plays as this fresh copy appears, so the symbol underneath is
-                // never erased first (erasing is what made rings look like they snapped back).
-                SymbolGlyph(name: name).transition(.symbolEffect(.drawOn))
-            }
-            if playing, let traced {
-                ZStack {
-                    ForEach(traced.strokes.indices, id: \.self) { i in
-                        let stroke = traced.strokes[i]
-                        StrokeReveal(stroke: stroke, progress: progress)
-                            .stroke(style: StrokeStyle(lineWidth: stroke.width * side, lineCap: .round, lineJoin: .round))
+            if active {
+                // The faint symbol, Apple's drawing copy and the pen strokes are combined into one
+                // mask and filled once with the current color. Drawn as separate translucent
+                // layers they would stack up brighter wherever they overlap.
+                Rectangle().fill(ForegroundStyle()).mask {
+                    ZStack {
+                        SymbolGlyph(name: name).opacity(symbol)
+                        if nativeCopy {
+                            // Apple's Draw On plays as this fresh copy appears, so the symbol
+                            // underneath is never erased first (that made rings snap back).
+                            SymbolGlyph(name: name).transition(.symbolEffect(.drawOn))
+                        }
+                        if playing, let traced {
+                            StrokesReveal(strokes: traced.strokes, progress: progress)
+                                .mask(SymbolGlyph(name: name))
+                        }
                     }
                 }
-                .mask(SymbolGlyph(name: name))
+            } else {
+                SymbolGlyph(name: name).opacity(symbol)
             }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -252,7 +260,7 @@ struct DrawnSymbol: View {
     }
 
     private func play(fromBlank: Bool) async {
-        guard !playing, !nativeCopy else { return }
+        guard !playing, !nativeCopy, !active else { return }
         if SymbolOutline.nativeDraw.contains(name) { return await playNative(fromBlank: fromBlank) }
         traced = await SymbolOutline.load(name, side: side)
         guard traced != nil else {
@@ -263,6 +271,7 @@ struct DrawnSymbol: View {
         let duration = duration * slow
         var instant = Transaction()
         instant.disablesAnimations = true
+        withTransaction(instant) { active = true }
         if !fromBlank {
             withAnimation(.easeOut(duration: 0.25 * slow)) { symbol = 0.15 }
             try? await Task.sleep(for: .seconds(0.12 * slow))
@@ -271,22 +280,26 @@ struct DrawnSymbol: View {
         withAnimation(.timingCurve(0.45, 0, 0.25, 1, duration: duration)) { progress = 1 }
         try? await Task.sleep(for: .seconds(duration + 0.05))
         // The strokes now cover the symbol; hand over to the real one.
-        withTransaction(instant) { symbol = 1; playing = false }
+        withTransaction(instant) { symbol = 1; playing = false; active = false }
     }
 
     private func playNative(fromBlank: Bool) async {
         let slow = Self.slowmo
         var instant = Transaction()
         instant.disablesAnimations = true
+        withTransaction(instant) { active = true }
         if !fromBlank {
             withAnimation(.easeOut(duration: 0.25 * slow)) { symbol = 0.15 }
             try? await Task.sleep(for: .seconds(0.12 * slow))
+        } else {
+            // Let the combined layer appear first, so the copy's own entrance (the drawing) runs.
+            try? await Task.sleep(for: .milliseconds(30))
         }
         withAnimation(.default) { nativeCopy = true }
         // Long enough for any Draw On to finish; then the copy hands over to the real symbol,
         // which is pixel-identical, so the swap can't be seen.
         try? await Task.sleep(for: .seconds(1.6 * slow))
-        withTransaction(instant) { symbol = 1; nativeCopy = false }
+        withTransaction(instant) { symbol = 1; nativeCopy = false; active = false }
     }
 }
 
