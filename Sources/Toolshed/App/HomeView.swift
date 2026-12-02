@@ -9,44 +9,67 @@ struct HomeView: View {
 
     private var isSearching: Bool { !model.query.isEmpty || !model.droppedFiles.isEmpty }
 
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 28) {
-                VStack(spacing: 6) {
-                    Text("What do you need to do?")
-                        .font(.system(size: 30, weight: .semibold, design: .rounded))
-                    Text("Type it in plain words, or drop a file. Everything runs on this Mac.")
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.top, 36)
+    /// The tools the home page leads with, one hero card each.
+    static let featuredIDs = ["compress-video", "remove-background", "blur-faces", "merge-pdfs", "download-video", "transcribe"]
 
-                // One glass container, so the results pour out of the search bar and melt back
-                // into it as you type and clear, instead of popping in as a separate panel.
-                GlassEffectContainer(spacing: 18) {
-                    VStack(spacing: 12) {
-                        IntentSearchBar()
-                            .glassEffectID("search", in: glassSpace)
-                        if isSearching {
-                            SearchResultsPanel()
-                                .glassEffectID("results", in: glassSpace)
+    var body: some View {
+        let featured = Self.featuredIDs.compactMap(model.catalog.tool(id:))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 64) {
+                // Hero: a big title with the pitch beside it, like the top of apple.com/apps.
+                VStack(alignment: .leading, spacing: 30) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 48) {
+                            heroTitle
+                            Spacer(minLength: 0)
+                            heroPitch.frame(width: 360, alignment: .leading).padding(.top, 14)
+                        }
+                        VStack(alignment: .leading, spacing: 14) { heroTitle; heroPitch }
+                    }
+
+                    // One glass container, so the results pour out of the search bar and melt
+                    // back into it as you type and clear, instead of popping in as a separate panel.
+                    GlassEffectContainer(spacing: 18) {
+                        VStack(spacing: 12) {
+                            IntentSearchBar()
+                                .glassEffectID("search", in: glassSpace)
+                            if isSearching {
+                                SearchResultsPanel()
+                                    .glassEffectID("results", in: glassSpace)
+                            }
                         }
                     }
+                    .frame(maxWidth: 760)
+                    .animation(.smooth(duration: 0.35), value: isSearching)
                 }
-                .frame(maxWidth: 640)
-                .animation(.smooth(duration: 0.35), value: isSearching)
+                .padding(.horizontal, 40)
+                .padding(.top, 30)
 
                 if !isSearching {
+                    VStack(alignment: .leading, spacing: 4) {
+                        DuoHeadline(lead: "The essentials.", rest: "Start with the tools people reach for most.", size: 34)
+                            .padding(.horizontal, 40)
+                        Gallery(items: featured) { tool in
+                            Button { model.open(tool) } label: { FeatureCard(tool: tool) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+
                     ForEach(ToolCategory.allCases) { category in
                         ToolSection(category: category, tools: model.catalog.tools(in: category))
                     }
+
+                    PrivacyBanner()
+                        .padding(.horizontal, 40)
                 }
             }
-            .padding(.horizontal, 32)
-            .padding(.bottom, 40)
-            .frame(maxWidth: .infinity)
+            .padding(.bottom, 56)
+            .frame(maxWidth: 1320, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Toolshed")
-        .navigationSubtitle("\(model.catalog.tools.count) tools")
+        // The page has its own big title, so the window doesn't repeat it (like the App Store).
+        .toolbar(removing: .title)
         .dropDestination(for: URL.self) { urls, _ in
             model.droppedFiles = urls
             model.highlighted = 0
@@ -70,6 +93,89 @@ struct HomeView: View {
     }
 }
 
+extension HomeView {
+    private var heroTitle: some View {
+        Text("Toolshed").displayFont(80).fixedSize()
+    }
+
+    private var heroPitch: some View {
+        Text("Convert, compress, and clean up anything on your Mac. \(model.catalog.tools.count) tools that run entirely on this Mac.")
+            .font(.system(size: 21, weight: .semibold))
+            .tracking(AppleType.tracking(for: 21))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A hero card for the essentials gallery: dark, lit from above in the category's color,
+/// with the icon, name and description centered, like the feature heroes on apple.com/apps.
+struct FeatureCard: View {
+    let tool: Tool
+    @State private var hovering = false
+    @State private var hovers = 0
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        VStack(spacing: 14) {
+            ToolIcon(tool: tool, size: 84, bounce: hovers)
+                .padding(.bottom, 4)
+            Text(tool.name).displayFont(44)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Text(tool.summary)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.white.opacity(0.9))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .frame(maxWidth: 420)
+            HStack(spacing: 18) {
+                Text("Open")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 16).padding(.vertical, 7)
+                    .background(.white, in: .capsule)
+                Text(tool.category.title)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .padding(.top, 6)
+        }
+        .foregroundStyle(.white)
+        .padding(32)
+        .frame(width: 620, height: 380)
+        .background {
+            shape.fill(Color(white: 0.07))
+            shape.fill(RadialGradient(colors: [tool.category.tint.opacity(0.85), tool.category.tint.opacity(0.18), .clear],
+                                      center: .top, startRadius: 10, endRadius: 420))
+            shape.fill(LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: .center, endPoint: .bottom))
+        }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
+        .scaleEffect(hovering ? 1.015 : 1)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: hovering)
+        .contentShape(shape)
+        .onHover { h in hovering = h; if h { hovers += 1 } }
+    }
+}
+
+/// The closing statement, in the style of Apple's "Privacy. That's iPhone." banners.
+struct PrivacyBanner: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "lock.shield.fill")
+                .font(.system(size: 44, weight: .medium))
+                .foregroundStyle(LinearGradient(colors: [.blue, .indigo], startPoint: .top, endPoint: .bottom))
+            Text("Private by design.").displayFont(48)
+            Text("Every tool runs on this Mac. No accounts, no uploads, no cloud.\nWhat you drop in stays with you.")
+                .font(.system(size: 19))
+                .foregroundStyle(AppleType.gray)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 56)
+        .padding(.horizontal, 24)
+        .glassEffect(.regular, in: .rect(cornerRadius: 32, style: .continuous))
+    }
+}
+
 struct IntentSearchBar: View {
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool
@@ -83,7 +189,7 @@ struct IntentSearchBar: View {
 
             TextField("I need to…", text: $model.query)
                 .textFieldStyle(.plain)
-                .font(.title2)
+                .font(.system(size: 22))
                 .focused($focused)
                 .onSubmit { model.openFromSearch(at: model.highlighted) }
                 .onKeyPress(.downArrow) { move(1); return .handled }
@@ -102,7 +208,7 @@ struct IntentSearchBar: View {
             }
         }
         .padding(.horizontal, 22)
-        .padding(.vertical, 16)
+        .padding(.vertical, 18)
         .glassEffect(.regular.interactive(), in: .capsule)
         .onAppear { focused = true }
         .onChange(of: model.searchFocusRequest) { focused = true }

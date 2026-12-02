@@ -15,7 +15,7 @@ struct ToolshedApp: App {
                 .frame(minWidth: 900, minHeight: 600)
                 // The window is real Liquid Glass: it refracts the desktop behind it.
                 .containerBackground(.clear, for: .window)
-                .background { WindowGlassBackground().ignoresSafeArea() }
+                .background { WindowBackdrop() }
         }
         .defaultSize(width: 1180, height: 780)
         .commands {
