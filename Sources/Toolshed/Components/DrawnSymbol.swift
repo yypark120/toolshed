@@ -1,44 +1,24 @@
 import SwiftUI
 import AppKit
-import Vision
 import os
 
-/// Any SF Symbol's outline as a vector path.
+/// A symbol's pen strokes, for drawing it in the way Apple's Draw animation does.
 ///
-/// Apple's own stroke-by-stroke "Draw" data isn't readable by apps, and only some symbols
-/// have it. So Toolshed renders the symbol once at high resolution and has Vision trace its
-/// contours (about 30 ms, then cached). That gives every symbol a real path to draw along,
-/// so all 89 tools animate the same way.
+/// Apple's own stroke-by-stroke "Draw" data isn't readable by apps, and only some symbols have
+/// it. For the rest, Toolshed renders the symbol once and works out its strokes itself
+/// (`StrokeExtractor`: the centerline of every line, in the order a hand would draw them),
+/// about 5 ms per symbol, cached on disk.
 enum SymbolOutline {
-    /// A traced outline in a box `aspect` wide and 1 tall, y pointing down.
+    /// A symbol's strokes in the unit square it's drawn in.
     final class Traced: @unchecked Sendable {
-        let path: CGPath
-        let aspect: CGFloat
-        /// The last fitted path: cards are all one size, so this saves redoing the transform
-        /// on every layout pass while scrolling.
-        private let fitted = OSAllocatedUnfairLock<(CGSize, Path)?>(initialState: nil)
-
-        init(path: CGPath, aspect: CGFloat) { self.path = path; self.aspect = aspect }
-
-        func fit(in rect: CGRect) -> Path {
-            if let (size, path) = fitted.withLock({ $0 }), size == rect.size {
-                return path.offsetBy(dx: rect.minX, dy: rect.minY)
-            }
-            let height = min(rect.height, rect.width / aspect)
-            let width = height * aspect
-            let transform = CGAffineTransform(translationX: (rect.width - width) / 2, y: (rect.height - height) / 2)
-                .scaledBy(x: height, y: height)
-            let local = Path(path).applying(transform)
-            fitted.withLock { $0 = (rect.size, local) }
-            return local.offsetBy(dx: rect.minX, dy: rect.minY)
-        }
+        let strokes: [SymbolStroke]
+        init(strokes: [SymbolStroke]) { self.strokes = strokes }
     }
 
     private static let cache = OSAllocatedUnfairLock<[String: Traced]>(initialState: [:])
 
-    /// Already traced (this launch or an earlier one): no waiting, no state change after appearing.
-    /// SF Symbols adjust their padding and stroke with size, so an outline is traced at the size
-    /// it's shown: the cache key is the symbol plus that size.
+    /// SF Symbols adjust their padding and stroke with size, so strokes are found at the size
+    /// the symbol is shown: the cache key is the symbol plus that size.
     static func key(_ name: String, _ side: CGFloat) -> String { "\(name)@\(Int(side.rounded()))" }
 
     static func cached(_ name: String, side: CGFloat) -> Traced? { cache.withLock { $0[key(name, side)] } }
@@ -51,9 +31,9 @@ enum SymbolOutline {
     }
 
     /// Symbols that ship with Apple's own stroke-by-stroke Draw data, which plays with more
-    /// character (a signature signs itself, a ring closes) than a traced outline. Apple has no
-    /// API to ask, so this list comes from watching every catalog symbol draw in slow motion:
-    /// run with `TOOLSHED_DRAWTEST=1` to see the grid again after a macOS update.
+    /// character (a signature signs itself, a ring closes) than strokes worked out here. Apple
+    /// has no API to ask, so this list comes from watching every catalog symbol draw in slow
+    /// motion: run with `TOOLSHED_DRAWTEST=1` to see the grid again after a macOS update.
     static let nativeDraw: Set<String> = [
         "signature", "globe", "arrow.down.circle", "info.circle", "number.circle", "record.circle",
         "number.square", "trash.square", "square.grid.3x3.square",
@@ -62,9 +42,9 @@ enum SymbolOutline {
 
     // MARK: Warm-up and disk cache
 
-    /// Traces every symbol the app shows, once, in the background, one at a time, so nothing
-    /// is traced while the user scrolls. Results are kept on disk for the next launch (keyed
-    /// by macOS build, since symbol artwork can change between releases).
+    /// Works out every symbol's strokes once, in the background, one at a time, so nothing is
+    /// computed while the user scrolls. Results are kept on disk for the next launch (keyed by
+    /// macOS build, since symbol artwork can change between releases).
     static func prepare(_ names: [String], side: CGFloat) {
         Task.detached(priority: .utility) {
             restore()
@@ -85,48 +65,35 @@ enum SymbolOutline {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let build = ProcessInfo.processInfo.operatingSystemVersionString
             .filter { $0.isLetter || $0.isNumber }
-        return dir.appendingPathComponent("symbol-outlines-v4-\(build).plist")
+        return dir.appendingPathComponent("symbol-strokes-v1-\(build).plist")
     }
 
-    /// Each path as flat numbers: an element code, then its points.
-    private static func encode(_ path: CGPath) -> [Double] {
-        var out: [Double] = []
-        path.applyWithBlock { element in
-            let e = element.pointee
-            let count: Int
-            switch e.type {
-            case .moveToPoint: out.append(0); count = 1
-            case .addLineToPoint: out.append(1); count = 1
-            case .addQuadCurveToPoint: out.append(2); count = 2
-            case .addCurveToPoint: out.append(3); count = 3
-            case .closeSubpath: out.append(4); count = 0
-            @unknown default: count = 0
-            }
-            for k in 0..<count { out.append(e.points[k].x); out.append(e.points[k].y) }
+    /// Each stroke as flat numbers: width, start, end, point count, then the points.
+    private static func encode(_ strokes: [SymbolStroke]) -> [Double] {
+        strokes.flatMap { s in
+            [Double(s.width), Double(s.start), Double(s.end), Double(s.points.count)]
+                + s.points.flatMap { [Double($0.x), Double($0.y)] }
         }
-        return out
     }
 
-    private static func decode(_ data: [Double]) -> CGPath {
-        let path = CGMutablePath()
+    private static func decode(_ data: [Double]) -> [SymbolStroke] {
+        var strokes: [SymbolStroke] = []
         var i = 0
-        func point() -> CGPoint { defer { i += 2 }; return CGPoint(x: data[i], y: data[i + 1]) }
-        while i < data.count {
-            let code = Int(data[i]); i += 1
-            switch code {
-            case 0: path.move(to: point())
-            case 1: path.addLine(to: point())
-            case 2: let c = point(); path.addQuadCurve(to: point(), control: c)
-            case 3: let c1 = point(), c2 = point(); path.addCurve(to: point(), control1: c1, control2: c2)
-            default: path.closeSubpath()
-            }
+        while i + 4 <= data.count {
+            let count = Int(data[i + 3])
+            guard i + 4 + count * 2 <= data.count else { break }
+            let points = (0..<count).map { CGPoint(x: data[i + 4 + $0 * 2], y: data[i + 5 + $0 * 2]) }
+            var stroke = SymbolStroke(points: points, width: data[i], start: data[i + 1], end: data[i + 2])
+            stroke.measure()
+            strokes.append(stroke)
+            i += 4 + count * 2
         }
-        return path
+        return strokes
     }
 
     private static func persist() {
         let all = cache.withLock { $0 }
-        let plist = all.mapValues { ["aspect": [Double($0.aspect)], "path": encode($0.path)] }
+        let plist = all.mapValues { encode($0.strokes) }
         if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0) {
             try? data.write(to: diskURL, options: .atomic)
         }
@@ -135,23 +102,18 @@ enum SymbolOutline {
     private static func restore() {
         guard cache.withLock({ $0.isEmpty }),
               let data = try? Data(contentsOf: diskURL),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [String: [Double]]]
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [Double]]
         else { return }
-        var restored: [String: Traced] = [:]
-        for (name, entry) in plist {
-            guard let aspect = entry["aspect"]?.first, let path = entry["path"] else { continue }
-            restored[name] = Traced(path: decode(path), aspect: aspect)
-        }
-        let loaded = restored
-        cache.withLock { $0.merge(loaded) { current, _ in current } }
+        let restored = plist.mapValues { Traced(strokes: decode($0)) }.filter { !$0.value.strokes.isEmpty }
+        cache.withLock { $0.merge(restored) { current, _ in current } }
     }
 
-    // MARK: Tracing
+    // MARK: Finding strokes
 
     /// The bitmap is made by SwiftUI from the very view the app shows (`SymbolGlyph` in a
-    /// square of the same size), rasterized at about 400 px for detail, so the traced outline
-    /// lands exactly on the real symbol.
+    /// square of the same size), so the strokes land exactly on the real symbol.
     static let padding: CGFloat = 0.05
+    static let pixels: CGFloat = 240
 
     @MainActor static func render(_ name: String, side: CGFloat) -> CGImage? {
         let renderer = ImageRenderer(content:
@@ -160,65 +122,83 @@ enum SymbolOutline {
                 .frame(width: side, height: side)
                 .padding(side * padding)
                 .background(.white))
-        renderer.scale = 400 / side
+        renderer.scale = pixels / side
         return renderer.cgImage
     }
 
     static func trace(_ name: String, side: CGFloat, priority: TaskPriority) async -> Traced? {
         guard side > 0, let image = await MainActor.run(body: { render(name, side: side) }) else { return nil }
-        return await Task.detached(priority: priority) { outline(of: image) }.value
+        return await Task.detached(priority: priority) { strokes(in: image) }.value
     }
 
-    nonisolated static func outline(of image: CGImage) -> Traced? {
-        let request = VNDetectContoursRequest()
-        request.detectsDarkOnLight = true
-        request.maximumImageDimension = 512
-        guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil,
-              let contours = request.results?.first else { return nil }
+    nonisolated static func strokes(in image: CGImage) -> Traced? {
+        let w = image.width, h = image.height
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return nil }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let data = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        let ink = (0..<(w * h)).map { data[$0] < 128 }
+        // The symbol's square sits inside the padding; strokes are measured against it.
+        let side = CGFloat(w) / (1 + padding * 2)
+        let strokes = StrokeExtractor.strokes(ink: ink, width: w, height: h,
+                                              origin: CGPoint(x: side * padding, y: side * padding), side: side)
+        return strokes.isEmpty ? nil : Traced(strokes: strokes)
+    }
+}
 
-        // Vision's points are normalized to the bitmap with y up; map them into the unit square
-        // the symbol was drawn in (y down). Each contour is simplified to a polygon: a few dozen
-        // points instead of thousands.
-        let full = 1 + padding * 2
-        let path = CGMutablePath()
-        for index in 0..<contours.contourCount {
-            guard let contour = try? contours.contour(at: index),
-                  let simple = try? contour.polygonApproximation(epsilon: 0.0012) else { continue }
-            let points = simple.normalizedPoints.map { p in
-                CGPoint(x: CGFloat(p.x) * full - padding,
-                        y: (1 - CGFloat(p.y)) * full - padding)
+/// One stroke, drawn from its start up to where the pen has reached at `progress` (0...1 of
+/// the whole drawing; each stroke has its own slot within that).
+struct StrokeReveal: Shape {
+    let stroke: SymbolStroke
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let span = max(stroke.end - stroke.start, 0.0001)
+        let t = min(max((progress - stroke.start) / span, 0), 1)
+        var path = Path()
+        guard t > 0, let first = stroke.points.first else { return path }
+        let side = min(rect.width, rect.height)
+        let origin = CGPoint(x: rect.midX - side / 2, y: rect.midY - side / 2)
+        func place(_ p: CGPoint) -> CGPoint { CGPoint(x: origin.x + p.x * side, y: origin.y + p.y * side) }
+        path.move(to: place(first))
+        let reach = stroke.length * t
+        for i in 1..<stroke.points.count {
+            if stroke.lengths[i] <= reach {
+                path.addLine(to: place(stroke.points[i]))
+            } else {
+                // Partway along this segment.
+                let a = stroke.points[i - 1], b = stroke.points[i]
+                let segment = stroke.lengths[i] - stroke.lengths[i - 1]
+                let f = segment > 0 ? (reach - stroke.lengths[i - 1]) / segment : 0
+                path.addLine(to: place(CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)))
+                break
             }
-            guard points.count > 2 else { continue }
-            path.addLines(between: points)
-            path.closeSubpath()
         }
-        guard !path.isEmpty else { return nil }
-        let aspect: CGFloat = 1
-        return Traced(path: path, aspect: aspect)
+        if stroke.points.count == 2 && stroke.length < 0.02 {
+            // A dot: the pen just touches down.
+            path.addLine(to: place(stroke.points[1]))
+        }
+        return path
     }
 }
 
-/// The traced outline, scaled to fit its frame (centered, aspect kept).
-struct SymbolOutlineShape: Shape {
-    let traced: SymbolOutline.Traced
-
-    func path(in rect: CGRect) -> Path { traced.fit(in: rect) }
-}
-
-/// A symbol that draws itself: its outline is traced stroke by stroke over a faded copy of
-/// the real symbol, then the symbol fades back in and the outline fades away. Bump `trigger`
-/// to play it.
+/// A symbol that draws itself, like Apple's Draw On: solid pen strokes run along each line of
+/// the symbol in the order a hand would draw it (outer shapes first, then details), clipped to
+/// the symbol's real shape, then the real symbol takes over. Bump `trigger` to play it.
 ///
 /// At rest it's just `Image(systemName:)`, which the system draws from a cached glyph, so a
-/// shelf of cards costs nothing extra to scroll. The traced outline only exists while a
-/// drawing plays, and because the real symbol is what fades back in, the end matches the
-/// start exactly: nothing snaps.
+/// shelf of cards costs nothing extra to scroll. The strokes only exist while a drawing plays,
+/// and since they end up covering exactly the symbol, handing back to it can't be seen.
 struct DrawnSymbol: View {
     let name: String
     let trigger: Int
     /// Start blank and draw in when first shown (tool page headers).
     let drawsOnAppear: Bool
-    let lineWidth: CGFloat
     let duration: Double
 
     /// Developer aid: `TOOLSHED_SLOWMO=8` plays drawings 8× slower, to check them frame by frame.
@@ -227,23 +207,20 @@ struct DrawnSymbol: View {
     @State private var traced: SymbolOutline.Traced?
     @State private var progress: CGFloat = 0
     @State private var symbol: Double
-    @State private var outline: Double = 0
     @State private var playing = false
     @State private var side: CGFloat = 0
     @State private var nativeCopy = false
 
-    init(name: String, trigger: Int = 0, drawsOnAppear: Bool = false, lineWidth: CGFloat = 1.5,
-         duration: Double = 1.1) {
+    init(name: String, trigger: Int = 0, drawsOnAppear: Bool = false, duration: Double = 1.1) {
         self.name = name
         self.trigger = trigger
         self.drawsOnAppear = drawsOnAppear
-        self.lineWidth = lineWidth
         self.duration = duration
         _symbol = State(initialValue: drawsOnAppear ? 0 : 1)
     }
 
     var body: some View {
-        // Symbol and outline share one square, the same one the outline was traced in.
+        // Symbol and strokes share one square, the same one the strokes were found in.
         ZStack {
             SymbolGlyph(name: name).opacity(symbol)
             if nativeCopy {
@@ -252,17 +229,21 @@ struct DrawnSymbol: View {
                 SymbolGlyph(name: name).transition(.symbolEffect(.drawOn))
             }
             if playing, let traced {
-                SymbolOutlineShape(traced: traced)
-                    .trim(from: 0, to: progress)
-                    .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                    .opacity(outline)
+                ZStack {
+                    ForEach(traced.strokes.indices, id: \.self) { i in
+                        let stroke = traced.strokes[i]
+                        StrokeReveal(stroke: stroke, progress: progress)
+                            .stroke(style: StrokeStyle(lineWidth: stroke.width * side, lineCap: .round, lineJoin: .round))
+                    }
+                }
+                .mask(SymbolGlyph(name: name))
             }
         }
         .aspectRatio(1, contentMode: .fit)
         .onGeometryChange(for: CGFloat.self) { min($0.size.width, $0.size.height) } action: { side = $0 }
         .task(id: name) {
             if drawsOnAppear {
-                // Wait one layout pass for the size, which the outline is traced at.
+                // Wait one layout pass for the size, which the strokes are found at.
                 while side == 0 && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(16)) }
                 await play(fromBlank: true)
             }
@@ -278,18 +259,19 @@ struct DrawnSymbol: View {
             withAnimation(.easeOut(duration: 0.3)) { symbol = 1 }
             return
         }
-        let duration = duration * Self.slowmo
-        var reset = Transaction()
-        reset.disablesAnimations = true
-        withTransaction(reset) { progress = 0; outline = 1; playing = true }
-        if !fromBlank { withAnimation(.easeOut(duration: 0.25 * Self.slowmo)) { symbol = 0.15 } }
-        withAnimation(.easeInOut(duration: duration)) { progress = 1 }
-        try? await Task.sleep(for: .seconds(duration * 0.7))
-        withAnimation(.easeInOut(duration: duration * 0.45)) { symbol = 1 }
-        try? await Task.sleep(for: .seconds(duration * 0.35))
-        withAnimation(.easeOut(duration: 0.4 * Self.slowmo)) { outline = 0 }
-        try? await Task.sleep(for: .seconds(0.4 * Self.slowmo))
-        withTransaction(reset) { playing = false }
+        let slow = Self.slowmo
+        let duration = duration * slow
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        if !fromBlank {
+            withAnimation(.easeOut(duration: 0.25 * slow)) { symbol = 0.15 }
+            try? await Task.sleep(for: .seconds(0.12 * slow))
+        }
+        withTransaction(instant) { progress = 0; playing = true }
+        withAnimation(.timingCurve(0.45, 0, 0.25, 1, duration: duration)) { progress = 1 }
+        try? await Task.sleep(for: .seconds(duration + 0.05))
+        // The strokes now cover the symbol; hand over to the real one.
+        withTransaction(instant) { symbol = 1; playing = false }
     }
 
     private func playNative(fromBlank: Bool) async {
