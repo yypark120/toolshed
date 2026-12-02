@@ -16,7 +16,7 @@ struct ToolPage: View {
             VStack(alignment: .leading, spacing: 22) {
                 // A System Settings pane header: the icon, the name, one line on what it does.
                 VStack(spacing: 8) {
-                    ToolIcon(tool: tool, size: 64)
+                    ToolIcon(tool: tool, size: 64, drawsIn: true)
                         .padding(.bottom, 4)
                     Text(tool.name).font(.system(size: 26, weight: .bold))
                         .multilineTextAlignment(.center)

@@ -134,12 +134,11 @@ struct SettingsRow: View {
     let tool: Tool
     let action: () -> Void
     @State private var hovering = false
-    @State private var hovers = 0
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                ToolIcon(tool: tool, size: 28, active: hovering, bounce: hovers)
+                ToolIcon(tool: tool, size: 28, active: hovering)
                 Text(tool.name).font(.body)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
@@ -153,7 +152,7 @@ struct SettingsRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { h in hovering = h; if h { hovers += 1 } }
+        .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
     }
 }
