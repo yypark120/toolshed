@@ -42,16 +42,17 @@ struct ToolIcon: View {
         let shape = RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
         glyph
             .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.18), radius: size * 0.02, y: size * 0.015)
             .frame(width: size, height: size)
             .background {
+                // The shadow belongs to the plain shape: shadowing the whole composed icon would
+                // make SwiftUI re-render it offscreen every frame, which is what made scrolling lag.
                 shape.fill(tool.category.gradient)
+                    .shadow(color: .black.opacity(0.22), radius: size * 0.06, y: size * 0.03)
                 // Light from above, like the glass sheen on macOS 26 icons.
                 shape.fill(LinearGradient(colors: [.white.opacity(active ? 0.4 : 0.28), .clear],
                                           startPoint: .top, endPoint: .center))
             }
             .overlay { shape.strokeBorder(.white.opacity(0.25), lineWidth: max(0.5, size / 120)) }
-            .shadow(color: .black.opacity(0.22), radius: size * 0.06, y: size * 0.03)
             .animation(.easeOut(duration: 0.22), value: active)
     }
 
@@ -103,27 +104,30 @@ struct ToolArtCard: View {
                 .background(.black.opacity(0.78), in: .capsule)
         }
         .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.2), radius: 1.5, y: 0.5)
         .padding(16)
         .frame(width: width, height: height, alignment: .topLeading)
-        .background(alignment: .bottomTrailing) {
-            DrawnSymbol(name: tool.symbol, trigger: draws, lineWidth: 1.6, duration: 1.1)
-                .frame(width: height * 0.62, height: height * 0.5)
-                .foregroundStyle(.white.opacity(hovering ? 0.36 : 0.16))
-                .rotationEffect(.degrees(-8))
-                .offset(x: height * 0.12, y: height * 0.1)
-                .animation(.easeInOut(duration: 0.4), value: hovering)
-        }
         .background {
-            shape.fill(tool.category.gradient)
-            shape.fill(RadialGradient(colors: [.white.opacity(0.12), .clear],
-                                      center: .topLeading, startRadius: 0, endRadius: width))
+            ZStack(alignment: .bottomTrailing) {
+                shape.fill(tool.category.gradient)
+                shape.fill(RadialGradient(colors: [.white.opacity(0.12), .clear],
+                                          center: .topLeading, startRadius: 0, endRadius: width))
+                DrawnSymbol(name: tool.symbol, trigger: draws, lineWidth: 1.6, duration: 1.1)
+                    .frame(width: height * 0.62, height: height * 0.5)
+                    .foregroundStyle(.white.opacity(hovering ? 0.36 : 0.16))
+                    .rotationEffect(.degrees(-8))
+                    .offset(x: height * 0.12, y: height * 0.1)
+                    .animation(.easeInOut(duration: 0.4), value: hovering)
+            }
+            .clipShape(shape)
+            // Hover glow on the bare shape (cheap), not on the whole card.
+            .background {
+                shape.fill(tool.category.tint)
+                    .shadow(color: tool.category.tint.opacity(hovering ? 0.35 : 0), radius: 12, y: 6)
+            }
         }
-        .clipShape(shape)
         .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
         .opacity(built ? 1 : 0.6)
         .offset(y: hovering ? -2 : 0)
-        .shadow(color: tool.category.tint.opacity(hovering ? 0.3 : 0), radius: 12, y: 6)
         .animation(.smooth(duration: 0.25), value: hovering)
         .contentShape(shape)
         .onHover { h in
@@ -160,9 +164,11 @@ struct Gallery<Item: Identifiable, Card: View>: View where Item.ID == String {
             .scrollClipDisabled()
 
             if items.count > 1 {
-                HStack(spacing: 12) {
-                    paddle("chevron.left", by: -2).disabled(index == 0)
-                    paddle("chevron.right", by: 2).disabled(index >= items.count - 1)
+                GlassEffectContainer {
+                    HStack(spacing: 12) {
+                        paddle("chevron.left", by: -2).disabled(index == 0)
+                        paddle("chevron.right", by: 2).disabled(index >= items.count - 1)
+                    }
                 }
                 .padding(.trailing, inset)
             }
