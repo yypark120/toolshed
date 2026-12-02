@@ -82,6 +82,11 @@ struct ToolArtCard: View {
     /// a gauge sweeps in), then it fills and settles exactly where it started.
     @State private var draws = 0
 
+    /// The corner symbol's size, as a fraction of the card height.
+    static let symbolScale: CGFloat = 0.56
+    /// Its size in points on a standard card, for tracing ahead of time.
+    static let symbolSide: CGFloat = 168 * symbolScale
+
     var body: some View {
         let built = ToolRegistry.isBuilt(tool.id)
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -112,7 +117,7 @@ struct ToolArtCard: View {
                 shape.fill(RadialGradient(colors: [.white.opacity(0.12), .clear],
                                           center: .topLeading, startRadius: 0, endRadius: width))
                 DrawnSymbol(name: tool.symbol, trigger: draws, lineWidth: 1.6, duration: 1.1)
-                    .frame(width: height * 0.62, height: height * 0.5)
+                    .frame(width: height * Self.symbolScale, height: height * Self.symbolScale)
                     .foregroundStyle(.white.opacity(hovering ? 0.36 : 0.16))
                     .rotationEffect(.degrees(-8))
                     .offset(x: height * 0.12, y: height * 0.1)
@@ -121,8 +126,12 @@ struct ToolArtCard: View {
             .clipShape(shape)
             // Hover glow on the bare shape (cheap), not on the whole card.
             .background {
-                shape.fill(tool.category.tint)
-                    .shadow(color: tool.category.tint.opacity(hovering ? 0.35 : 0), radius: 12, y: 6)
+                // Only the hovered card carries a glow; resting cards have no shadow to render.
+                if hovering {
+                    shape.fill(tool.category.tint)
+                        .shadow(color: tool.category.tint.opacity(0.35), radius: 12, y: 6)
+                        .transition(.opacity)
+                }
             }
         }
         .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }

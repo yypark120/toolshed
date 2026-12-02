@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClipboardHistory.shared.start()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }
         Task { await SpotlightIndex.updateIfNeeded(AppModel.shared.catalog) }
+        // Trace card symbols ahead of time so scrolling never waits on Vision.
+        SymbolOutline.prepare(AppModel.shared.catalog.tools.map(\.symbol), side: ToolArtCard.symbolSide)
         SelfTest.runIfRequested()
     }
 
