@@ -59,3 +59,24 @@ struct WindowGlassBackground: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
+
+/// The window's glass plus a dimming layer, Apple's recipe for glass that sits behind text.
+/// The glass still follows the system Liquid Glass setting; the dimming layer sets a contrast
+/// floor so text never sits on a too-busy, too-bright background (the "fuzzy" look).
+struct WindowBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        ZStack {
+            WindowGlassBackground()
+            // Reduce Transparency already makes the glass solid, so no extra layer then.
+            if !reduceTransparency {
+                Color(nsColor: .windowBackgroundColor)
+                    .opacity(scheme == .dark ? 0.55 : 0.5)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}

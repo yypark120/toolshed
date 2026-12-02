@@ -74,12 +74,16 @@ struct FileBatchView<Options: View>: View {
                         .controlSize(.large)
                         .keyboardShortcut(.escape, modifiers: [])
                 } else {
+                    // One clear call to action, centered, like a product page's Buy button.
                     Spacer()
-                    Button(actionTitle) { job = Task { await run() } }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.large)
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(files.isEmpty)
+                    Button { job = Task { await run() } } label: {
+                        Text(actionTitle).frame(minWidth: 160)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.extraLarge)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(files.isEmpty)
+                    Spacer()
                 }
             }
 
@@ -112,12 +116,15 @@ struct FileBatchView<Options: View>: View {
 
     private var dropPrompt: some View {
         VStack(spacing: 10) {
-            Image(systemName: "tray.and.arrow.down").font(.system(size: 34)).foregroundStyle(.secondary)
-            Text(allowsMultiple ? "Drop files here" : "Drop a file here").font(.headline)
-            Button("Choose…", action: choose).buttonStyle(.glass)
+            Image(systemName: "arrow.down.document")
+                .font(.system(size: 40, weight: .light))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(Color.accentColor)
+            Text(allowsMultiple ? "Drop files here." : "Drop a file here.").displayFont(24)
+            ArrowLink(title: "Or choose from your Mac", symbol: "chevron.right", action: choose)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 26)
+        .padding(.vertical, 34)
     }
 
     private var fileList: some View {

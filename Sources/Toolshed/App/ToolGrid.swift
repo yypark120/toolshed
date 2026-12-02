@@ -1,100 +1,67 @@
 import SwiftUI
 import ToolshedCore
 
+/// A category page: a big two-tone headline, then every tool as a gallery card.
 struct CategoryView: View {
     let category: ToolCategory
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let tools = model.catalog.tools(in: category)
         ScrollView {
-            ToolSection(category: category, tools: model.catalog.tools(in: category), showsHeader: false)
-                .padding(32)
-        }
-        .navigationTitle(category.title)
-        .navigationSubtitle("\(model.catalog.tools(in: category).count) tools")
-    }
-}
+            VStack(alignment: .leading, spacing: 34) {
+                VStack(alignment: .leading, spacing: 18) {
+                    Image(systemName: category.symbol)
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(category.gradient)
+                    DuoHeadline(lead: "\(category.title).", rest: category.tagline, size: 56)
+                    Text("\(tools.count) tools")
+                        .font(.system(size: 17))
+                        .foregroundStyle(AppleType.gray)
+                }
+                .padding(.top, 28)
 
-struct ToolSection: View {
-    let category: ToolCategory
-    let tools: [Tool]
-    var showsHeader = true
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if showsHeader {
-                Label(category.title, systemImage: category.symbol)
-                    .font(.title3.weight(.semibold))
-                    .padding(.leading, 4)
-            }
-            GlassEffectContainer(spacing: 14) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 300), spacing: 20)],
+                          alignment: .leading, spacing: 20) {
                     ForEach(tools) { tool in
-                        Button { model.open(tool) } label: { ToolCard(tool: tool) }
-                            .buttonStyle(.plain)
+                        Button { model.open(tool) } label: {
+                            ToolArtCard(tool: tool, width: 240, height: 300)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
+            .padding(.horizontal, 40)
+            .padding(.bottom, 48)
+            .frame(maxWidth: 1320, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .navigationTitle(category.title)
+        .navigationSubtitle("\(tools.count) tools")
     }
 }
 
-struct ToolCard: View {
-    let tool: Tool
-    @State private var hovers = 0
+/// One category on the home screen: its two-tone headline and a side-scrolling gallery.
+struct ToolSection: View {
+    let category: ToolCategory
+    let tools: [Tool]
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        let built = ToolRegistry.isBuilt(tool.id)
-        HStack(alignment: .top, spacing: 12) {
-            ToolIcon(tool: tool, size: 34, bounce: hovers)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(tool.name).font(.headline).lineLimit(1)
-                Text(tool.summary).font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(2, reservesSpace: true)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                DuoHeadline(lead: "\(category.title).", rest: category.tagline, size: 34)
+                Spacer(minLength: 16)
+                ArrowLink(title: "See all \(tools.count)", symbol: "chevron.right") {
+                    model.sidebarClicked(.category(category))
+                }
             }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .opacity(built ? 1 : 0.55)
-        .contentShape(.rect)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
-        // The symbol gives a small bounce on hover, like Dock and toolbar icons.
-        .onHover { if $0 { hovers += 1 } }
-    }
-}
+            .padding(.horizontal, 40)
 
-struct ToolIcon: View {
-    let tool: Tool
-    var size: CGFloat = 34
-    var bounce = 0
-
-    var body: some View {
-        Image(systemName: tool.symbol)
-            .font(.system(size: size * 0.46, weight: .medium))
-            .symbolEffect(.bounce, value: bounce)
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(tool.category.tint.gradient, in: .rect(cornerRadius: size * 0.28, style: .continuous))
-            // A thin light rim, like app icons and widgets on macOS 26.
-            .overlay {
-                RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                    .strokeBorder(.white.opacity(0.22), lineWidth: 0.5)
+            Gallery(items: tools) { tool in
+                Button { model.open(tool) } label: { ToolArtCard(tool: tool) }
+                    .buttonStyle(.plain)
             }
-    }
-}
-
-extension ToolCategory {
-    var tint: Color {
-        switch self {
-        case .video: .pink
-        case .audio: .orange
-        case .images: .purple
-        case .docs: .red
-        case .text: .teal
-        case .files: .blue
-        case .mac: .gray
-        case .developer: .indigo
         }
     }
 }
