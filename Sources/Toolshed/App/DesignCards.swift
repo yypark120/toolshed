@@ -58,7 +58,7 @@ struct ToolIcon: View {
 
     @ViewBuilder private var glyph: some View {
         if drawsIn {
-            DrawnSymbol(name: tool.symbol, drawsOnAppear: true, lineWidth: max(1, size / 50), duration: 1.0)
+            DrawnSymbol(name: tool.symbol, drawsOnAppear: true, duration: 1.0)
                 .frame(width: size * 0.56, height: size * 0.56)
         } else {
             Image(systemName: tool.symbol)
@@ -116,7 +116,7 @@ struct ToolArtCard: View {
                 shape.fill(tool.category.gradient)
                 shape.fill(RadialGradient(colors: [.white.opacity(0.12), .clear],
                                           center: .topLeading, startRadius: 0, endRadius: width))
-                DrawnSymbol(name: tool.symbol, trigger: draws, lineWidth: 1.6, duration: 1.1)
+                DrawnSymbol(name: tool.symbol, trigger: draws, duration: 1.1)
                     .frame(width: height * Self.symbolScale, height: height * Self.symbolScale)
                     .foregroundStyle(.white.opacity(hovering ? 0.36 : 0.16))
                     .rotationEffect(.degrees(-8))
