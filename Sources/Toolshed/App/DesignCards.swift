@@ -37,7 +37,13 @@ struct ToolIcon: View {
     var active = false
     /// Draw the symbol in, stroke by stroke, when the icon first appears (tool page headers).
     var drawsIn = false
-    @State private var erased = false
+    @State private var erased: Bool
+
+    init(tool: Tool, size: CGFloat = 34, active: Bool = false, drawsIn: Bool = false) {
+        self.tool = tool; self.size = size; self.active = active; self.drawsIn = drawsIn
+        // Start hidden when drawing in, so it never flashes and then erases.
+        _erased = State(initialValue: drawsIn)
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
@@ -46,7 +52,7 @@ struct ToolIcon: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.18), radius: size * 0.02, y: size * 0.015)
-            .symbolEffect(.drawOff.byLayer, options: .speed(0.9), isActive: erased)
+            .symbolEffect(.drawOff.byLayer, options: erased ? .speed(8) : .speed(0.9), isActive: erased)
             .frame(width: size, height: size)
             .background {
                 shape.fill(tool.category.gradient)
@@ -59,8 +65,7 @@ struct ToolIcon: View {
             .animation(.easeOut(duration: 0.22), value: active)
             .task {
                 guard drawsIn else { return }
-                erased = true
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: .milliseconds(150))
                 erased = false
             }
     }
@@ -79,6 +84,7 @@ struct ToolArtCard: View {
     /// The corner symbol is wiped and redrawn on hover, stroke by stroke (a signature signs
     /// itself, a gauge sweeps in). It moves with energy but eases; nothing springs.
     @State private var erased = false
+    @State private var hidden = false
     @State private var redraw: Task<Void, Never>?
 
     var body: some View {
@@ -111,7 +117,9 @@ struct ToolArtCard: View {
                 .font(.system(size: height * 0.5, weight: .medium))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.white.opacity(hovering ? 0.34 : 0.15))
-                .symbolEffect(.drawOff.byLayer, options: .speed(1.1), isActive: erased)
+                // Erase fast while faded out, then draw in visibly: you only ever see it drawn.
+                .symbolEffect(.drawOff.byLayer, options: erased ? .speed(8) : .speed(1), isActive: erased)
+                .opacity(hidden ? 0 : 1)
                 .rotationEffect(.degrees(hovering ? -2 : -8))
                 .offset(x: height * 0.1, y: height * 0.12)
                 .scaleEffect(hovering ? 1.1 : 1, anchor: .bottomTrailing)
@@ -132,12 +140,17 @@ struct ToolArtCard: View {
         .onHover { h in
             hovering = h
             guard h else { return }
-            redraw?.cancel()
+            // Don't restart a drawing that's still going; it always runs to the end.
+            guard redraw == nil else { return }
             redraw = Task {
+                withAnimation(.easeOut(duration: 0.12)) { hidden = true }
+                try? await Task.sleep(for: .milliseconds(120))
                 erased = true
-                try? await Task.sleep(for: .milliseconds(180))
-                guard !Task.isCancelled else { return }
+                try? await Task.sleep(for: .milliseconds(160))
+                withAnimation(.easeIn(duration: 0.2)) { hidden = false }
                 erased = false
+                try? await Task.sleep(for: .milliseconds(900))
+                redraw = nil
             }
         }
     }
