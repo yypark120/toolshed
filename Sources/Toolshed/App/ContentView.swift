@@ -91,13 +91,16 @@ struct DrawTestGrid: View {
     @Environment(AppModel.self) private var model
     @State private var hidden = true
     var body: some View {
-        let names = Array(Set(model.catalog.tools.map(\.symbol))).sorted()
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(118)), count: 9), spacing: 2) {
+        // TOOLSHED_DRAWTEST=1 shows every catalog symbol; a comma list shows just those, bigger.
+        let list = ProcessInfo.processInfo.environment["TOOLSHED_DRAWTEST"] ?? "1"
+        let names = list == "1" ? Array(Set(model.catalog.tools.map(\.symbol))).sorted() : list.split(separator: ",").map(String.init)
+        let size: CGFloat = list == "1" ? 34 : 64
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(size * 3.4)), count: 9), spacing: 2) {
             ForEach(names, id: \.self) { n in
                 VStack(spacing: 2) {
-                    Image(systemName: n).font(.system(size: 34, weight: .medium))
+                    Image(systemName: n).font(.system(size: size, weight: .medium))
                         .symbolEffect(.drawOff, options: .speed(0.1), isActive: hidden)
-                        .frame(height: 44)
+                        .frame(height: size * 1.3)
                     Text(n).font(.system(size: 8)).lineLimit(1)
                 }
             }

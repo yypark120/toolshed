@@ -65,13 +65,14 @@ enum SymbolOutline {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let build = ProcessInfo.processInfo.operatingSystemVersionString
             .filter { $0.isLetter || $0.isNumber }
-        return dir.appendingPathComponent("symbol-strokes-v2-\(build).plist")
+        return dir.appendingPathComponent("symbol-strokes-v3-\(build).plist")
     }
 
-    /// Each stroke as flat numbers: width, start, end, point count, then the points.
+    /// Each stroke as flat numbers: width (negative for a square-ended fill), start, end, point
+    /// count, then the points.
     private static func encode(_ strokes: [SymbolStroke]) -> [Double] {
         strokes.flatMap { s in
-            [Double(s.width), Double(s.start), Double(s.end), Double(s.points.count)]
+            [Double(s.square ? -s.width : s.width), Double(s.start), Double(s.end), Double(s.points.count)]
                 + s.points.flatMap { [Double($0.x), Double($0.y)] }
         }
     }
@@ -83,7 +84,8 @@ enum SymbolOutline {
             let count = Int(data[i + 3])
             guard i + 4 + count * 2 <= data.count else { break }
             let points = (0..<count).map { CGPoint(x: data[i + 4 + $0 * 2], y: data[i + 5 + $0 * 2]) }
-            var stroke = SymbolStroke(points: points, width: data[i], start: data[i + 1], end: data[i + 2])
+            var stroke = SymbolStroke(points: points, width: abs(data[i]), start: data[i + 1], end: data[i + 2])
+            stroke.square = data[i] < 0
             stroke.measure()
             strokes.append(stroke)
             i += 4 + count * 2
@@ -183,7 +185,7 @@ struct StrokesReveal: Shape {
                 }
             }
             if stroke.points.count == 2 && stroke.length < 0.02 { line.addLine(to: place(stroke.points[1])) } // a dot
-            outline.addPath(line.strokedPath(StrokeStyle(lineWidth: stroke.width * side, lineCap: .round, lineJoin: .round)))
+            outline.addPath(line.strokedPath(StrokeStyle(lineWidth: stroke.width * side, lineCap: stroke.square ? .butt : .round, lineJoin: .round)))
         }
         return outline
     }
