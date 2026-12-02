@@ -4,20 +4,6 @@ import ToolshedCore
 // MARK: - Category art direction
 
 extension ToolCategory {
-    /// The short line that follows the category name in its headline.
-    var tagline: String {
-        switch self {
-        case .video: "Cut, shrink, and convert in seconds."
-        case .audio: "Clean up, trim, and convert any sound."
-        case .images: "Every photo fix, one drop away."
-        case .docs: "PDFs and documents, handled."
-        case .text: "Read it. Write it. Say it."
-        case .files: "Everything in its place."
-        case .mac: "Tune up the Mac itself."
-        case .developer: "The utilities you reach for daily."
-        }
-    }
-
     /// Two hues per category, for icons and card backgrounds.
     var gradientColors: [Color] {
         func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
@@ -47,6 +33,11 @@ extension ToolCategory {
 struct ToolIcon: View {
     let tool: Tool
     var size: CGFloat = 34
+    /// Hovered or selected: the sheen brightens.
+    var active = false
+    /// Bump to play a small hop of the symbol: layer by layer and a little slower than the
+    /// system default, so it reads as a nudge rather than a bounce.
+    var bounce = 0
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
@@ -55,64 +46,65 @@ struct ToolIcon: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.18), radius: size * 0.02, y: size * 0.015)
+            .symbolEffect(.bounce.up.byLayer, options: .speed(0.75), value: bounce)
             .frame(width: size, height: size)
             .background {
                 shape.fill(tool.category.gradient)
                 // Light from above, like the glass sheen on macOS 26 icons.
-                shape.fill(LinearGradient(colors: [.white.opacity(0.28), .clear],
+                shape.fill(LinearGradient(colors: [.white.opacity(active ? 0.4 : 0.28), .clear],
                                           startPoint: .top, endPoint: .center))
             }
             .overlay { shape.strokeBorder(.white.opacity(0.25), lineWidth: max(0.5, size / 120)) }
             .shadow(color: .black.opacity(0.22), radius: size * 0.06, y: size * 0.03)
+            .animation(.easeOut(duration: 0.22), value: active)
     }
 }
 
 // MARK: - Gallery card
 
-/// A tall gradient card, like the app cards on apple.com/apps: icon and name at the top,
-/// a short description, an Open button, and the tool's symbol as artwork on a pane of glass.
+/// A compact tool card, like an App Store lockup on a colored tile: icon, name, a two-line
+/// description and an Open button on a fixed grid, so every card lines up. The tool's
+/// symbol sits large and faint in the corner as decoration.
 struct ToolArtCard: View {
     let tool: Tool
-    var width: CGFloat = 260
-    var height: CGFloat = 320
+    var width: CGFloat = 220
+    var height: CGFloat = 168
     @State private var hovering = false
+    @State private var hovers = 0
 
     var body: some View {
         let built = ToolRegistry.isBuilt(tool.id)
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                ToolIcon(tool: tool, size: 34)
-                Text(tool.name)
-                    .displayFont(21)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            ToolIcon(tool: tool, size: 36, bounce: hovers)
+            Text(tool.name)
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .padding(.top, 10)
             Text(tool.summary)
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.96))
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.92))
+                .lineLimit(2, reservesSpace: true)
+                .padding(.top, 3)
+            Spacer(minLength: 8)
             Text(built ? "Open" : "Coming soon")
                 .font(.system(size: 12, weight: .semibold))
-                .padding(.horizontal, 12).padding(.vertical, 5)
-                .background(.black.opacity(0.82), in: .capsule)
-                .padding(.top, 2)
-            Spacer(minLength: 8)
-            // Artwork: the tool's symbol, large, behind real clear glass.
-            Image(systemName: tool.symbol)
-                .font(.system(size: height * 0.2, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: height * 0.36)
-                .glassEffect(.clear, in: .rect(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 12).padding(.vertical, 4)
+                .background(.black.opacity(0.78), in: .capsule)
         }
         .foregroundStyle(.white)
-        // A faint shadow keeps white text crisp on the lighter, top end of each gradient.
-        .shadow(color: .black.opacity(0.22), radius: 1.5, y: 0.5)
-        .padding(20)
+        .shadow(color: .black.opacity(0.2), radius: 1.5, y: 0.5)
+        .padding(16)
         .frame(width: width, height: height, alignment: .topLeading)
+        .background(alignment: .bottomTrailing) {
+            Image(systemName: tool.symbol)
+                .font(.system(size: height * 0.5, weight: .medium))
+                .foregroundStyle(.white.opacity(hovering ? 0.22 : 0.15))
+                .rotationEffect(.degrees(-8))
+                .offset(x: height * 0.1, y: height * 0.12)
+                .scaleEffect(hovering ? 1.06 : 1, anchor: .bottomTrailing)
+        }
         .background {
             shape.fill(tool.category.gradient)
             shape.fill(RadialGradient(colors: [.white.opacity(0.12), .clear],
@@ -121,11 +113,11 @@ struct ToolArtCard: View {
         .clipShape(shape)
         .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
         .opacity(built ? 1 : 0.6)
-        .scaleEffect(hovering ? 1.015 : 1)
-        .shadow(color: tool.category.tint.opacity(hovering ? 0.35 : 0.0), radius: 18, y: 10)
-        .animation(.smooth(duration: 0.3), value: hovering)
+        .offset(y: hovering ? -2 : 0)
+        .shadow(color: tool.category.tint.opacity(hovering ? 0.3 : 0), radius: 12, y: 6)
+        .animation(.smooth(duration: 0.25), value: hovering)
         .contentShape(shape)
-        .onHover { hovering = $0 }
+        .onHover { h in hovering = h; if h { hovers += 1 } }
     }
 }
 

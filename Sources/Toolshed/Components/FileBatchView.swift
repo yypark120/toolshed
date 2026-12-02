@@ -80,7 +80,7 @@ struct FileBatchView<Options: View>: View {
                         Text(actionTitle).frame(minWidth: 160)
                     }
                     .buttonStyle(.glassProminent)
-                    .controlSize(.extraLarge)
+                    .controlSize(.large)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(files.isEmpty)
                     Spacer()
@@ -117,14 +117,15 @@ struct FileBatchView<Options: View>: View {
     private var dropPrompt: some View {
         VStack(spacing: 10) {
             Image(systemName: "arrow.down.document")
-                .font(.system(size: 40, weight: .light))
+                .font(.system(size: 34, weight: .light))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(Color.accentColor)
-            Text(allowsMultiple ? "Drop files here." : "Drop a file here.").displayFont(24)
-            ArrowLink(title: "Or choose from your Mac", symbol: "chevron.right", action: choose)
+            Text(allowsMultiple ? "Drop files here" : "Drop a file here").font(.title3.weight(.semibold))
+            Button(allowsMultiple ? "Choose Files…" : "Choose File…", action: choose)
+                .buttonStyle(.glass)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 34)
+        .padding(.vertical, 28)
     }
 
     private var fileList: some View {

@@ -14,25 +14,21 @@ struct ToolPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                // Product-page header: the icon, a category eyebrow in its color, a big name.
-                VStack(spacing: 12) {
-                    ToolIcon(tool: tool, size: 96)
-                        .padding(.bottom, 6)
-                    Text(tool.category.title)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(tool.category.gradient)
-                    Text(tool.name).displayFont(56)
+                // A System Settings pane header: the icon, the name, one line on what it does.
+                VStack(spacing: 8) {
+                    ToolIcon(tool: tool, size: 64)
+                        .padding(.bottom, 4)
+                    Text(tool.name).font(.system(size: 26, weight: .bold))
                         .multilineTextAlignment(.center)
                     Text(tool.summary)
-                        .font(.system(size: 21))
-                        .tracking(AppleType.tracking(for: 21))
+                        .font(.body)
                         .foregroundStyle(AppleType.gray)
                         .multilineTextAlignment(.center)
-                        .frame(maxWidth: 620)
+                        .frame(maxWidth: 520)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.top, 20)
-                .padding(.bottom, 18)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
 
                 if let loaded, loaded.key == visitKey {
                     if let view = ToolRegistry.view(for: tool.id, files: loaded.files) {
@@ -46,14 +42,6 @@ struct ToolPage: View {
             .padding(32)
             .frame(maxWidth: 960, alignment: .leading)
             .frame(maxWidth: .infinity)
-        }
-        // A soft glow of the category's color behind the header, like a product-page hero.
-        .background(alignment: .top) {
-            RadialGradient(colors: [tool.category.tint.opacity(0.32), .clear],
-                           center: .top, startRadius: 0, endRadius: 520)
-                .frame(height: 520)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
         }
         .navigationTitle(tool.name)
         .task(id: visitKey) { loaded = (visitKey, model.takePendingFiles(for: tool.id)) }
