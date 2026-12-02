@@ -59,13 +59,49 @@ enum StrokeExtractor {
         }
 
         // Strokes in pixels first, to see what ink they leave uncovered.
-        var pixelStrokes: [(points: [CGPoint], width: CGFloat)] = paths.map { path in
+        // A line running through a solid area (a photo's hills joined to its frame, a person's
+        // shoulders) isn't a line there: cut it out and leave the area to fill as a solid.
+        let typical: CGFloat = {
+            let all = paths.flatMap { $0.map { distance[$0.y * w + $0.x] } }.sorted()
+            return all.isEmpty ? 1 : all[all.count / 2]
+        }()
+        var runs: [(points: [Point], head: Bool, tail: Bool)] = []
+        for path in paths {
+            // Only a long thick stretch is a solid area; a short one is a joint (a magnifier's
+            // handle meeting its lens) and the line carries on through it.
+            var thick = [Bool](repeating: false, count: path.count)
+            var i = 0
+            while i < path.count {
+                guard distance[path[i].y * w + path[i].x] > typical * 2.2 else { i += 1; continue }
+                var j = i
+                while j < path.count, distance[path[j].y * w + path[j].x] > typical * 2.2 { j += 1 }
+                if CGFloat(j - i) > typical * 3 { for k in i..<j { thick[k] = true } }
+                i = j
+            }
+            var current: [Point] = [], head = true
+            for (i, q) in path.enumerated() {
+                if thick[i] {
+                    if current.count >= 3 { runs.append((current, head, false)) }
+                    current = []; head = false
+                } else {
+                    current.append(q)
+                    if i == path.count - 1 { runs.append((current, head, true)) }
+                }
+            }
+        }
+        runs = runs.filter { $0.points.count >= 3 || ($0.head && $0.tail) }
+        var pixelStrokes: [(points: [CGPoint], width: CGFloat)] = runs.compactMap { run in
+            let path = run.points
+            guard path.count >= 2 else { return nil }
             // The pen is as wide as the line usually is; spots much thicker than that (a
             // dropper's collar) are left for `blobs` to fill as their own detail.
             let thickness = path.map { distance[$0.y * w + $0.x] }.sorted()
             let maxDistance = thickness.isEmpty ? 1 : thickness[min(thickness.count - 1, thickness.count * 55 / 100)]
-            var points = simplify(orient(path).map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }, epsilon: 0.8)
-            extendEnds(&points, ink, distance, w, h)
+            let oriented = orient(path)
+            let flipped = oriented.first != path.first
+            var points = simplify(oriented.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }, epsilon: 0.8)
+            // Only a line's own ends reach out to the edge of the ink; a cut end stops at the solid.
+            extendEnds(&points, ink, distance, w, h, start: flipped ? run.tail : run.head, end: flipped ? run.head : run.tail)
             return (points, 2 * maxDistance + 5) // a little extra: the symbol's own shape clips it
         }
         widenToCover(&pixelStrokes, ink: ink, w: w, h: h)
@@ -81,8 +117,9 @@ enum StrokeExtractor {
         for group in order(parts, ink: ink, distance: distance, line: line, w: w, h: h, side: side, name: name) {
             let drawn = spread(group, side: side)
             let duration = max(drawn.map(\.end).max() ?? 0, side * 0.06)
-            timed += drawn.map { var p = $0; p.start += offset; p.end += offset; return p }
-            offset += duration * 0.75
+            let begin = offset
+            timed += drawn.map { var p = $0; p.start += begin; p.end += begin; return p }
+            offset = max(offset, begin + duration * 0.75)
         }
         fillLeftovers(&timed, ink: ink, distance: distance, w: w, h: h)
         let total = max(timed.map(\.end).max() ?? 1, 0.0001)
@@ -383,7 +420,8 @@ enum StrokeExtractor {
 
     /// Thinning stops short of a line's tip by about half its width. Push each open end out
     /// along its heading to where the ink ends, so the round pen cap reaches the tip.
-    static func extendEnds(_ points: inout [CGPoint], _ ink: [Bool], _ distance: [CGFloat], _ w: Int, _ h: Int) {
+    static func extendEnds(_ points: inout [CGPoint], _ ink: [Bool], _ distance: [CGFloat], _ w: Int, _ h: Int,
+                           start: Bool = true, end: Bool = true) {
         guard points.count >= 2, points.first != points.last else { return }
         func inked(_ p: CGPoint) -> Bool {
             let x = Int(p.x.rounded()), y = Int(p.y.rounded())
@@ -402,9 +440,9 @@ enum StrokeExtractor {
             }
             return p
         }
-        points[0] = push(points[0], from: points[1])
+        if start { points[0] = push(points[0], from: points[1]) }
         let n = points.count
-        points[n - 1] = push(points[n - 1], from: points[n - 2])
+        if end { points[n - 1] = push(points[n - 1], from: points[n - 2]) }
     }
 
     /// Solid dots and blobs (a gauge's dots, a face's eyes, a dropper's bulb) thin down to almost
@@ -486,6 +524,19 @@ enum StrokeExtractor {
                 a = CGPoint(x: cx - 0.01, y: cy); b = CGPoint(x: cx + 0.01, y: cy)
                 let reach = pixels.map { hypot(CGFloat($0 % w) - cx, CGFloat($0 / w) - cy) }.max() ?? thickness
                 width = 2 * reach + 3
+                if reach > 6 {
+                    // A bigger disc (a badge, a head, a dropper's bulb) fills like a clock hand
+                    // sweeping round from the top, never popping in or wiping with a hard edge.
+                    let r = (reach + 2) / 2
+                    let ring = (0...40).map { i -> CGPoint in
+                        let t = -CGFloat.pi / 2 + CGFloat(i) / 40 * 2 * .pi * 1.02
+                        return CGPoint(x: cx + cos(t) * r, y: cy + sin(t) * r)
+                    }
+                    let inside = pixels.min { hypot(CGFloat($0 % w) - cx, CGFloat($0 / w) - cy) < hypot(CGFloat($1 % w) - cx, CGFloat($1 / w) - cy) }!
+                    result.append(Part(points: ring, width: 2 * r + 2, blob: true, square: true,
+                                       anchor: CGPoint(x: inside % w, y: inside / w)))
+                    continue
+                }
             }
             if (a.y + a.x * 0.6) > (b.y + b.x * 0.6) { swap(&a, &b) }
             if square {
@@ -876,12 +927,11 @@ enum StrokeExtractor {
             for k in active { degree[edges[k].a] += 1; degree[edges[k].b] += 1 }
         }
         countDegrees()
-
         // Arrowheads and fills hang off the node they sit at.
         var hanging: [Int: [Part]] = [:]
         var loose: [Part] = []
         for blob in blobs {
-            let c = CGPoint(x: (blob.points[0].x + blob.points.last!.x) / 2, y: (blob.points[0].y + blob.points.last!.y) / 2)
+            let c = blob.anchor ?? CGPoint(x: (blob.points[0].x + blob.points.last!.x) / 2, y: (blob.points[0].y + blob.points.last!.y) / 2)
             let ends = [blob.points[0], blob.points.last!]
             let near = nodes.indices.min { a, b in
                 ends.map { hypot($0.x - nodes[a].x, $0.y - nodes[a].y) }.min()! < ends.map { hypot($0.x - nodes[b].x, $0.y - nodes[b].y) }.min()!
@@ -894,6 +944,38 @@ enum StrokeExtractor {
                 hanging[near, default: []].append(blob)
             } else {
                 loose.append(blob)
+            }
+        }
+
+        // An end with a head on it: a fork (an arrow's barbs) or a fill (a solid arrowhead).
+        func headAt(_ n: Int) -> Bool {
+            degree[n] >= 3 || hanging[n] != nil || loose.contains { b in
+                let a = b.points[0], c = b.points.last!, q = nodes[n]
+                let dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy
+                let t = l2 > 0 ? min(max(((q.x - a.x) * dx + (q.y - a.y) * dy) / l2, 0), 1) : 0
+                let pen = edges.filter { $0.a == n || $0.b == n }.map(\.width).max() ?? 0
+                return hypot(a.x + dx * t - q.x, a.y + dy * t - q.y) < b.width * 0.9 + pen * 0.5
+            }
+        }
+        // A double-headed arrow (a shaft with a fork at each end) opens from its middle both ways.
+        var center: Int?
+        if inner.isEmpty, !edges.contains(where: { $0.a == $0.b }) {
+            var parent = Array(nodes.indices)
+            func root(_ n: Int) -> Int { var n = n; while parent[n] != n { n = parent[n] }; return n }
+            var loop = false
+            for e in edges { let a = root(e.a), b = root(e.b); if a == b { loop = true } else { parent[a] = b } }
+            let total = edges.map(\.length).reduce(0, +)
+            if !loop, let k = edges.indices.max(by: { edges[$0].length < edges[$1].length }),
+               [edges[k].a, edges[k].b].allSatisfy({ degree[$0] >= 3 || hanging[$0] != nil }), edges[k].length > total * 0.3 {
+                let e = edges[k]
+                let (first, second) = cut(e.points, at: e.length / 2)
+                nodes.append(first.last!)
+                let m = nodes.count - 1
+                edges[k] = Edge(a: e.a, b: m, points: first, length: e.length / 2, width: e.width)
+                edges.append(Edge(a: m, b: e.b, points: second, length: e.length / 2, width: e.width))
+                active.insert(edges.count - 1)
+                center = m
+                countDegrees()
             }
         }
 
@@ -914,6 +996,7 @@ enum StrokeExtractor {
             return (total, current)
         }
         func seed(among pool: [Int]) -> Int {
+            if let center, pool.contains(center) { return center }
             // Only a shape with no loops is an arrow; a table's cut-off border isn't one.
             var parent = Array(nodes.indices)
             func root(_ n: Int) -> Int { var n = n; while parent[n] != n { n = parent[n] }; return n }
@@ -925,14 +1008,10 @@ enum StrokeExtractor {
             let ys = pool.map { nodes[$0].y }, midY = ((ys.min() ?? 0) + (ys.max() ?? 0)) / 2
             // An end with a fill at it (a solid arrowhead) is a head, never where the pen starts;
             // and a framed shape starts low only at a top end, not where a badge cut its border.
+            let xs0 = pool.map { nodes[$0].x }, midX = ((xs0.min() ?? 0) + (xs0.max() ?? 0)) / 2
             let free = pool.filter { n in
-                degree[n] == 1 && hanging[n] == nil && (!loop || nodes[n].y < midY) && !loose.contains { b in
-                    let a = b.points[0], c = b.points.last!, q = nodes[n]
-                    let dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy
-                    let t = l2 > 0 ? min(max(((q.x - a.x) * dx + (q.y - a.y) * dy) / l2, 0), 1) : 0
-                    let pen = edges.filter { $0.a == n || $0.b == n }.map(\.width).max() ?? 0
-                    return hypot(a.x + dx * t - q.x, a.y + dy * t - q.y) < b.width * 0.9 + pen * 0.5
-                }
+                degree[n] == 1 && !headAt(n)
+                    && (!loop || (nodes[n].y < midY + (ys.max()! - ys.min()!) * 0.15 && nodes[n].x < midX))
             }
             if let topLeft = free.min(by: { nodes[$0].y + nodes[$0].x * 0.6 < nodes[$1].y + nodes[$1].x * 0.6 }) {
                 // An arrow's tail: a long, straight free end, drawn toward the head.
@@ -961,7 +1040,25 @@ enum StrokeExtractor {
                 let pool = touched.filter { time[$0] == .infinity }
                 if !first {
                     guard !pool.isEmpty else { break }
-                    time[seed(among: Array(pool).sorted())] = finished
+                    let n = seed(among: Array(pool).sorted())
+                    time[n] = finished
+                    // A piece that touches lines already drawn (a magnifier's handle at its lens)
+                    // starts as the pen passes there, not after everything else.
+                    var best = CGFloat.infinity
+                    for k in active {
+                        let e = edges[k]
+                        guard time[e.a] < .infinity, time[e.b] < .infinity else { continue }
+                        let ta = time[e.a], tb = time[e.b]
+                        var walked: CGFloat = 0
+                        for i in e.points.indices {
+                            if i > 0 { walked += hypot(e.points[i].x - e.points[i - 1].x, e.points[i].y - e.points[i - 1].y) }
+                            let d = hypot(e.points[i].x - nodes[n].x, e.points[i].y - nodes[n].y)
+                            guard d < max(tolerance, e.width * 0.7) else { continue }
+                            let at = e.a == e.b ? ta + min(walked, e.length - walked) : min(ta + walked, tb + e.length - walked)
+                            best = min(best, at)
+                        }
+                    }
+                    if best < .infinity { time[n] = best }
                 }
                 first = false
                 let open = touched.filter { time[$0] < .infinity || pool.contains($0) }
@@ -1033,7 +1130,8 @@ enum StrokeExtractor {
         }
         // Lines all around a point: it sits inside an outline.
         func surrounded(_ c: CGPoint) -> Bool {
-            [(1, 0), (-1, 0), (0, 1), (0, -1)].allSatisfy { (dx: CGFloat, dy: CGFloat) in
+            // Three sides are enough: a photo's hills fill down to the frame's bottom edge.
+            [(1, 0), (-1, 0), (0, 1), (0, -1)].filter { (dx: CGFloat, dy: CGFloat) in
                 edges.contains { e in
                     e.points.indices.dropFirst().contains { k in
                         let a = e.points[k - 1], b = e.points[k]
@@ -1046,13 +1144,26 @@ enum StrokeExtractor {
                         return t > 0 && u >= 0 && u <= 1
                     }
                 }
-            }
+            }.count >= 3
         }
         for blob in loose {
             // A patch on its own picks up from the nearest point the pen has reached.
-            let c = CGPoint(x: (blob.points[0].x + blob.points.last!.x) / 2, y: (blob.points[0].y + blob.points.last!.y) / 2)
+            let c = blob.anchor ?? CGPoint(x: (blob.points[0].x + blob.points.last!.x) / 2, y: (blob.points[0].y + blob.points.last!.y) / 2)
             let n = nodes.indices.min { hypot(nodes[$0].x - c.x, nodes[$0].y - c.y) < hypot(nodes[$1].x - c.x, nodes[$1].y - c.y) }!
-            let reached = time[n] + hypot(nodes[n].x - c.x, nodes[n].y - c.y) * 0.5
+            var reached = time[n] + hypot(nodes[n].x - c.x, nodes[n].y - c.y) * 0.5
+            // Where the pen passes nearest one of its ends (a magnifier's handle at its lens),
+            // anywhere along a line, not just at a corner.
+            var nearest = CGFloat.infinity
+            for part in result where !part.blob {
+                var walked: CGFloat = 0
+                for (i, q) in part.points.enumerated() {
+                    if i > 0 { walked += hypot(q.x - part.points[i - 1].x, q.y - part.points[i - 1].y) }
+                    for end in [blob.points[0], blob.points.last!] {
+                        let d = hypot(q.x - end.x, q.y - end.y)
+                        if d < nearest { nearest = d; reached = part.start + walked + d * 0.5 }
+                    }
+                }
+            }
             if surrounded(c) {
                 // A fill inside an outline (a photo's hills) rises as the outline closes, slowly,
                 // like ink soaking in, not in one blink.
