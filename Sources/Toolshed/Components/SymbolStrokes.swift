@@ -59,7 +59,7 @@ enum StrokeExtractor {
         }
 
         // Strokes in pixels first, to see what ink they leave uncovered.
-        let pixelStrokes: [(points: [CGPoint], width: CGFloat)] = paths.map { path in
+        var pixelStrokes: [(points: [CGPoint], width: CGFloat)] = paths.map { path in
             // The pen is as wide as the line usually is; spots much thicker than that (a
             // dropper's collar) are left for `blobs` to fill as their own detail.
             let thickness = path.map { distance[$0.y * w + $0.x] }.sorted()
@@ -68,6 +68,7 @@ enum StrokeExtractor {
             extendEnds(&points, ink, distance, w, h)
             return (points, 2 * maxDistance + 5) // a little extra: the symbol's own shape clips it
         }
+        widenToCover(&pixelStrokes, ink: ink, w: w, h: h)
         // How thick the symbol's lines usually are (half the pen, in pixels).
         let halves = pixelStrokes.map { ($0.width - 5) / 2 }.sorted()
         let line = halves.isEmpty ? 1 : halves[halves.count / 2]
@@ -92,6 +93,39 @@ enum StrokeExtractor {
             stroke.square = p.square
             stroke.measure()
             return stroke
+        }
+    }
+
+    /// Widens each pen to cover all the ink nearer its line than any other, so a line is never
+    /// drawn thinner than it is (leaving slivers along its edges and outer corners to pop in
+    /// later). A pen grows by at most 70%, so a thick spot on a thin line (a dropper's collar)
+    /// stays a detail of its own.
+    static func widenToCover(_ strokes: inout [(points: [CGPoint], width: CGFloat)], ink: [Bool], w: Int, h: Int) {
+        guard !strokes.isEmpty else { return }
+        var reach = [CGFloat](repeating: 0, count: strokes.count)
+        // Segment boxes, to skip far segments quickly.
+        var segments: [(k: Int, a: CGPoint, b: CGPoint)] = []
+        for (k, s) in strokes.enumerated() {
+            for i in s.points.indices.dropFirst() { segments.append((k, s.points[i - 1], s.points[i])) }
+            if s.points.count == 1 { segments.append((k, s.points[0], s.points[0])) }
+        }
+        for i in ink.indices where ink[i] {
+            let px = CGFloat(i % w), py = CGFloat(i / w)
+            var best = CGFloat.infinity, owner = -1
+            for seg in segments {
+                let dx = seg.b.x - seg.a.x, dy = seg.b.y - seg.a.y, l2 = dx * dx + dy * dy
+                let t = l2 > 0 ? min(max(((px - seg.a.x) * dx + (py - seg.a.y) * dy) / l2, 0), 1) : 0
+                let ex = seg.a.x + dx * t - px, ey = seg.a.y + dy * t - py
+                let d = ex * ex + ey * ey
+                if d < best { best = d; owner = seg.k }
+            }
+            guard owner >= 0 else { continue }
+            let d = best.squareRoot()
+            // Past the cap it's a thick detail, left for its own fill.
+            if d <= strokes[owner].width * 0.5 * 1.7 { reach[owner] = max(reach[owner], d) }
+        }
+        for k in strokes.indices {
+            strokes[k].width = min(max(strokes[k].width, 2 * reach[k] + 3), strokes[k].width * 1.7)
         }
     }
 
@@ -443,7 +477,10 @@ enum StrokeExtractor {
             var b = CGPoint(x: cx + ux * (hi + 1), y: cy + uy * (hi + 1))
             var width = 2 * thickness + 3
             var square = true
-            if hi - lo <= half * 2 {
+            // Only a patch that fills its round outline is a dot; a wide one (a photo's hills)
+            // would pop in whole, so it's swept.
+            let farthest = pixels.map { hypot(CGFloat($0 % w) - cx, CGFloat($0 / w) - cy) }.max() ?? thickness
+            if hi - lo <= half * 2, n >= .pi * farthest * farthest * 0.45 {
                 square = false
                 // Round enough to be a dot: one pen touch wide enough to reach its farthest pixel.
                 a = CGPoint(x: cx - 0.01, y: cy); b = CGPoint(x: cx + 0.01, y: cy)
@@ -725,11 +762,27 @@ enum StrokeExtractor {
                 && b.width > mainBox.width * 0.4
             if behind { return (0, b.minY, b.minX) }
             if inside(CGPoint(x: b.midX, y: b.midY)) {
-                return (3, (b.midY / (side * 0.2)).rounded(.down), b.minX)
+                return (3, (b.midY / (side * 0.06)).rounded(.down), b.minX)
             }
             return (2, b.minY, b.minX)
         }
-        let ordered = ids.sorted { rank($0) < rank($1) }
+        // A piece inside another piece's frame (a QR finder's dot) comes right after its frame.
+        func container(_ g: Int) -> Int? {
+            ids.filter { $0 != g && $0 != main && $0 != slash && !badge.contains($0)
+                && groupBox($0).insetBy(dx: -2, dy: -2).contains(groupBox(g)) }
+                .min { groupBox($0).width * groupBox($0).height < groupBox($1).width * groupBox($1).height }
+        }
+        let twins = ids.contains { $0 != main && $0 != slash && !badge.contains($0) && rank($0).0 == 2
+            && CGFloat(inkOf($0)) >= CGFloat(inkOf(main)) * 0.8 }
+        func key(_ g: Int) -> (Int, CGFloat, CGFloat, Int) {
+            if !badge.contains(g), g != slash, let c = container(g) { let r = rank(c); return (r.0, r.1, r.2, 1) }
+            let r = rank(g)
+            // With look-alikes of the main shape beside it (a QR code's three finders), each is
+            // finished, contents and all, before the next.
+            if r.0 == 3, twins { return (1, 0, 0, 1) }
+            return (r.0, r.1, r.2, 0)
+        }
+        let ordered = ids.sorted { key($0) < key($1) }
         return ordered.map { groups[$0]!.map { parts[$0] } }
     }
 
@@ -750,7 +803,8 @@ enum StrokeExtractor {
             var t: CGFloat = 0
             return blobs.map { b in
                 var b = b
-                let l = max(length(b.points), b.width * 0.5)
+                // A small solid still takes a moment to fill, never a blink.
+                let l = max(length(b.points), b.width * 0.5, side * 0.14)
                 b.start = t; b.end = t + l; t += l * 0.8
                 return b
             }
@@ -788,7 +842,8 @@ enum StrokeExtractor {
                         if d < best?.d ?? .infinity { best = (d, walked + l * t) }
                         walked += l
                     }
-                    guard let best, best.d < tolerance, best.at > tolerance, best.at < e.length - tolerance else { continue }
+                    // An end tucked into another line's rounded corner (an arrow's shaft in its head) still meets it.
+                    guard let best, best.d < max(tolerance, e.width * 0.45), best.at > tolerance, best.at < e.length - tolerance else { continue }
                     let (first, second) = cut(e.points, at: best.at)
                     edges[k] = Edge(a: e.a, b: n, points: first, length: best.at, width: e.width)
                     edges.append(Edge(a: n, b: e.b, points: second, length: e.length - best.at, width: e.width))
@@ -797,8 +852,30 @@ enum StrokeExtractor {
                 }
             }
         }
+        // Lines inside a frame (a table's dividers, a page's fold) wait for the frame: an edge is
+        // the frame where it faces open space, inner where every side runs into another line.
+        var inner = innerEdges(edges.map { ($0.points, $0.width) })
+        do {
+            // Only when the rest still makes a frame (a closed loop) to draw first.
+            var parent = Array(nodes.indices)
+            func root(_ n: Int) -> Int { var n = n; while parent[n] != n { n = parent[n] }; return n }
+            var cycle = false
+            for k in edges.indices where !inner.contains(k) {
+                let a = root(edges[k].a), b = root(edges[k].b)
+                if a == b { cycle = true } else { parent[a] = b }
+            }
+            // A frame broken by a badge's cut-out still counts when it's most of the lines.
+            let frameLength = edges.indices.filter { !inner.contains($0) }.map { edges[$0].length }.reduce(0, +)
+            let innerLength = inner.map { edges[$0].length }.reduce(0, +)
+            if !cycle && frameLength < innerLength * 2 { inner = [] }
+        }
+        var active = Set(edges.indices).subtracting(inner)
         var degree = [Int](repeating: 0, count: nodes.count)
-        for e in edges { degree[e.a] += 1; degree[e.b] += 1 }
+        func countDegrees() {
+            degree = [Int](repeating: 0, count: nodes.count)
+            for k in active { degree[edges[k].a] += 1; degree[edges[k].b] += 1 }
+        }
+        countDegrees()
 
         // Arrowheads and fills hang off the node they sit at.
         var hanging: [Int: [Part]] = [:]
@@ -821,7 +898,7 @@ enum StrokeExtractor {
         }
 
         func neighbors(_ n: Int) -> [(edge: Int, other: Int)] {
-            edges.indices.compactMap { k in
+            active.sorted().compactMap { k in
                 edges[k].a == n ? (k, edges[k].b) : edges[k].b == n ? (k, edges[k].a) : nil
             }
         }
@@ -837,13 +914,34 @@ enum StrokeExtractor {
             return (total, current)
         }
         func seed(among pool: [Int]) -> Int {
-            let free = pool.filter { degree[$0] == 1 && hanging[$0] == nil }
+            // Only a shape with no loops is an arrow; a table's cut-off border isn't one.
+            var parent = Array(nodes.indices)
+            func root(_ n: Int) -> Int { var n = n; while parent[n] != n { n = parent[n] }; return n }
+            var loop = false
+            for k in active where pool.contains(edges[k].a) {
+                let a = root(edges[k].a), b = root(edges[k].b)
+                if a == b { loop = true } else { parent[a] = b }
+            }
+            let ys = pool.map { nodes[$0].y }, midY = ((ys.min() ?? 0) + (ys.max() ?? 0)) / 2
+            // An end with a fill at it (a solid arrowhead) is a head, never where the pen starts;
+            // and a framed shape starts low only at a top end, not where a badge cut its border.
+            let free = pool.filter { n in
+                degree[n] == 1 && hanging[n] == nil && (!loop || nodes[n].y < midY) && !loose.contains { b in
+                    let a = b.points[0], c = b.points.last!, q = nodes[n]
+                    let dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy
+                    let t = l2 > 0 ? min(max(((q.x - a.x) * dx + (q.y - a.y) * dy) / l2, 0), 1) : 0
+                    let pen = edges.filter { $0.a == n || $0.b == n }.map(\.width).max() ?? 0
+                    return hypot(a.x + dx * t - q.x, a.y + dy * t - q.y) < b.width * 0.9 + pen * 0.5
+                }
+            }
             if let topLeft = free.min(by: { nodes[$0].y + nodes[$0].x * 0.6 < nodes[$1].y + nodes[$1].x * 0.6 }) {
                 // An arrow's tail: a long, straight free end, drawn toward the head.
                 let longest = free.max { branch($0) < branch($1) }!
                 let (l, end) = reach(longest)
                 let straight = hypot(nodes[end].x - nodes[longest].x, nodes[end].y - nodes[longest].y) > l * 0.9
-                return straight && l > branch(topLeft) * 1.5 ? longest : topLeft
+                // A curved arrow's tail ends at its head: a fork, or a fill hanging there.
+                let toHead = degree[end] >= 3 || hanging[end] != nil
+                return !loop && (straight || toHead) && l > branch(topLeft) * 1.5 ? longest : topLeft
             }
             let xs = pool.map { nodes[$0].x }, top = pool.map { nodes[$0].y }.min()!
             let mid = (xs.min()! + xs.max()!) / 2
@@ -851,34 +949,64 @@ enum StrokeExtractor {
         }
 
         // Shortest pen travel to every node (Dijkstra), one connected run after another.
-        var time = [CGFloat](repeating: .infinity, count: nodes.count)
-        var finished: CGFloat = 0
-        while time.contains(.infinity) {
-            let pool = nodes.indices.filter { time[$0] == .infinity }
-            time[seed(among: pool)] = finished
-            var done = Set<Int>()
-            while let u = pool.filter({ !done.contains($0) && time[$0] < .infinity }).min(by: { time[$0] < time[$1] }) {
-                done.insert(u)
-                for (k, v) in neighbors(u) where time[u] + edges[k].length < time[v] { time[v] = time[u] + edges[k].length }
-            }
-            // The next run starts as this one is finishing.
-            let ends = edges.filter { pool.contains($0.a) && time[$0.a] < .infinity }.map { e -> CGFloat in
-                let lo = min(time[e.a], time[e.b]), hi = max(time[e.a], time[e.b])
-                return hi >= lo + e.length ? lo + e.length : (lo + hi + e.length) / 2
-            }
-            finished = max(finished, (ends.max() ?? finished) * 0.9)
-        }
-        let linesEnd = edges.map { e -> CGFloat in
+        func finish(_ e: Edge, _ time: [CGFloat]) -> CGFloat {
             let lo = min(time[e.a], time[e.b]), hi = max(time[e.a], time[e.b])
             return hi >= lo + e.length ? lo + e.length : (lo + hi + e.length) / 2
-        }.max() ?? 0
+        }
+        func run(_ time: inout [CGFloat], from start: CGFloat, seeded: Bool) {
+            var finished = start
+            var first = seeded
+            while true {
+                let touched = Set(active.flatMap { [edges[$0].a, edges[$0].b] })
+                let pool = touched.filter { time[$0] == .infinity }
+                if !first {
+                    guard !pool.isEmpty else { break }
+                    time[seed(among: Array(pool).sorted())] = finished
+                }
+                first = false
+                let open = touched.filter { time[$0] < .infinity || pool.contains($0) }
+                var done = Set<Int>()
+                while let u = open.filter({ !done.contains($0) && time[$0] < .infinity }).min(by: { time[$0] < time[$1] }) {
+                    done.insert(u)
+                    for (k, v) in neighbors(u) where time[u] + edges[k].length < time[v] { time[v] = time[u] + edges[k].length }
+                }
+                // The next run starts as this one is finishing.
+                let ends = active.map { edges[$0] }.filter { time[$0.a] < .infinity && time[$0.b] < .infinity }.map { finish($0, time) }
+                finished = max(finished, (ends.max() ?? finished) * 0.9)
+            }
+        }
+        var time = [CGFloat](repeating: .infinity, count: nodes.count)
+        run(&time, from: 0, seeded: false)
+        var frameEnd = active.map { finish(edges[$0], time) }.max() ?? 0
+        // Then the inner lines, from where they meet the frame's top or left side.
+        var innerTime = [CGFloat](repeating: .infinity, count: nodes.count)
+        if !inner.isEmpty {
+            let frameNodes = Set(active.flatMap { [edges[$0].a, edges[$0].b] })
+            active = inner
+            countDegrees()
+            let joints = Set(inner.flatMap { [edges[$0].a, edges[$0].b] }).filter { frameNodes.contains($0) }
+            let xs = edges.flatMap(\.points).map(\.x), ys = edges.flatMap(\.points).map(\.y)
+            let minX = xs.min()!, minY = ys.min()!, size = max(xs.max()! - minX, ys.max()! - minY)
+            func edge(_ n: Int) -> CGFloat { min(nodes[n].x - minX, nodes[n].y - minY) }
+            let near = joints.filter { edge($0) < size * 0.2 }
+            let starts = near.isEmpty ? Array(joints.min { edge($0) < edge($1) }.map { [$0] } ?? []) : Array(near)
+            let begin = frameEnd * 0.8
+            for n in starts { innerTime[n] = begin }
+            run(&innerTime, from: begin, seeded: !starts.isEmpty)
+            active = Set(edges.indices)
+            frameEnd = max(frameEnd, inner.map { finish(edges[$0], innerTime) }.max() ?? 0)
+        }
+        // Each node's time on the lines that reach it; an inner line's own clock for its edges.
+        for n in nodes.indices where time[n] == .infinity { time[n] = innerTime[n] }
+        let linesEnd = frameEnd
 
         var result: [Part] = []
         func add(_ points: [CGPoint], width: CGFloat, from t: CGFloat, length l: CGFloat) {
             guard points.count >= 2, l > 0.5 else { return }
             result.append(Part(points: points, width: width, blob: false, start: t, end: t + l))
         }
-        for e in edges {
+        for (k, e) in edges.enumerated() {
+            let time = inner.contains(k) ? innerTime : time
             if e.a == e.b {
                 // A closed outline: both ways from its start, closing opposite.
                 let (first, _) = cut(e.points, at: e.length / 2)
@@ -903,24 +1031,96 @@ enum StrokeExtractor {
         for (n, list) in hanging {
             for blob in list { result.append(sweep(blob, from: nodes[n], at: time[n])) }
         }
+        // Lines all around a point: it sits inside an outline.
+        func surrounded(_ c: CGPoint) -> Bool {
+            [(1, 0), (-1, 0), (0, 1), (0, -1)].allSatisfy { (dx: CGFloat, dy: CGFloat) in
+                edges.contains { e in
+                    e.points.indices.dropFirst().contains { k in
+                        let a = e.points[k - 1], b = e.points[k]
+                        // Does the ray from c along (dx, dy) cross segment ab?
+                        let ex = b.x - a.x, ey = b.y - a.y
+                        let den = dx * ey - dy * ex
+                        guard abs(den) > 0.0001 else { return false }
+                        let t = ((a.x - c.x) * ey - (a.y - c.y) * ex) / den
+                        let u = ((a.x - c.x) * dy - (a.y - c.y) * dx) / den
+                        return t > 0 && u >= 0 && u <= 1
+                    }
+                }
+            }
+        }
         for blob in loose {
             // A patch on its own picks up from the nearest point the pen has reached.
             let c = CGPoint(x: (blob.points[0].x + blob.points.last!.x) / 2, y: (blob.points[0].y + blob.points.last!.y) / 2)
             let n = nodes.indices.min { hypot(nodes[$0].x - c.x, nodes[$0].y - c.y) < hypot(nodes[$1].x - c.x, nodes[$1].y - c.y) }!
-            // A fill inside an outline waits until the outline is nearly closed.
-            result.append(sweep(blob, from: nodes[n], at: max(time[n] + hypot(nodes[n].x - c.x, nodes[n].y - c.y) * 0.5, linesEnd * 0.85)))
+            let reached = time[n] + hypot(nodes[n].x - c.x, nodes[n].y - c.y) * 0.5
+            if surrounded(c) {
+                // A fill inside an outline (a photo's hills) rises as the outline closes, slowly,
+                // like ink soaking in, not in one blink.
+                var fill = sweep(blob, from: nodes[n], at: max(reached, linesEnd * 0.6), pace: 2)
+                // Upright, it rises from the bottom edge the frame just drew, like a landscape.
+                let a = fill.points[0], b = fill.points.last!
+                if abs(b.y - a.y) > abs(b.x - a.x), a.y < b.y { fill.points.reverse() }
+                result.append(fill)
+            } else {
+                // A solid part of the line itself (a note's flag) fills as the pen gets there.
+                result.append(sweep(blob, from: nodes[n], at: reached))
+            }
+        }
+        return result
+    }
+
+    /// Lines with other lines on every side: march out both ways from points along each line;
+    /// a line is inner when hardly any of them reach open space.
+    static func innerEdges(_ lines: [(points: [CGPoint], width: CGFloat)]) -> Set<Int> {
+        let all = lines.flatMap(\.points)
+        guard lines.count > 1, let x0 = all.map(\.x).min(), let x1 = all.map(\.x).max(),
+              let y0 = all.map(\.y).min(), let y1 = all.map(\.y).max() else { return [] }
+        var segments: [(a: CGPoint, b: CGPoint, reach: CGFloat)] = []
+        for l in lines {
+            for i in l.points.indices.dropFirst() { segments.append((l.points[i - 1], l.points[i], max(2, l.width * 0.3))) }
+        }
+        func blocked(_ q: CGPoint) -> Bool {
+            segments.contains { s in
+                let dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, l2 = dx * dx + dy * dy
+                let t = l2 > 0 ? min(max(((q.x - s.a.x) * dx + (q.y - s.a.y) * dy) / l2, 0), 1) : 0
+                return hypot(s.a.x + dx * t - q.x, s.a.y + dy * t - q.y) < s.reach
+            }
+        }
+        var result = Set<Int>()
+        for (k, l) in lines.enumerated() {
+            let total = length(l.points)
+            guard total > 8 else { continue }
+            var open = 0
+            for f in [0.2, 0.35, 0.5, 0.65, 0.8] as [CGFloat] {
+                let (head, tail) = cut(l.points, at: total * f)
+                guard head.count >= 2, tail.count >= 2 else { continue }
+                let p = head[head.count - 1], a = head[head.count - 2], b = tail[1]
+                let dx = b.x - a.x, dy = b.y - a.y, d = max(hypot(dx, dy), 0.001)
+                let n = CGPoint(x: -dy / d, y: dx / d)
+                for sign in [1, -1] as [CGFloat] {
+                    var r = l.width * 0.5 + 3, escaped = true
+                    while true {
+                        let q = CGPoint(x: p.x + n.x * r * sign, y: p.y + n.y * r * sign)
+                        if q.x < x0 - 2 || q.x > x1 + 2 || q.y < y0 - 2 || q.y > y1 + 2 { break }
+                        if blocked(q) { escaped = false; break }
+                        r += 2
+                    }
+                    if escaped { open += 1; break }
+                }
+            }
+            if open <= 1 { result.insert(k) }
         }
         return result
     }
 
     /// A blob drawn outward from `point`, starting at `t`.
-    static func sweep(_ blob: Part, from point: CGPoint, at t: CGFloat) -> Part {
+    static func sweep(_ blob: Part, from point: CGPoint, at t: CGFloat, pace: CGFloat = 1) -> Part {
         var b = blob
         if hypot(b.points.last!.x - point.x, b.points.last!.y - point.y) < hypot(b.points[0].x - point.x, b.points[0].y - point.y) {
             b.points.reverse()
         }
         b.start = t
-        b.end = t + max(length(b.points), b.width * 0.4)
+        b.end = t + max(length(b.points), b.width * 0.4) * pace
         return b
     }
 

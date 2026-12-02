@@ -65,7 +65,7 @@ enum SymbolOutline {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let build = ProcessInfo.processInfo.operatingSystemVersionString
             .filter { $0.isLetter || $0.isNumber }
-        return dir.appendingPathComponent("symbol-strokes-v4-\(build).plist")
+        return dir.appendingPathComponent("symbol-strokes-v5-\(build).plist")
     }
 
     /// Each stroke as flat numbers: width (negative for a square-ended fill), start, end, point
@@ -185,7 +185,10 @@ struct StrokesReveal: Shape {
                 }
             }
             if stroke.points.count == 2 && stroke.length < 0.02 { line.addLine(to: place(stroke.points[1])) } // a dot
-            outline.addPath(line.strokedPath(StrokeStyle(lineWidth: stroke.width * side, lineCap: stroke.square ? .butt : .round, lineJoin: .round)))
+            // Normalized, so every outline winds the same way: a line drawn left to right and one
+            // drawn right to left would otherwise cancel where they overlap and leave a hole.
+            outline.addPath(line.strokedPath(StrokeStyle(lineWidth: stroke.width * side, lineCap: stroke.square ? .butt : .round,
+                                                         lineJoin: .round)).normalized(eoFill: false))
         }
         return outline
     }
