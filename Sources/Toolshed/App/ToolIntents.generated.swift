@@ -344,7 +344,7 @@ struct OpenOcrPdfIntent: AppIntent {
 
 struct OpenSignPdfIntent: AppIntent {
     static let title: LocalizedStringResource = "Sign PDF"
-    static let description = IntentDescription("Draw or place your signature on a PDF.", categoryName: "Docs", searchKeywords: ["sign", "initial", "initials", "esign", "contract", "lease", "agreement", "pdf", "document"])
+    static let description = IntentDescription("Draw or type your signature and place it on a PDF.", categoryName: "Docs", searchKeywords: ["sign", "initial", "initials", "esign", "contract", "lease", "agreement", "pdf", "document"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor func perform() async throws -> some IntentResult {

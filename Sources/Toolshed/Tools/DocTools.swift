@@ -135,6 +135,9 @@ struct SignPDFTool: View {
     @State private var strokes: [[CGPoint]] = []
     @State private var signature: CGImage? = SignPDFTool.loadSaved()
     @State private var placing = false
+    @AppStorage("SignPDFTool.mode") private var mode = SignatureMode.draw
+    @AppStorage("SignPDFTool.name") private var typedName = NSFullUserName()
+    @AppStorage("SignPDFTool.style") private var style = SignatureStyle.snell
     @AppStorage("SignPDFTool.width") private var width = 180.0
     @State private var placed: [(PDFPage, PDFAnnotation)] = []
     @State private var message: String?
@@ -143,11 +146,47 @@ struct SignPDFTool: View {
         VStack(spacing: 16) {
             PDFPickerHeader(url: $url)
             GlassPanel(title: "Your signature") {
+                Picker("Signature", selection: $mode) {
+                    Text("Draw").tag(SignatureMode.draw)
+                    Text("Type Your Name").tag(SignatureMode.type)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 260)
                 HStack(alignment: .top, spacing: 16) {
-                    SignaturePad(strokes: $strokes).frame(width: 360, height: 130)
+                    VStack(alignment: .leading, spacing: 10) {
+                        if mode == .draw {
+                            SignaturePad(strokes: $strokes).frame(width: 360, height: 130)
+                        } else {
+                            TextField("Your full name", text: $typedName)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 360)
+                            HStack(spacing: 8) {
+                                ForEach(SignatureStyle.allCases) { option in
+                                    Button { style = option } label: {
+                                        TypedSignature(name: typedName.isEmpty ? "Signature" : typedName, style: option)
+                                            .frame(width: 84, height: 40)
+                                            .background(.white.opacity(0.9), in: .rect(cornerRadius: 8))
+                                            .overlay {
+                                                RoundedRectangle(cornerRadius: 8)
+                                                    .strokeBorder(style == option ? Color.accentColor : .clear, lineWidth: 2)
+                                            }
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(option.title)
+                                }
+                            }
+                            TypedSignature(name: typedName, style: style)
+                                .padding(.horizontal, 20)
+                                .frame(width: 360, height: 100)
+                                .background(.white.opacity(0.9), in: .rect(cornerRadius: 12))
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 8) {
-                        Button("Use This Signature") { useDrawn() }.buttonStyle(.glassProminent).disabled(strokes.isEmpty)
-                        Button("Clear") { strokes = [] }.buttonStyle(.glass)
+                        Button("Use This Signature") { mode == .draw ? useDrawn() : useTyped() }
+                            .buttonStyle(.glassProminent)
+                            .disabled(mode == .draw ? strokes.isEmpty : typedName.trimmingCharacters(in: .whitespaces).isEmpty)
+                        if mode == .draw { Button("Clear") { strokes = [] }.buttonStyle(.glass) }
                         if let signature {
                             Image(decorative: signature, scale: 3).resizable().scaledToFit().frame(height: 44)
                             Text("Saved on this Mac for next time.").font(.caption).foregroundStyle(.secondary)
@@ -175,7 +214,16 @@ struct SignPDFTool: View {
     }
 
     private func useDrawn() {
-        let renderer = ImageRenderer(content: SignatureStrokes(strokes: strokes).frame(width: 360, height: 130))
+        adopt(ImageRenderer(content: SignatureStrokes(strokes: strokes).frame(width: 360, height: 130)))
+    }
+
+    /// Generates a signature from the typed name in the chosen handwriting font.
+    private func useTyped() {
+        let name = typedName.trimmingCharacters(in: .whitespaces)
+        adopt(ImageRenderer(content: TypedSignature(name: name, style: style).padding(.horizontal, 20).frame(width: 520, height: 130)))
+    }
+
+    private func adopt<V: View>(_ renderer: ImageRenderer<V>) {
         renderer.scale = 3
         guard let image = renderer.cgImage, let trimmed = Self.trim(image) else { return }
         signature = trimmed
@@ -231,6 +279,44 @@ struct SignPDFTool: View {
         guard maxX >= minX else { return nil }
         return image.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1).insetBy(dx: -6, dy: -6)
             .intersection(CGRect(x: 0, y: 0, width: w, height: h)))
+    }
+}
+
+enum SignatureMode: String { case draw, type }
+
+/// Handwriting fonts that ship with every Mac, so typed signatures need no downloads.
+enum SignatureStyle: String, CaseIterable, Identifiable {
+    case snell, savoye, bradley, brush
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .snell: "Snell Roundhand"
+        case .savoye: "Savoye"
+        case .bradley: "Bradley Hand"
+        case .brush: "Brush Script"
+        }
+    }
+    var fontName: String {
+        switch self {
+        case .snell: "SnellRoundhand"
+        case .savoye: "SavoyeLetPlain"
+        case .bradley: "BradleyHandITCTT-Bold"
+        case .brush: "BrushScriptMT"
+        }
+    }
+}
+
+/// A name written in a handwriting font, in the same ink as drawn signatures.
+struct TypedSignature: View {
+    let name: String
+    let style: SignatureStyle
+    var body: some View {
+        Text(name)
+            .font(.custom(style.fontName, size: style == .savoye ? 72 : 56))
+            .foregroundStyle(Color(red: 0.05, green: 0.1, blue: 0.35))
+            .lineLimit(1)
+            .minimumScaleFactor(0.2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
