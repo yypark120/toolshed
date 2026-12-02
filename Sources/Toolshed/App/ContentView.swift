@@ -25,6 +25,15 @@ struct ContentView: View {
                 }
             }
         }
+        .toolbar {
+            // Away from the home screen, search lives in the toolbar, like Finder and Mail.
+            if model.sidebar != .home || !model.path.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Find a Tool", systemImage: "magnifyingglass") { model.focusSearch() }
+                        .help("Find a Tool (⌘K)")
+                }
+            }
+        }
         .onAppear { model.openMainWindow = { openWindow(id: "main") } }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = SpotlightIndex.toolID(from: activity) { model.openTool(id: id) }

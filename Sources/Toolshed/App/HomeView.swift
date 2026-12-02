@@ -5,6 +5,9 @@ import UniformTypeIdentifiers
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var isDropTargeted = false
+    @Namespace private var glassSpace
+
+    private var isSearching: Bool { !model.query.isEmpty || !model.droppedFiles.isEmpty }
 
     var body: some View {
         ScrollView {
@@ -17,13 +20,22 @@ struct HomeView: View {
                 }
                 .padding(.top, 36)
 
-                IntentSearchBar()
-                    .frame(maxWidth: 640)
+                // One glass container, so the results pour out of the search bar and melt back
+                // into it as you type and clear, instead of popping in as a separate panel.
+                GlassEffectContainer(spacing: 18) {
+                    VStack(spacing: 12) {
+                        IntentSearchBar()
+                            .glassEffectID("search", in: glassSpace)
+                        if isSearching {
+                            SearchResultsPanel()
+                                .glassEffectID("results", in: glassSpace)
+                        }
+                    }
+                }
+                .frame(maxWidth: 640)
+                .animation(.smooth(duration: 0.35), value: isSearching)
 
-                if !model.query.isEmpty || !model.droppedFiles.isEmpty {
-                    SearchResultsPanel()
-                        .frame(maxWidth: 640)
-                } else {
+                if !isSearching {
                     ForEach(ToolCategory.allCases) { category in
                         ToolSection(category: category, tools: model.catalog.tools(in: category))
                     }
@@ -34,17 +46,25 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Toolshed")
+        .navigationSubtitle("\(model.catalog.tools.count) tools")
         .dropDestination(for: URL.self) { urls, _ in
             model.droppedFiles = urls
             model.highlighted = 0
             return true
-        } isTargeted: { isDropTargeted = $0 }
+        } isTargeted: { targeted in withAnimation(.smooth(duration: 0.2)) { isDropTargeted = targeted } }
         .overlay {
             if isDropTargeted {
-                RoundedRectangle(cornerRadius: 24)
-                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
-                    .padding(12)
-                    .allowsHitTesting(false)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 28)
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2.5, dash: [10, 6]))
+                    Label("Drop to see tools for these files", systemImage: "arrow.down.doc")
+                        .font(.title3.weight(.medium))
+                        .padding(.horizontal, 22).padding(.vertical, 14)
+                        .glassEffect(.regular.tint(.accentColor.opacity(0.25)), in: .capsule)
+                }
+                .padding(12)
+                .allowsHitTesting(false)
+                .transition(.opacity)
             }
         }
     }
