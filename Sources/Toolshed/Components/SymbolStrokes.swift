@@ -68,18 +68,22 @@ enum StrokeExtractor {
             extendEnds(&points, ink, distance, w, h)
             return (points, 2 * maxDistance + 5) // a little extra: the symbol's own shape clips it
         }
+        // How thick the symbol's lines usually are (half the pen, in pixels).
+        let halves = pixelStrokes.map { ($0.width - 5) / 2 }.sorted()
+        let line = halves.isEmpty ? 1 : halves[halves.count / 2]
         let parts = pixelStrokes.map { Part(points: $0.points, width: $0.width, blob: false) }
-            + blobs(ink, distance, w, h, covered: pixelStrokes)
+            + blobs(ink, distance, w, h, covered: pixelStrokes.map { ($0.points, $0.width, false) }, line: line)
 
         // Each shape in turn, a little overlapped, each spreading along its lines from where it starts.
         var timed: [Part] = []
         var offset: CGFloat = 0
-        for group in order(parts, ink: ink, w: w, h: h, side: side, name: name) {
+        for group in order(parts, ink: ink, distance: distance, line: line, w: w, h: h, side: side, name: name) {
             let drawn = spread(group, side: side)
             let duration = max(drawn.map(\.end).max() ?? 0, side * 0.06)
             timed += drawn.map { var p = $0; p.start += offset; p.end += offset; return p }
             offset += duration * 0.75
         }
+        fillLeftovers(&timed, ink: ink, distance: distance, w: w, h: h)
         let total = max(timed.map(\.end).max() ?? 1, 0.0001)
         return timed.compactMap { p in
             guard p.points.count >= 2 else { return nil }
@@ -88,6 +92,46 @@ enum StrokeExtractor {
             stroke.square = p.square
             stroke.measure()
             return stroke
+        }
+    }
+
+    /// Fills every bit of ink no stroke reaches (a sliver beside a line, the corner of a
+    /// knocked-out letter, the soft edge of the shape), each as the pen passes nearest to it,
+    /// so no half-drawn patch lingers and then pops in at the end.
+    static func fillLeftovers(_ timed: inout [Part], ink: [Bool], distance: [CGFloat], w: Int, h: Int) {
+        // A pixel wider than the ink, to take in the shape's soft edge.
+        var grown = ink
+        for i in ink.indices where ink[i] {
+            let x = i % w, y = i / w
+            for (dx, dy) in around {
+                let nx = x + dx, ny = y + dy
+                if nx >= 0, ny >= 0, nx < w, ny < h { grown[ny * w + nx] = true }
+            }
+        }
+        for _ in 0..<2 {
+            let leftovers = blobs(grown, distance, w, h, covered: timed.map { ($0.points, $0.width, $0.square) }, everything: true)
+            if leftovers.isEmpty { return }
+            let drawn = timed
+            for var patch in leftovers {
+                let c = CGPoint(x: (patch.points[0].x + patch.points.last!.x) / 2, y: (patch.points[0].y + patch.points.last!.y) / 2)
+                // When the pen passes closest to it.
+                var best: (d: CGFloat, t: CGFloat) = (.infinity, 0)
+                for part in drawn {
+                    let total = max(length(part.points), 0.0001)
+                    var walked: CGFloat = 0
+                    for k in part.points.indices.dropFirst() {
+                        let a = part.points[k - 1], b = part.points[k]
+                        let dx = b.x - a.x, dy = b.y - a.y, l = hypot(dx, dy)
+                        let f = l > 0 ? min(max(((c.x - a.x) * dx + (c.y - a.y) * dy) / (l * l), 0), 1) : 0
+                        let d = hypot(a.x + dx * f - c.x, a.y + dy * f - c.y)
+                        if d < best.d { best = (d, part.start + (part.end - part.start) * (walked + l * f) / total) }
+                        walked += l
+                    }
+                }
+                patch.start = best.t
+                patch.end = best.t + max(length(patch.points), 3)
+                timed.append(patch)
+            }
         }
     }
 
@@ -332,10 +376,13 @@ enum StrokeExtractor {
     /// Solid dots and blobs (a gauge's dots, a face's eyes, a dropper's bulb) thin down to almost
     /// nothing, so no stroke covers them. Each patch of ink the strokes miss gets its own short
     /// stroke along its long axis, wide enough to fill it.
+    /// With `everything`, every leftover speck counts, however small: nothing may be left
+    /// unfilled to pop in when the real symbol takes over.
     static func blobs(_ ink: [Bool], _ distance: [CGFloat], _ w: Int, _ h: Int,
-                      covered strokes: [(points: [CGPoint], width: CGFloat)]) -> [Part] {
+                      covered strokes: [(points: [CGPoint], width: CGFloat, square: Bool)],
+                      everything: Bool = false, line: CGFloat = 0) -> [Part] {
         var uncovered = ink
-        for (points, width) in strokes {
+        for (points, width, square) in strokes {
             let r = width / 2, r2 = r * r
             for k in points.indices {
                 let a = points[k], b = points[min(k + 1, points.count - 1)]
@@ -345,7 +392,10 @@ enum StrokeExtractor {
                 let dx = b.x - a.x, dy = b.y - a.y, l2 = max(dx * dx + dy * dy, 0.0001)
                 for y in y0...y1 { for x in x0...x1 where uncovered[y * w + x] {
                     let px = CGFloat(x), py = CGFloat(y)
-                    let t = min(max(((px - a.x) * dx + (py - a.y) * dy) / l2, 0), 1)
+                    let along = ((px - a.x) * dx + (py - a.y) * dy) / l2
+                    // A square-ended fill covers nothing past its ends.
+                    if square && (along < -0.001 || along > 1.001) { continue }
+                    let t = min(max(along, 0), 1)
                     let ex = a.x + t * dx - px, ey = a.y + t * dy - py
                     if ex * ex + ey * ey <= r2 { uncovered[y * w + x] = false }
                 } }
@@ -367,8 +417,8 @@ enum StrokeExtractor {
                 }
             }
             // Slivers along a stroke's edge are filled when the real symbol takes over.
-            let thickness = pixels.map { distance[$0] }.max() ?? 0
-            guard pixels.count >= 16, thickness >= 2.5 else { continue }
+            var thickness = pixels.map { distance[$0] }.max() ?? 0
+            if everything { thickness = max(thickness, 1) } else { guard pixels.count >= 16, thickness >= 2.5 else { continue } }
             // The patch's long axis, from its spread (principal axis).
             let n = CGFloat(pixels.count)
             let cx = pixels.reduce(0) { $0 + CGFloat($1 % w) } / n, cy = pixels.reduce(0) { $0 + CGFloat($1 / w) } / n
@@ -380,6 +430,9 @@ enum StrokeExtractor {
             let spreadDifference = sqrt((sxx - syy) * (sxx - syy) + 4 * sxy * sxy)
             let major = (sxx + syy + spreadDifference) / 2, minor = max((sxx + syy - spreadDifference) / 2, 0.0001)
             if major / minor < 2.2 { angle = 0 }
+            // A big fill (a photo's mountains) comes down from the top in one level sweep, so it's
+            // never half drawn along a slanted edge.
+            if line > 0, pixels.count > w * h / 80, thickness > line * 1.8 { angle = .pi / 2 }
             for snap in [0, CGFloat.pi / 2, -CGFloat.pi / 2, CGFloat.pi, -CGFloat.pi] where abs(angle - snap) < 0.26 { angle = snap }
             let ux = cos(angle), uy = sin(angle)
             var lo = CGFloat.infinity, hi = -CGFloat.infinity
@@ -404,7 +457,9 @@ enum StrokeExtractor {
                 for i in pixels { reach = max(reach, abs((CGFloat(i % w) - cx) * -uy + (CGFloat(i / w) - cy) * ux)) }
                 width = 2 * reach + 3
             }
-            result.append(Part(points: [a, b], width: width, blob: true, square: square))
+            let inside = pixels.min { hypot(CGFloat($0 % w) - cx, CGFloat($0 / w) - cy) < hypot(CGFloat($1 % w) - cx, CGFloat($1 / w) - cy) }!
+            result.append(Part(points: [a, b], width: width, blob: true, square: square,
+                               anchor: CGPoint(x: inside % w, y: inside / w)))
         }
         return result
     }
@@ -436,6 +491,8 @@ enum StrokeExtractor {
         var width: CGFloat
         var blob: Bool
         var square = false
+        /// For a fill: a pixel inside it, which says which shape it belongs to.
+        var anchor: CGPoint?
         /// When it draws, in pixels of pen travel from the start of the drawing.
         var start: CGFloat = 0
         var end: CGFloat = 0
@@ -449,20 +506,24 @@ enum StrokeExtractor {
     /// 4. A slash across the symbol, then a badge in its corner, last.
     /// Inside a shape: big strokes first, then the rest in reading order, and each arrowhead or
     /// dot right after the line it sits on, which is drawn toward it.
-    static func order(_ parts: [Part], ink: [Bool], w: Int, h: Int, side: CGFloat, name: String) -> [[Part]] {
+    static func order(_ parts: [Part], ink: [Bool], distance: [CGFloat], line: CGFloat,
+                      w: Int, h: Int, side: CGFloat, name: String) -> [[Part]] {
         guard parts.count > 1 else { return [parts] }
 
         // Connected pieces of ink, each with its bounding box.
         var label = [Int](repeating: -1, count: w * h)
         var boxes: [CGRect] = []
         var counts: [Int] = []
+        var thickest: [CGFloat] = []
         for start in ink.indices where ink[start] && label[start] < 0 {
             let id = boxes.count
             var stack = [start]
             label[start] = id
             var x0 = w, x1 = 0, y0 = h, y1 = 0, count = 0
+            var deepest: CGFloat = 0
             while let i = stack.popLast() {
                 count += 1
+                deepest = max(deepest, distance[i])
                 let x = i % w, y = i / w
                 x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
                 for (dx, dy) in around {
@@ -474,9 +535,11 @@ enum StrokeExtractor {
             }
             boxes.append(CGRect(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1))
             counts.append(count)
+            thickest.append(deepest)
         }
         // Each stroke belongs to the piece most of its points sit on.
         func pieceOf(_ part: Part) -> Int {
+            if let a = part.anchor, label[Int(a.y) * w + Int(a.x)] >= 0 { return label[Int(a.y) * w + Int(a.x)] }
             var votes: [Int: Int] = [:]
             var samples = part.points
             for k in part.points.indices.dropLast() {
@@ -517,14 +580,27 @@ enum StrokeExtractor {
                 func off(_ q: CGPoint) -> CGFloat { abs((q.x - a.x) * uy - (q.y - a.y) * ux) }
                 func along(_ q: CGPoint) -> CGFloat { (q.x - a.x) * ux + (q.y - a.y) * uy }
                 let members = parts.indices.filter { i in
+                    if parts[i].blob {
+                        // A filled piece of the slash: its middle sits on the slash line.
+                        let c = CGPoint(x: (parts[i].points[0].x + parts[i].points.last!.x) / 2,
+                                        y: (parts[i].points[0].y + parts[i].points.last!.y) / 2)
+                        return off(c) < side * 0.035 && (parts[i].anchor.map { off($0) < side * 0.05 } ?? true)
+                    }
                     guard straight(parts[i]) != nil else { return false }
                     return parts[i].points.allSatisfy { off($0) < side * 0.035 }
                 }
-                let ts = members.flatMap { parts[$0].points.map(along) }
+                let ts = members.filter { !parts[$0].blob }.flatMap { parts[$0].points.map(along) }
+                    + members.filter { parts[$0].blob }.flatMap { i -> [CGFloat] in
+                        // A fill reaches half its pen width either side of its middle.
+                        let c = CGPoint(x: (parts[i].points[0].x + parts[i].points.last!.x) / 2,
+                                        y: (parts[i].points[0].y + parts[i].points.last!.y) / 2)
+                        let reach = max(length(parts[i].points), parts[i].width) / 2
+                        return [along(c) - reach * 0.7, along(c) + reach * 0.7]
+                    }
                 if let lo = ts.min(), let hi = ts.max(), hi - lo > side * 0.6 {
                     var ends = [CGPoint(x: a.x + ux * lo, y: a.y + uy * lo), CGPoint(x: a.x + ux * hi, y: a.y + uy * hi)]
                     if ends[0].y + ends[0].x * 0.6 > ends[1].y + ends[1].x * 0.6 { ends.reverse() }
-                    let width = members.map { parts[$0].width }.max() ?? side * 0.05
+                    let width = members.filter { !parts[$0].blob }.map { parts[$0].width }.max() ?? side * 0.05
                     parts = parts.indices.filter { !members.contains($0) }.map { parts[$0] }
                     parts.append(Part(points: ends, width: width, blob: false))
                     slashPart = parts.count - 1
@@ -542,11 +618,36 @@ enum StrokeExtractor {
         }
         var solid = Set<Int>()
         // A solid shape (a battery's charge, a filled badge) isn't drawn with a pen: it sweeps in
-        // as one fill, left to right, or top down when it's tall.
+        // as one fill.
+        // Solid means most of its outline (holes filled in: a knocked-out letter, a plus) is ink,
+        // and that outline fills a good part of its box (a note's stem and head don't).
+        func outlineArea(_ g: Int) -> Int {
+            let b = boxes[g]
+            let x0 = Int(b.minX), y0 = Int(b.minY), bw = Int(b.width), bh = Int(b.height)
+            var outside = [Bool](repeating: false, count: bw * bh)
+            var stack: [Int] = []
+            for x in 0..<bw { stack += [x, (bh - 1) * bw + x] }
+            for y in 0..<bh { stack += [y * bw, y * bw + bw - 1] }
+            while let i = stack.popLast() {
+                guard !outside[i], label[(y0 + i / bw) * w + x0 + i % bw] != g else { continue }
+                outside[i] = true
+                let x = i % bw, y = i / bw
+                if x > 0 { stack.append(i - 1) }
+                if x < bw - 1 { stack.append(i + 1) }
+                if y > 0 { stack.append(i - bw) }
+                if y < bh - 1 { stack.append(i + bw) }
+            }
+            return outside.filter { !$0 }.count
+        }
         for (g, members) in groups where g >= 0 {
             let b = boxes[g]
-            guard CGFloat(counts[g]) > b.width * b.height * 0.6, min(b.width, b.height) > side * 0.18 else { continue }
-            let wide = b.width >= b.height
+            // Its ink gets clearly thicker than a line somewhere: a body of fill, not an outline.
+            guard min(b.width, b.height) > side * 0.18, thickest[g] > line * 1.8 else { continue }
+            let area = CGFloat(outlineArea(g))
+            guard CGFloat(counts[g]) > area * 0.63, area > b.width * b.height * 0.5 else { continue }
+            // Top down, like light falling on it and the stack pushing forward; a battery charges
+            // left to right.
+            let wide = name.hasPrefix("battery")
             let points = wide ? [CGPoint(x: b.minX - 1, y: b.midY), CGPoint(x: b.maxX + 1, y: b.midY)]
                               : [CGPoint(x: b.midX, y: b.minY - 1), CGPoint(x: b.midX, y: b.maxY + 1)]
             parts.append(Part(points: points, width: (wide ? b.height : b.width) + 4, blob: true, square: true))
@@ -708,7 +809,10 @@ enum StrokeExtractor {
             let near = nodes.indices.min { a, b in
                 ends.map { hypot($0.x - nodes[a].x, $0.y - nodes[a].y) }.min()! < ends.map { hypot($0.x - nodes[b].x, $0.y - nodes[b].y) }.min()!
             }
-            if let near, min(hypot(c.x - nodes[near].x, c.y - nodes[near].y),
+            // Only small patches hang off a line's end (an arrowhead, a note's head); a big fill
+            // waits for the outline around it.
+            let small = max(length(blob.points), blob.width) < side * 0.3
+            if small, let near, min(hypot(c.x - nodes[near].x, c.y - nodes[near].y),
                              ends.map { hypot($0.x - nodes[near].x, $0.y - nodes[near].y) }.min()!) < blob.width * 0.9 {
                 hanging[near, default: []].append(blob)
             } else {
@@ -803,8 +907,8 @@ enum StrokeExtractor {
             // A patch on its own picks up from the nearest point the pen has reached.
             let c = CGPoint(x: (blob.points[0].x + blob.points.last!.x) / 2, y: (blob.points[0].y + blob.points.last!.y) / 2)
             let n = nodes.indices.min { hypot(nodes[$0].x - c.x, nodes[$0].y - c.y) < hypot(nodes[$1].x - c.x, nodes[$1].y - c.y) }!
-            // A fill inside an outline waits until the outline is mostly drawn.
-            result.append(sweep(blob, from: nodes[n], at: max(time[n] + hypot(nodes[n].x - c.x, nodes[n].y - c.y) * 0.5, linesEnd * 0.6)))
+            // A fill inside an outline waits until the outline is nearly closed.
+            result.append(sweep(blob, from: nodes[n], at: max(time[n] + hypot(nodes[n].x - c.x, nodes[n].y - c.y) * 0.5, linesEnd * 0.85)))
         }
         return result
     }
