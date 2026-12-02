@@ -65,7 +65,7 @@ enum SymbolOutline {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let build = ProcessInfo.processInfo.operatingSystemVersionString
             .filter { $0.isLetter || $0.isNumber }
-        return dir.appendingPathComponent("symbol-strokes-v1-\(build).plist")
+        return dir.appendingPathComponent("symbol-strokes-v2-\(build).plist")
     }
 
     /// Each stroke as flat numbers: width, start, end, point count, then the points.
@@ -128,10 +128,10 @@ enum SymbolOutline {
 
     static func trace(_ name: String, side: CGFloat, priority: TaskPriority) async -> Traced? {
         guard side > 0, let image = await MainActor.run(body: { render(name, side: side) }) else { return nil }
-        return await Task.detached(priority: priority) { strokes(in: image) }.value
+        return await Task.detached(priority: priority) { strokes(in: image, name: name) }.value
     }
 
-    nonisolated static func strokes(in image: CGImage) -> Traced? {
+    nonisolated static func strokes(in image: CGImage, name: String) -> Traced? {
         let w = image.width, h = image.height
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return nil }
@@ -141,7 +141,8 @@ enum SymbolOutline {
         // The symbol's square sits inside the padding; strokes are measured against it.
         let side = CGFloat(w) / (1 + padding * 2)
         let strokes = StrokeExtractor.strokes(ink: ink, width: w, height: h,
-                                              origin: CGPoint(x: side * padding, y: side * padding), side: side)
+                                              origin: CGPoint(x: side * padding, y: side * padding), side: side,
+                                              name: name)
         return strokes.isEmpty ? nil : Traced(strokes: strokes)
     }
 }
