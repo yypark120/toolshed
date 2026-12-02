@@ -35,9 +35,9 @@ struct ToolIcon: View {
     var size: CGFloat = 34
     /// Hovered or selected: the sheen brightens.
     var active = false
-    /// Bump to play a small hop of the symbol: layer by layer and a little slower than the
-    /// system default, so it reads as a nudge rather than a bounce.
-    var bounce = 0
+    /// Draw the symbol in, stroke by stroke, when the icon first appears (tool page headers).
+    var drawsIn = false
+    @State private var erased = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
@@ -46,7 +46,7 @@ struct ToolIcon: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.18), radius: size * 0.02, y: size * 0.015)
-            .symbolEffect(.bounce.up.byLayer, options: .speed(0.75), value: bounce)
+            .symbolEffect(.drawOff.byLayer, options: .speed(0.9), isActive: erased)
             .frame(width: size, height: size)
             .background {
                 shape.fill(tool.category.gradient)
@@ -57,6 +57,12 @@ struct ToolIcon: View {
             .overlay { shape.strokeBorder(.white.opacity(0.25), lineWidth: max(0.5, size / 120)) }
             .shadow(color: .black.opacity(0.22), radius: size * 0.06, y: size * 0.03)
             .animation(.easeOut(duration: 0.22), value: active)
+            .task {
+                guard drawsIn else { return }
+                erased = true
+                try? await Task.sleep(for: .milliseconds(250))
+                erased = false
+            }
     }
 }
 
@@ -70,13 +76,16 @@ struct ToolArtCard: View {
     var width: CGFloat = 220
     var height: CGFloat = 168
     @State private var hovering = false
-    @State private var hovers = 0
+    /// The corner symbol is wiped and redrawn on hover, stroke by stroke (a signature signs
+    /// itself, a gauge sweeps in). It moves with energy but eases; nothing springs.
+    @State private var erased = false
+    @State private var redraw: Task<Void, Never>?
 
     var body: some View {
         let built = ToolRegistry.isBuilt(tool.id)
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            ToolIcon(tool: tool, size: 36, bounce: hovers)
+            ToolIcon(tool: tool, size: 36, active: hovering)
             Text(tool.name)
                 .font(.system(size: 15, weight: .semibold))
                 .lineLimit(1)
@@ -100,10 +109,13 @@ struct ToolArtCard: View {
         .background(alignment: .bottomTrailing) {
             Image(systemName: tool.symbol)
                 .font(.system(size: height * 0.5, weight: .medium))
-                .foregroundStyle(.white.opacity(hovering ? 0.22 : 0.15))
-                .rotationEffect(.degrees(-8))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.white.opacity(hovering ? 0.34 : 0.15))
+                .symbolEffect(.drawOff.byLayer, options: .speed(1.1), isActive: erased)
+                .rotationEffect(.degrees(hovering ? -2 : -8))
                 .offset(x: height * 0.1, y: height * 0.12)
-                .scaleEffect(hovering ? 1.06 : 1, anchor: .bottomTrailing)
+                .scaleEffect(hovering ? 1.1 : 1, anchor: .bottomTrailing)
+                .animation(.easeInOut(duration: 0.45), value: hovering)
         }
         .background {
             shape.fill(tool.category.gradient)
@@ -117,7 +129,17 @@ struct ToolArtCard: View {
         .shadow(color: tool.category.tint.opacity(hovering ? 0.3 : 0), radius: 12, y: 6)
         .animation(.smooth(duration: 0.25), value: hovering)
         .contentShape(shape)
-        .onHover { h in hovering = h; if h { hovers += 1 } }
+        .onHover { h in
+            hovering = h
+            guard h else { return }
+            redraw?.cancel()
+            redraw = Task {
+                erased = true
+                try? await Task.sleep(for: .milliseconds(180))
+                guard !Task.isCancelled else { return }
+                erased = false
+            }
+        }
     }
 }
 
