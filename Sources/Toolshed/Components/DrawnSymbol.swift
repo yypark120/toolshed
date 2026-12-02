@@ -50,6 +50,16 @@ enum SymbolOutline {
         return traced
     }
 
+    /// Symbols that ship with Apple's own stroke-by-stroke Draw data, which plays with more
+    /// character (a signature signs itself, a ring closes) than a traced outline. Apple has no
+    /// API to ask, so this list comes from watching every catalog symbol draw in slow motion:
+    /// run with `TOOLSHED_DRAWTEST=1` to see the grid again after a macOS update.
+    static let nativeDraw: Set<String> = [
+        "signature", "globe", "arrow.down.circle", "info.circle", "number.circle", "record.circle",
+        "number.square", "trash.square", "square.grid.3x3.square",
+        "arrow.down.right.and.arrow.up.left.square", "rectangle.dashed.and.paperclip",
+    ]
+
     // MARK: Warm-up and disk cache
 
     /// Traces every symbol the app shows, once, in the background, one at a time, so nothing
@@ -58,7 +68,7 @@ enum SymbolOutline {
     static func prepare(_ names: [String], side: CGFloat) {
         Task.detached(priority: .utility) {
             restore()
-            let missing = Set(names).filter { cached($0, side: side) == nil }
+            let missing = Set(names).subtracting(nativeDraw).filter { cached($0, side: side) == nil }
             guard !missing.isEmpty else { return }
             for name in missing.sorted() {
                 if let traced = await trace(name, side: side, priority: .utility) {
@@ -220,6 +230,7 @@ struct DrawnSymbol: View {
     @State private var outline: Double = 0
     @State private var playing = false
     @State private var side: CGFloat = 0
+    @State private var nativeCopy = false
 
     init(name: String, trigger: Int = 0, drawsOnAppear: Bool = false, lineWidth: CGFloat = 1.5,
          duration: Double = 1.1) {
@@ -235,6 +246,11 @@ struct DrawnSymbol: View {
         // Symbol and outline share one square, the same one the outline was traced in.
         ZStack {
             SymbolGlyph(name: name).opacity(symbol)
+            if nativeCopy {
+                // Apple's Draw On plays as this fresh copy appears, so the symbol underneath is
+                // never erased first (erasing is what made rings look like they snapped back).
+                SymbolGlyph(name: name).transition(.symbolEffect(.drawOn))
+            }
             if playing, let traced {
                 SymbolOutlineShape(traced: traced)
                     .trim(from: 0, to: progress)
@@ -255,7 +271,8 @@ struct DrawnSymbol: View {
     }
 
     private func play(fromBlank: Bool) async {
-        guard !playing else { return }
+        guard !playing, !nativeCopy else { return }
+        if SymbolOutline.nativeDraw.contains(name) { return await playNative(fromBlank: fromBlank) }
         traced = await SymbolOutline.load(name, side: side)
         guard traced != nil else {
             withAnimation(.easeOut(duration: 0.3)) { symbol = 1 }
@@ -273,6 +290,21 @@ struct DrawnSymbol: View {
         withAnimation(.easeOut(duration: 0.4 * Self.slowmo)) { outline = 0 }
         try? await Task.sleep(for: .seconds(0.4 * Self.slowmo))
         withTransaction(reset) { playing = false }
+    }
+
+    private func playNative(fromBlank: Bool) async {
+        let slow = Self.slowmo
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        if !fromBlank {
+            withAnimation(.easeOut(duration: 0.25 * slow)) { symbol = 0.15 }
+            try? await Task.sleep(for: .seconds(0.12 * slow))
+        }
+        withAnimation(.default) { nativeCopy = true }
+        // Long enough for any Draw On to finish; then the copy hands over to the real symbol,
+        // which is pixel-identical, so the swap can't be seen.
+        try? await Task.sleep(for: .seconds(1.6 * slow))
+        withTransaction(instant) { symbol = 1; nativeCopy = false }
     }
 }
 
