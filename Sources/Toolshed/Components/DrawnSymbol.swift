@@ -101,9 +101,13 @@ struct DrawnSymbol: View {
             if let traced {
                 let shape = SymbolOutlineShape(traced: traced)
                 shape.fill(style: FillStyle(eoFill: true)).opacity(fill)
-                shape.trim(from: 0, to: progress)
-                    .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-                    .opacity(outline)
+                // Only while drawing: a resting symbol is a single filled path, which keeps
+                // shelves of cards cheap to scroll.
+                if outline > 0 {
+                    shape.trim(from: 0, to: progress)
+                        .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+                        .opacity(outline)
+                }
             }
         }
         .task(id: name) {

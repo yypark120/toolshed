@@ -324,7 +324,7 @@ struct BlurFacesTool: View {
             withAnimation(.easeInOut(duration: 0.3)) { phase = .scanning }
             let found = (try? await offMain { try Self.detectFaces(image) }) ?? []
             try? await Task.sleep(for: .seconds(0.9))     // let the scan read as a scan
-            withAnimation(.spring(duration: 0.5)) { faces = found; phase = .found }
+            withAnimation(.smooth(duration: 0.45)) { faces = found; phase = .found }
             rendered = await renderPreview()
             try? await Task.sleep(for: .seconds(0.7))
             withAnimation(.easeInOut(duration: 0.6)) { phase = found.isEmpty ? .found : .applied }
@@ -392,12 +392,14 @@ struct BlurFacesTool: View {
     }
 }
 
-/// The photo with animated face outlines and a scanning line while faces are being found.
+/// The photo with what Vision found, in the style of the Camera and Photos apps: while it
+/// looks, a soft band of light sweeps across a slightly dimmed photo; each face it finds gets
+/// viewfinder corner brackets that settle in; once the effect is applied the brackets fade
+/// away so the result stands on its own.
 struct FacePreview: View {
     let image: CGImage
     let faces: [CGRect]
     let phase: BlurFacesTool.Phase
-    @State private var scan = false
 
     var body: some View {
         Image(decorative: image, scale: 1)
@@ -405,30 +407,75 @@ struct FacePreview: View {
             .overlay {
                 GeometryReader { geo in
                     let size = geo.size
-                    if phase == .scanning {
-                        LinearGradient(colors: [.clear, .accentColor.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 60)
-                            .offset(y: scan ? size.height - 30 : -30)
-                            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: scan)
-                            .onAppear { scan = true }
-                            .onDisappear { scan = false }
+                    ZStack(alignment: .topLeading) {
+                        Color.black.opacity(phase == .scanning ? 0.18 : 0)
+                        if phase == .scanning {
+                            ScanSweep().transition(.opacity)
+                        }
+                        ForEach(Array(faces.enumerated()), id: \.offset) { index, f in
+                            // Vision's origin is bottom-left; SwiftUI's is top-left.
+                            let r = CGRect(x: f.minX * size.width, y: (1 - f.maxY) * size.height,
+                                           width: f.width * size.width, height: f.height * size.height)
+                                .insetBy(dx: -f.width * size.width * 0.18, dy: -f.height * size.height * 0.22)
+                            FaceBrackets()
+                                .stroke(.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                                .shadow(color: .black.opacity(0.25), radius: 3)
+                                .frame(width: r.width, height: r.height)
+                                .position(x: r.midX, y: r.midY)
+                                .opacity(phase == .applied ? 0 : 1)
+                                .transition(.scale(scale: 1.12).combined(with: .opacity)
+                                    .animation(.smooth(duration: 0.4).delay(Double(index) * 0.06)))
+                        }
                     }
-                    ForEach(Array(faces.enumerated()), id: \.offset) { _, f in
-                        // Vision's origin is bottom-left; SwiftUI's is top-left.
-                        let r = CGRect(x: f.minX * size.width, y: (1 - f.maxY) * size.height,
-                                       width: f.width * size.width, height: f.height * size.height)
-                            .insetBy(dx: -f.width * size.width * 0.22, dy: -f.height * size.height * 0.3)
-                        Ellipse()
-                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.5, dash: phase == .applied ? [] : [6, 4]))
-                            .frame(width: r.width, height: r.height)
-                            .position(x: r.midX, y: r.midY)
-                            .opacity(phase == .applied ? 0.35 : 1)
-                            .transition(.scale(scale: 1.6).combined(with: .opacity))
-                    }
+                    .frame(width: size.width, height: size.height)
                 }
             }
-            .clipShape(.rect(cornerRadius: 12))
+            .clipShape(.rect(cornerRadius: 12, style: .continuous))
             .frame(maxWidth: .infinity)
+    }
+}
+
+/// A soft diagonal band of light that crosses the photo again and again. It starts and ends
+/// fully off the photo, so each pass begins without a visible jump.
+private struct ScanSweep: View {
+    @State private var start = Date()
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            GeometryReader { geo in
+                let period = 1.6
+                let t = timeline.date.timeIntervalSince(start).truncatingRemainder(dividingBy: period) / period
+                let eased = t * t * (3 - 2 * t) // smoothstep: eases in and out of each pass
+                let band = max(geo.size.width, geo.size.height) * 0.45
+                LinearGradient(colors: [.clear, .white.opacity(0.32), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: band, height: geo.size.height * 1.6)
+                    .rotationEffect(.degrees(18))
+                    .position(x: -band + (geo.size.width + band * 2) * eased, y: geo.size.height / 2)
+                    .blendMode(.plusLighter)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Four rounded corner brackets, like the Camera app's face-detection frame.
+struct FaceBrackets: Shape {
+    func path(in rect: CGRect) -> Path {
+        let side = min(rect.width, rect.height)
+        let arm = side * 0.24, radius = side * 0.12
+        var p = Path()
+        // Each corner: along one edge, around the rounded corner, along the other edge.
+        let corners: [(CGPoint, CGFloat, CGFloat)] = [
+            (CGPoint(x: rect.minX, y: rect.minY), 1, 1), (CGPoint(x: rect.maxX, y: rect.minY), -1, 1),
+            (CGPoint(x: rect.maxX, y: rect.maxY), -1, -1), (CGPoint(x: rect.minX, y: rect.maxY), 1, -1),
+        ]
+        for (c, dx, dy) in corners {
+            p.move(to: CGPoint(x: c.x, y: c.y + dy * arm))
+            p.addLine(to: CGPoint(x: c.x, y: c.y + dy * radius))
+            p.addQuadCurve(to: CGPoint(x: c.x + dx * radius, y: c.y), control: c)
+            p.addLine(to: CGPoint(x: c.x + dx * arm, y: c.y))
+        }
+        return p
     }
 }
 
