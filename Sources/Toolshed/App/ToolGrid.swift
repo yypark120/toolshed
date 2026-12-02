@@ -11,6 +11,7 @@ struct CategoryView: View {
                 .padding(32)
         }
         .navigationTitle(category.title)
+        .navigationSubtitle("\(model.catalog.tools(in: category).count) tools")
     }
 }
 
@@ -41,11 +42,12 @@ struct ToolSection: View {
 
 struct ToolCard: View {
     let tool: Tool
+    @State private var hovers = 0
 
     var body: some View {
         let built = ToolRegistry.isBuilt(tool.id)
         HStack(alignment: .top, spacing: 12) {
-            ToolIcon(tool: tool, size: 34)
+            ToolIcon(tool: tool, size: 34, bounce: hovers)
             VStack(alignment: .leading, spacing: 3) {
                 Text(tool.name).font(.headline).lineLimit(1)
                 Text(tool.summary).font(.caption).foregroundStyle(.secondary)
@@ -57,19 +59,28 @@ struct ToolCard: View {
         .opacity(built ? 1 : 0.55)
         .contentShape(.rect)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
+        // The symbol gives a small bounce on hover, like Dock and toolbar icons.
+        .onHover { if $0 { hovers += 1 } }
     }
 }
 
 struct ToolIcon: View {
     let tool: Tool
     var size: CGFloat = 34
+    var bounce = 0
 
     var body: some View {
         Image(systemName: tool.symbol)
             .font(.system(size: size * 0.46, weight: .medium))
+            .symbolEffect(.bounce, value: bounce)
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(tool.category.tint.gradient, in: .rect(cornerRadius: size * 0.28))
+            .background(tool.category.tint.gradient, in: .rect(cornerRadius: size * 0.28, style: .continuous))
+            // A thin light rim, like app icons and widgets on macOS 26.
+            .overlay {
+                RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                    .strokeBorder(.white.opacity(0.22), lineWidth: 0.5)
+            }
     }
 }
 

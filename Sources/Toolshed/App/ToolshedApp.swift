@@ -7,14 +7,16 @@ struct ToolshedApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel.shared
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
+    @AppStorage("windowGlass") private var windowGlass = WindowGlassStyle.regular
 
     var body: some Scene {
         Window("Toolshed", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 900, minHeight: 600)
-                // Translucent window: the desktop wallpaper shows through, blurred, like Finder.
-                .containerBackground(.ultraThinMaterial, for: .window)
+                // The window is real Liquid Glass: it refracts the desktop behind it.
+                .containerBackground(.clear, for: .window)
+                .background { WindowGlassBackground(style: windowGlass).ignoresSafeArea() }
         }
         .defaultSize(width: 1180, height: 780)
         .commands {
