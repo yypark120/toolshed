@@ -111,12 +111,11 @@ extension HomeView {
 struct FeatureCard: View {
     let tool: Tool
     @State private var hovering = false
-    @State private var hovers = 0
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
         VStack(spacing: 14) {
-            ToolIcon(tool: tool, size: 84, bounce: hovers)
+            ToolIcon(tool: tool, size: 84)
                 .padding(.bottom, 4)
             Text(tool.name).displayFont(44)
                 .lineLimit(1).minimumScaleFactor(0.7)
@@ -149,10 +148,10 @@ struct FeatureCard: View {
         }
         .clipShape(shape)
         .overlay { shape.strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
-        .scaleEffect(hovering ? 1.015 : 1)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: hovering)
+        .scaleEffect(hovering ? 1.008 : 1)
+        .animation(.smooth(duration: 0.3), value: hovering)
         .contentShape(shape)
-        .onHover { h in hovering = h; if h { hovers += 1 } }
+        .onHover { hovering = $0 }
     }
 }
 
