@@ -119,7 +119,7 @@ enum StrokeExtractor {
             let duration = max(drawn.map(\.end).max() ?? 0, side * 0.06)
             let begin = offset
             timed += drawn.map { var p = $0; p.start += begin; p.end += begin; return p }
-            offset = max(offset, begin + duration * 0.75)
+            offset = max(offset, begin + duration * 0.6)
         }
         fillLeftovers(&timed, ink: ink, distance: distance, w: w, h: h)
         let total = max(timed.map(\.end).max() ?? 1, 0.0001)
@@ -950,6 +950,8 @@ enum StrokeExtractor {
         // An end with a head on it: a fork (an arrow's barbs) or a fill (a solid arrowhead).
         func headAt(_ n: Int) -> Bool {
             degree[n] >= 3 || hanging[n] != nil || loose.contains { b in
+                // Only a small fill is a head; a big one (translate's solid bubble) just sits there.
+                guard max(length(b.points), b.width) < side * 0.25 else { return false }
                 let a = b.points[0], c = b.points.last!, q = nodes[n]
                 let dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy
                 let t = l2 > 0 ? min(max(((q.x - a.x) * dx + (q.y - a.y) * dy) / l2, 0), 1) : 0
@@ -1009,11 +1011,22 @@ enum StrokeExtractor {
             // An end with a fill at it (a solid arrowhead) is a head, never where the pen starts;
             // and a framed shape starts low only at a top end, not where a badge cut its border.
             let xs0 = pool.map { nodes[$0].x }, midX = ((xs0.min() ?? 0) + (xs0.max() ?? 0)) / 2
-            let free = pool.filter { n in
+            let anyFree = pool.filter { n in
                 degree[n] == 1 && !headAt(n)
                     && (!loop || (nodes[n].y < midY + (ys.max()! - ys.min()!) * 0.15 && nodes[n].x < midX))
             }
-            if let topLeft = free.min(by: { nodes[$0].y + nodes[$0].x * 0.6 < nodes[$1].y + nodes[$1].x * 0.6 }) {
+            // A much thicker line (translate's solid bubble edge) is never where the pen starts.
+            let widths = edges.map(\.width).sorted()
+            let usual = widths.isEmpty ? 0 : widths[widths.count / 2]
+            let ordinary = anyFree.filter { n in edges.filter { $0.a == n || $0.b == n }.allSatisfy { $0.width <= usual * 1.4 } }
+            func lead(_ n: Int) -> CGFloat { nodes[n].y + nodes[n].x * 0.6 }
+            // In a framed shape, a loose end only leads if it's about as near the top left as the
+            // frame itself (a slider's track end); one partway down (where translate's two
+            // bubbles meet) would start the drawing in the middle.
+            let frameLead = pool.map(lead).min() ?? 0
+            let span = max((ys.max() ?? 0) - (ys.min() ?? 0), (xs0.max() ?? 0) - (xs0.min() ?? 0))
+            let free = ordinary
+            if let topLeft = free.min(by: { lead($0) < lead($1) }), !loop || lead(topLeft) <= frameLead + span * 0.12 {
                 // An arrow's tail: a long, straight free end, drawn toward the head.
                 let longest = free.max { branch($0) < branch($1) }!
                 let (l, end) = reach(longest)
@@ -1087,7 +1100,7 @@ enum StrokeExtractor {
             func edge(_ n: Int) -> CGFloat { min(nodes[n].x - minX, nodes[n].y - minY) }
             let near = joints.filter { edge($0) < size * 0.2 }
             let starts = near.isEmpty ? Array(joints.min { edge($0) < edge($1) }.map { [$0] } ?? []) : Array(near)
-            let begin = frameEnd * 0.8
+            let begin = frameEnd * 0.7
             for n in starts { innerTime[n] = begin }
             run(&innerTime, from: begin, seeded: !starts.isEmpty)
             active = Set(edges.indices)
@@ -1173,8 +1186,15 @@ enum StrokeExtractor {
                 if abs(b.y - a.y) > abs(b.x - a.x), a.y < b.y { fill.points.reverse() }
                 result.append(fill)
             } else {
-                // A solid part of the line itself (a note's flag) fills as the pen gets there.
-                result.append(sweep(blob, from: nodes[n], at: reached))
+                let area = max(length(blob.points), 1) * blob.width
+                if area > side * side * 0.06 {
+                    // A big solid shape beside the lines (translate's second bubble) follows the
+                    // outline and fills at an unhurried pace, instead of flashing in first.
+                    result.append(sweep(blob, from: nodes[n], at: max(reached, linesEnd * 0.5), pace: 1.6))
+                } else {
+                    // A solid part of the line itself (a note's flag) fills as the pen gets there.
+                    result.append(sweep(blob, from: nodes[n], at: reached))
+                }
             }
         }
         return result

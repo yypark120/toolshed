@@ -65,7 +65,7 @@ enum SymbolOutline {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let build = ProcessInfo.processInfo.operatingSystemVersionString
             .filter { $0.isLetter || $0.isNumber }
-        return dir.appendingPathComponent("symbol-strokes-v6-\(build).plist")
+        return dir.appendingPathComponent("symbol-strokes-v7-\(build).plist")
     }
 
     /// Each stroke as flat numbers: width (negative for a square-ended fill), start, end, point
@@ -284,7 +284,12 @@ struct DrawnSymbol: View {
         }
         withTransaction(instant) { progress = 0; playing = true }
         withAnimation(.timingCurve(0.45, 0, 0.25, 1, duration: duration)) { progress = 1 }
-        try? await Task.sleep(for: .seconds(duration + 0.05))
+        // As the pen finishes, the real symbol fades up underneath, so any last sliver the
+        // strokes reach late eases in instead of popping.
+        let fade = duration * 0.2
+        try? await Task.sleep(for: .seconds(duration - fade))
+        withAnimation(.easeIn(duration: fade)) { symbol = 1 }
+        try? await Task.sleep(for: .seconds(fade + 0.05))
         // The strokes now cover the symbol; hand over to the real one.
         withTransaction(instant) { symbol = 1; playing = false; active = false }
     }
