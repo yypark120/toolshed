@@ -2,6 +2,7 @@
 # Draw-in test harness: renders symbols the way the app does, extracts their strokes with the
 # app's own StrokeExtractor, and writes a PNG of frames.
 #   Support/StrokeHarness/run.sh [--hi] name...        one strip per symbol (--hi: red = not drawn yet)
+#   Support/StrokeHarness/run.sh --plot name...       each stroke drawn in its own color, numbered
 #   Support/StrokeHarness/run.sh --all                 every catalog symbol that isn't native, in pages
 # Output goes to build/strokes/ (OUT=file.png overrides for a single run).
 set -e
