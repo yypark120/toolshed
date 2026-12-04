@@ -65,16 +65,20 @@ enum SymbolOutline {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let build = ProcessInfo.processInfo.operatingSystemVersionString
             .filter { $0.isLetter || $0.isNumber }
-        return dir.appendingPathComponent("symbol-strokes-v7-\(build).plist")
+        return dir.appendingPathComponent("symbol-strokes-v9-\(build).plist")
     }
 
     /// Each stroke as flat numbers: width (negative for a square-ended fill), start, end, point
-    /// count, then the points.
+    /// count, the points, then how many rectangles a flooding fill has and the rectangles.
     private static func encode(_ strokes: [SymbolStroke]) -> [Double] {
-        strokes.flatMap { s in
-            [Double(s.square ? -s.width : s.width), Double(s.start), Double(s.end), Double(s.points.count)]
-                + s.points.flatMap { [Double($0.x), Double($0.y)] }
+        var data: [Double] = []
+        for s in strokes {
+            data += [Double(s.square ? -s.width : s.width), Double(s.start), Double(s.end), Double(s.points.count)]
+            for p in s.points { data += [Double(p.x), Double(p.y)] }
+            data.append(Double(s.region.count))
+            for r in s.region { data += [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height)] }
         }
+        return data
     }
 
     private static func decode(_ data: [Double]) -> [SymbolStroke] {
@@ -82,13 +86,20 @@ enum SymbolOutline {
         var i = 0
         while i + 4 <= data.count {
             let count = Int(data[i + 3])
-            guard i + 4 + count * 2 <= data.count else { break }
+            guard i + 5 + count * 2 <= data.count else { break }
             let points = (0..<count).map { CGPoint(x: data[i + 4 + $0 * 2], y: data[i + 5 + $0 * 2]) }
             var stroke = SymbolStroke(points: points, width: abs(data[i]), start: data[i + 1], end: data[i + 2])
             stroke.square = data[i] < 0
+            var j = i + 4 + count * 2
+            let boxes = Int(data[j])
+            j += 1
+            guard j + boxes * 4 <= data.count else { break }
+            stroke.region = (0..<boxes).map { k in
+                CGRect(x: data[j + k * 4], y: data[j + k * 4 + 1], width: data[j + k * 4 + 2], height: data[j + k * 4 + 3])
+            }
             stroke.measure()
             strokes.append(stroke)
-            i += 4 + count * 2
+            i = j + boxes * 4
         }
         return strokes
     }
@@ -146,51 +157,6 @@ enum SymbolOutline {
                                               origin: CGPoint(x: side * padding, y: side * padding), side: side,
                                               name: name)
         return strokes.isEmpty ? nil : Traced(strokes: strokes)
-    }
-}
-
-/// Every stroke drawn up to where the pen has reached at `progress` (0...1 of the whole
-/// drawing; each stroke has its own slot within that), merged into one filled shape so
-/// overlapping strokes never stack up brighter where they cross.
-struct StrokesReveal: Shape {
-    let strokes: [SymbolStroke]
-    var progress: CGFloat
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let side = min(rect.width, rect.height)
-        let origin = CGPoint(x: rect.midX - side / 2, y: rect.midY - side / 2)
-        func place(_ p: CGPoint) -> CGPoint { CGPoint(x: origin.x + p.x * side, y: origin.y + p.y * side) }
-        var outline = Path()
-        for stroke in strokes {
-            let t = min(max((progress - stroke.start) / max(stroke.end - stroke.start, 0.0001), 0), 1)
-            guard t > 0, let first = stroke.points.first else { continue }
-            var line = Path()
-            line.move(to: place(first))
-            let reach = stroke.length * t
-            for i in 1..<stroke.points.count {
-                if stroke.lengths[i] <= reach {
-                    line.addLine(to: place(stroke.points[i]))
-                } else {
-                    // Partway along this segment.
-                    let a = stroke.points[i - 1], b = stroke.points[i]
-                    let segment = stroke.lengths[i] - stroke.lengths[i - 1]
-                    let f = segment > 0 ? (reach - stroke.lengths[i - 1]) / segment : 0
-                    line.addLine(to: place(CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)))
-                    break
-                }
-            }
-            if stroke.points.count == 2 && stroke.length < 0.02 { line.addLine(to: place(stroke.points[1])) } // a dot
-            // Normalized, so every outline winds the same way: a line drawn left to right and one
-            // drawn right to left would otherwise cancel where they overlap and leave a hole.
-            outline.addPath(line.strokedPath(StrokeStyle(lineWidth: stroke.width * side, lineCap: stroke.square ? .butt : .round,
-                                                         lineJoin: .round)).normalized(eoFill: false))
-        }
-        return outline
     }
 }
 

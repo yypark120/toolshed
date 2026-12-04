@@ -2,44 +2,14 @@ import SwiftUI
 import AppKit
 
 // Test harness: renders each symbol the way the app does, extracts strokes, and draws frames.
-// OUT=x.png ./skt [--hi] names...   (--hi: red ghost shows ink not yet drawn)
+// OUT=x.png ./skt [--hi|--plot] names...   (--hi: red ghost shows ink not yet drawn;
+// --plot: each stroke's centerline in its own color over the glyph, a dot at its start)
 
 struct SymbolGlyph: View {
     let name: String
     var body: some View {
         Image(systemName: name).resizable().fontWeight(.medium).scaledToFit()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-struct StrokesReveal: Shape {
-    let strokes: [SymbolStroke]
-    var progress: CGFloat
-    func path(in rect: CGRect) -> Path {
-        let side = min(rect.width, rect.height)
-        let origin = CGPoint(x: rect.midX - side / 2, y: rect.midY - side / 2)
-        func place(_ p: CGPoint) -> CGPoint { CGPoint(x: origin.x + p.x * side, y: origin.y + p.y * side) }
-        var outline = Path()
-        for stroke in strokes {
-            let t = min(max((progress - stroke.start) / max(stroke.end - stroke.start, 0.0001), 0), 1)
-            guard t > 0, let first = stroke.points.first else { continue }
-            var line = Path()
-            line.move(to: place(first))
-            let reach = stroke.length * t
-            for i in 1..<stroke.points.count {
-                if stroke.lengths[i] <= reach { line.addLine(to: place(stroke.points[i])) } else {
-                    let a = stroke.points[i - 1], b = stroke.points[i]
-                    let segment = stroke.lengths[i] - stroke.lengths[i - 1]
-                    let f = segment > 0 ? (reach - stroke.lengths[i - 1]) / segment : 0
-                    line.addLine(to: place(CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)))
-                    break
-                }
-            }
-            if stroke.points.count == 2 && stroke.length < 0.02 { line.addLine(to: place(stroke.points[1])) }
-            outline.addPath(line.strokedPath(StrokeStyle(lineWidth: stroke.width * side, lineCap: stroke.square ? .butt : .round,
-                                                         lineJoin: .round)).normalized(eoFill: false))
-        }
-        return outline
     }
 }
 
@@ -68,6 +38,40 @@ let padding: CGFloat = 0.05, pixels: CGFloat = 240, side: CGFloat = 94
     var args = Array(CommandLine.arguments.dropFirst())
     let hi = args.first == "--hi"
     if hi { args.removeFirst() }
+    if args.first == "--plot" {
+        args.removeFirst()
+        let colors: [Color] = [.red, .blue, .green, .orange, .purple, .pink, .teal, .brown, .cyan, .indigo, .mint, .yellow]
+        let rows = args.map { n in (n, strokes(n)) }
+        let view = VStack(alignment: .leading, spacing: 8) {
+            ForEach(rows, id: \.0) { n, s in
+                HStack {
+                    ZStack {
+                        SymbolGlyph(name: n).foregroundStyle(Color.black.opacity(0.15))
+                        Canvas { ctx, size in
+                            for (i, st) in s.enumerated() {
+                                var path = Path()
+                                path.addLines(st.points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) })
+                                let c = colors[i % colors.count]
+                                ctx.stroke(path, with: .color(c.opacity(0.8)), lineWidth: st.square ? 2 : 3)
+                                if let f = st.points.first {
+                                    ctx.fill(Path(ellipseIn: CGRect(x: f.x * size.width - 4, y: f.y * size.height - 4, width: 8, height: 8)), with: .color(c))
+                                }
+                                ctx.draw(Text("\(i)").font(.system(size: 9)).foregroundStyle(c),
+                                         at: CGPoint(x: st.points[st.points.count / 2].x * size.width + 6, y: st.points[st.points.count / 2].y * size.height))
+                            }
+                        }
+                    }.frame(width: 300, height: 300)
+                    Text(n).font(.system(size: 11))
+                }
+            }
+        }.padding(10).background(.white)
+        let r = ImageRenderer(content: view)
+        if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["OUT"] ?? "out.png"))
+        }
+        return
+    }
     let ps: [CGFloat] = (ProcessInfo.processInfo.environment["PS"] ?? (hi ? "0.15,0.3,0.45,0.6,0.75,0.9,1.0" : "0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9"))
         .split(separator: ",").map { CGFloat(Double($0)!) }
     let cell: CGFloat = hi ? 100 : 44
