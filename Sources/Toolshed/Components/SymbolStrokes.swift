@@ -56,8 +56,14 @@ struct StrokesReveal: Shape {
                 // A fill: a growing disc from where the pen met it, kept inside the patch, its edge
                 // moving at the pen's steady pace. Worked out band by band (each band's run cut to
                 // the disc's chord), so the front stays smooth.
-                let r = stroke.width / 2 * side * t
                 let c = place(first)
+                // From a seed outside the patch (a level rising from far below), the front starts
+                // at the patch's near edge, not at the seed.
+                let near: CGFloat = stroke.region.map { (b: CGRect) -> CGFloat in
+                    let x = origin.x + b.minX * side, y = origin.y + b.minY * side
+                    return hypot(max(x - c.x, 0, c.x - x - b.width * side), max(y - c.y, 0, c.y - y - b.height * side))
+                }.min() ?? 0
+                let r = near + (stroke.width / 2 * side - near) * t
                 var flood = Path()
                 for box in stroke.region {
                     let x0 = origin.x + box.minX * side, x1 = origin.x + box.maxX * side
@@ -187,6 +193,34 @@ enum StrokeExtractor {
         // How thick the symbol's lines usually are (half the pen, in pixels).
         let halves = pixelStrokes.map { ($0.width - 5) / 2 }.sorted()
         let line = halves.isEmpty ? 1 : halves[halves.count / 2]
+        // A solid body (translate's filled bubble, a badge's disc with its sign cut out) has no
+        // pen lines: what thinning finds inside it just runs round the cut-out. Its lines go, and
+        // the body floods in whole, from where the pen meets it.
+        let body = solidBodies(ink: ink, distance: distance, w: w, h: h, line: typical, side: side)
+        func inBody(_ q: CGPoint) -> Bool {
+            let x = Int(q.x.rounded()), y = Int(q.y.rounded())
+            return x >= 0 && y >= 0 && x < w && y < h && body[y * w + x]
+        }
+        pixelStrokes = pixelStrokes.flatMap { stroke -> [(points: [CGPoint], width: CGFloat)] in
+            guard stroke.points.contains(where: inBody) else { return [stroke] }
+            // Keep only the stretches outside the body, sampled finely so a cut lands at its edge.
+            var dense: [CGPoint] = [stroke.points[0]]
+            for k in stroke.points.indices.dropFirst() {
+                let a = stroke.points[k - 1], b = stroke.points[k]
+                let steps = max(Int(hypot(b.x - a.x, b.y - a.y) / 2), 1)
+                for i in 1...steps { let f = CGFloat(i) / CGFloat(steps); dense.append(CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)) }
+            }
+            // Mostly inside: it's no line at all.
+            if CGFloat(dense.filter(inBody).count) >= CGFloat(dense.count) * 0.6 { return [] }
+            // A line running on into a body (translate's outline into its solid bubble) stops at
+            // its edge; one passing through (a photo frame's edge under its hills) stays whole.
+            var lo = 0, hi = dense.count - 1
+            while lo < hi, inBody(dense[lo]) { lo += 1 }
+            while hi > lo, inBody(dense[hi]) { hi -= 1 }
+            let kept = Array(dense[lo...hi])
+            guard length(kept) > typical * 2 else { return [] }
+            return [(lo == 0 && hi == dense.count - 1 ? stroke.points : simplify(kept, epsilon: 0.8), stroke.width)]
+        }
         let parts = pixelStrokes.map { Part(points: $0.points, width: $0.width, blob: false) }
             + blobs(ink, distance, w, h, covered: pixelStrokes.map { ($0.points, $0.width, false) }, line: line)
 
@@ -211,7 +245,7 @@ enum StrokeExtractor {
                 // Floods from the point of the patch nearest where the pen meets it, far enough
                 // to reach its farthest corner.
                 let target = p.seed ?? p.points[0]
-                let seed = p.region.map { r in
+                let seed = p.level ? target : p.region.map { r in
                     CGPoint(x: min(max(target.x, r.minX + 1), r.maxX - 1), y: min(max(target.y, r.minY + 1), r.maxY - 1))
                 }.min { hypot($0.x - target.x, $0.y - target.y) < hypot($1.x - target.x, $1.y - target.y) }!
                 let reach = p.region.flatMap { r in
@@ -668,6 +702,104 @@ enum StrokeExtractor {
         return result
     }
 
+    /// Where the ink is a solid body rather than lines: everywhere a disc much wider than the
+    /// usual line fits, grown back to the ink it came from (a morphological opening), kept only
+    /// where it makes up a good-sized area, not a thick corner or joint.
+    static func solidBodies(ink: [Bool], distance: [CGFloat], w: Int, h: Int, line: CGFloat, side: CGFloat) -> [Bool] {
+        var body = [Bool](repeating: false, count: w * h)
+        let core = line * 1.6
+        guard line > 0 else { return body }
+        for i in ink.indices where distance[i] >= core {
+            let r = distance[i], cx = i % w, cy = i / w, ri = Int(r)
+            for y in max(0, cy - ri)...min(h - 1, cy + ri) {
+                for x in max(0, cx - ri)...min(w - 1, cx + ri) {
+                    let dx = CGFloat(x - cx), dy = CGFloat(y - cy)
+                    if dx * dx + dy * dy <= r * r, ink[y * w + x] { body[y * w + x] = true }
+                }
+            }
+        }
+        // Grown out over the ink around it (a badge's rim), so pieces a cut-out splits apart
+        // (the halves of a disc either side of its arrow) join up again.
+        func components(_ mask: [Bool]) -> [[Int]] {
+            var seen = [Bool](repeating: false, count: w * h), result: [[Int]] = []
+            for start in mask.indices where mask[start] && !seen[start] {
+                var stack = [start], pixels: [Int] = []
+                seen[start] = true
+                while let i = stack.popLast() {
+                    pixels.append(i)
+                    let x = i % w, y = i / w
+                    for (dx, dy) in around {
+                        let nx = x + dx, ny = y + dy
+                        guard nx >= 0, ny >= 0, nx < w, ny < h else { continue }
+                        let j = ny * w + nx
+                        if mask[j] && !seen[j] { seen[j] = true; stack.append(j) }
+                    }
+                }
+                result.append(pixels)
+            }
+            return result
+        }
+        var grown = [Bool](repeating: false, count: w * h)
+        for piece in components(body) where CGFloat(piece.count) >= side * side * 0.003 {
+            var frontier = piece
+            for i in piece { grown[i] = true }
+            for _ in 0..<Int(line * 2) {
+                var next: [Int] = []
+                for i in frontier {
+                    let x = i % w, y = i / w
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = x + dx, ny = y + dy
+                        guard nx >= 0, ny >= 0, nx < w, ny < h else { continue }
+                        let j = ny * w + nx
+                        if ink[j], !grown[j] { grown[j] = true; next.append(j) }
+                    }
+                }
+                frontier = next
+            }
+        }
+        // Kept only if it's sizable and holds a cut-out: blank space it closes in all round (a
+        // sign knocked out of it). A thick area without one (a photo's hills) stays a fill
+        // between the lines it touches.
+        var keep = [Bool](repeating: false, count: w * h)
+        for piece in components(grown) {
+            let solid = piece.filter { body[$0] }.count
+            guard CGFloat(solid) >= side * side * 0.012 else { continue }
+            let xs = piece.map { $0 % w }, ys = piece.map { $0 / w }
+            let x0 = xs.min()!, x1 = xs.max()!, y0 = ys.min()!, y1 = ys.max()!
+            let bw = x1 - x0 + 1, bh = y1 - y0 + 1
+            var open = [Bool](repeating: false, count: bw * bh)
+            var queue: [Int] = []
+            for x in 0..<bw { queue += [x, (bh - 1) * bw + x] }
+            for y in 0..<bh { queue += [y * bw, y * bw + bw - 1] }
+            while let k = queue.popLast() {
+                guard !open[k], !ink[(y0 + k / bw) * w + x0 + k % bw] else { continue }
+                open[k] = true
+                let x = k % bw, y = k / bw
+                if x > 0 { queue.append(k - 1) }
+                if x < bw - 1 { queue.append(k + 1) }
+                if y > 0 { queue.append(k - bw) }
+                if y < bh - 1 { queue.append(k + bw) }
+            }
+            let holes = (0..<(bw * bh)).filter { k in !open[k] && !ink[(y0 + k / bw) * w + x0 + k % bw] }.count
+            // Or it's a piece on its own (a badge's disc, whose sign may open out at its edge),
+            // not a thick part of something bigger.
+            var reached = Set([piece[0]]), stack = [piece[0]]
+            while let i = stack.popLast(), reached.count <= piece.count * 2 {
+                let x = i % w, y = i / w
+                for (dx, dy) in around {
+                    let nx = x + dx, ny = y + dy
+                    guard nx >= 0, ny >= 0, nx < w, ny < h else { continue }
+                    let j = ny * w + nx
+                    if ink[j], !reached.contains(j) { reached.insert(j); stack.append(j) }
+                }
+            }
+            let alone = CGFloat(piece.count) >= CGFloat(reached.count) * 0.85
+            guard CGFloat(holes) >= line * line * 3 || alone else { continue }
+            for i in piece { keep[i] = true }
+        }
+        return keep
+    }
+
     /// A patch of pixels as a few rectangles: rows taken three at a time, each run across them
     /// one rectangle, a pixel wider each side. Bands meet edge to edge, never overlapping. (The
     /// symbol's own shape trims the extra.)
@@ -720,6 +852,8 @@ enum StrokeExtractor {
         /// For a fill that floods in: its shape, in pixels, and where the pen meets it.
         var region: [CGRect] = []
         var seed: CGPoint?
+        /// Floods in as a level rising from below (a landscape filling up) rather than from a point.
+        var level = false
         /// When it draws, in pixels of pen travel from the start of the drawing.
         var start: CGFloat = 0
         var end: CGFloat = 0
@@ -915,7 +1049,14 @@ enum StrokeExtractor {
             let wide = name.hasPrefix("battery")
             let points = wide ? [CGPoint(x: b.minX - 1, y: b.midY), CGPoint(x: b.maxX + 1, y: b.midY)]
                               : [CGPoint(x: b.midX, y: b.minY - 1), CGPoint(x: b.midX, y: b.maxY + 1)]
-            parts.append(Part(points: points, width: (wide ? b.height : b.width) + 4, blob: true, square: true))
+            var whole = Part(points: points, width: (wide ? b.height : b.width) + 4, blob: true, square: true)
+            if !wide {
+                // A solid badge or shape floods in whole from the middle of its top, never wiping
+                // down with a straight edge that shows its cut-out sign as an arch first.
+                whole.region = outline(of: ink.indices.filter { label[$0] == g }, w)
+                whole.seed = CGPoint(x: b.midX, y: b.minY)
+            }
+            parts.append(whole)
             groups[g] = [parts.count - 1]
             solid.insert(g)
             _ = members
@@ -1396,7 +1537,37 @@ enum StrokeExtractor {
                 }
             }.count >= 3
         }
-        for blob in loose {
+        // The moment the pen first touches a fill, and where: the fill spreads from there, so it
+        // never shows up ahead of the line (a frame's corner) or out of nowhere.
+        func touch(_ blob: Part) -> (time: CGFloat, at: CGPoint)? {
+            guard !blob.region.isEmpty else { return nil }
+            let box = blob.region.reduce(CGRect.null) { $0.union($1) }
+            var best: (time: CGFloat, at: CGPoint)?
+            for part in result where !part.blob {
+                let reach = part.width / 2 + 1
+                guard box.insetBy(dx: -reach, dy: -reach).intersects(
+                    part.points.dropFirst().reduce(CGRect(origin: part.points[0], size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) })
+                else { continue }
+                let pace = (part.end - part.start) / max(length(part.points), 0.0001)
+                var walked: CGFloat = 0
+                for k in part.points.indices.dropFirst() {
+                    let a = part.points[k - 1], b = part.points[k]
+                    let l = hypot(b.x - a.x, b.y - a.y)
+                    let steps = max(Int(l / 2), 1)
+                    for i in 0...steps {
+                        let f = CGFloat(i) / CGFloat(steps)
+                        let q = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)
+                        let t = part.start + (walked + l * f) * pace
+                        if let best, best.time <= t { break }
+                        if gap(blob, q) <= reach { best = (t, q); break }
+                    }
+                    walked += l
+                }
+            }
+            return best
+        }
+        var rising: [(blob: Part, time: CGFloat)] = []
+        for var blob in loose {
             // A patch on its own picks up from the nearest point the pen has reached.
             let c = blob.anchor ?? CGPoint(x: (blob.points[0].x + blob.points.last!.x) / 2, y: (blob.points[0].y + blob.points.last!.y) / 2)
             let n = nodes.indices.min { hypot(nodes[$0].x - c.x, nodes[$0].y - c.y) < hypot(nodes[$1].x - c.x, nodes[$1].y - c.y) }!
@@ -1414,14 +1585,16 @@ enum StrokeExtractor {
                     }
                 }
             }
-            if surrounded(c) {
-                // A fill inside an outline (a photo's hills) rises as the outline closes, slowly,
-                // like ink soaking in, not in one blink.
+            let touched = touch(blob)
+            if let touched { reached = touched.time; blob.seed = touched.at }
+            if surrounded(c) && !blob.region.isEmpty {
+                // A fill inside an outline (a photo's hills) waits for the outline, then rises.
+                rising.append((blob, max(reached, linesEnd * 0.6)))
+            } else if surrounded(c) {
                 var fill = sweep(blob, from: nodes[n], at: max(reached, linesEnd * 0.6), pace: 2)
                 // Upright, it rises from the bottom edge the frame just drew, like a landscape.
                 let a = fill.points[0], b = fill.points.last!
                 if abs(b.y - a.y) > abs(b.x - a.x), a.y < b.y { fill.points.reverse() }
-                if fill.points.count == 2 { fill.seed = fill.points[0] }
                 result.append(fill)
             } else {
                 let area = max(length(blob.points), 1) * blob.width
@@ -1430,10 +1603,27 @@ enum StrokeExtractor {
                     // outline and fills at an unhurried pace, instead of flashing in first.
                     result.append(sweep(blob, from: nodes[n], at: max(reached, linesEnd * 0.5), pace: 1.6))
                 } else {
-                    // A solid part of the line itself (a note's flag) fills as the pen gets there.
-                    result.append(sweep(blob, from: nodes[n], at: reached))
+                    // A solid part of the line itself (a note's flag, a frame's thick corner)
+                    // spreads from where the pen touches it, as the pen gets there.
+                    result.append(sweep(blob, from: touched?.at ?? nodes[n], at: reached))
                 }
             }
+        }
+        if !rising.isEmpty {
+            // Every patch inside the outline (hills split by the lines over them) fills as one,
+            // a level rising from the bottom like water, so it never bubbles up in pieces.
+            let region = rising.flatMap(\.blob.region)
+            let box = region.reduce(CGRect.null) { $0.union($1) }
+            var fill = rising[0].blob
+            fill.region = region
+            fill.points = [CGPoint(x: box.midX, y: box.maxY), CGPoint(x: box.midX, y: box.minY)]
+            fill.width = box.width
+            fill.square = true
+            fill.level = true
+            fill.seed = CGPoint(x: box.midX, y: box.maxY + side * 4)
+            fill.start = rising.map(\.time).min()!
+            fill.end = fill.start + box.height * 2
+            result.append(fill)
         }
         return result
     }
