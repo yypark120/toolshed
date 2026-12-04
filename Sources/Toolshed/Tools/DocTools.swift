@@ -104,10 +104,13 @@ struct FillFormsTool: View {
     private func save(flatten: Bool) {
         guard let doc, let url else { return }
         NSApp.keyWindow?.makeFirstResponder(nil)   // commit the field being edited
-        message = revealAfterSaving {
-            let out = OutputPath.beside(url, suffix: flatten ? " flattened" : " filled")
-            try PDFFile.save(doc, to: out, options: flatten ? PDFDocumentWriteOption.flatten : [:])
-            return out
+        Task {
+            guard let choice = await SaveLocation.choose(for: [url]) else { return }
+            message = revealAfterSaving {
+                let out = OutputPath.beside(url, suffix: flatten ? " flattened" : " filled")
+                try PDFFile.save(doc, to: out, options: flatten ? PDFDocumentWriteOption.flatten : [:])
+                return try SaveLocation.move(out, to: choice)
+            }
         }
     }
 }
@@ -247,11 +250,40 @@ struct SignPDFTool: View {
 
     private func save() {
         guard let doc, let url else { return }
-        message = revealAfterSaving {
-            let out = OutputPath.beside(url, suffix: " signed")
-            try PDFFile.save(doc, to: out, options: PDFDocumentWriteOption.flatten)
-            return out
+        Task {
+            guard let choice = await SaveLocation.choose(for: [url]) else { return }
+            message = revealAfterSaving {
+                try SaveLocation.move(try Self.sign(doc, to: OutputPath.beside(url, suffix: " signed")), to: choice)
+            }
         }
+    }
+
+    /// Writes `doc` with every placed signature painted into the page as real content.
+    /// PDFKit's "burn in annotations" draws a crossed box for custom annotations on macOS 26,
+    /// so the pages are rebuilt instead, the same way Watermark and Page Numbers are.
+    /// The signatures stay on the open document, so Undo still works after saving.
+    @discardableResult
+    static func sign(_ doc: PDFDocument, to out: URL) throws -> URL {
+        var stamps: [Int: [ImageStampAnnotation]] = [:]
+        for i in 0..<doc.pageCount {
+            guard let page = doc.page(at: i) else { continue }
+            let found = page.annotations.compactMap { $0 as? ImageStampAnnotation }
+            if !found.isEmpty { stamps[i] = found; found.forEach(page.removeAnnotation) }
+        }
+        defer {
+            for (i, found) in stamps { found.forEach { doc.page(at: i)?.addAnnotation($0) } }
+        }
+        try PageOverlay.render(doc, pages: Set(stamps.keys), to: out) { ctx, _, i, _ in
+            guard let page = doc.page(at: i) else { return }
+            // Placements are in page space; the overlay draws in the page as it's seen.
+            let toVisible = page.transform(for: .cropBox)
+            let origin = page.bounds(for: .cropBox).applying(toVisible).standardized.origin
+            for stamp in stamps[i] ?? [] {
+                let rect = stamp.bounds.applying(toVisible).standardized.offsetBy(dx: -origin.x, dy: -origin.y)
+                ctx.draw(stamp.image, in: rect)
+            }
+        }
+        return out
     }
 
     // Signature image persistence (Application Support, never uploaded).
@@ -404,6 +436,8 @@ struct OrganizePDFTool: View {
 
     private func save() {
         guard let url else { return }
+        Task {
+        guard let choice = await SaveLocation.choose(for: [url]) else { return }
         message = revealAfterSaving {
             let out = PDFDocument()
             for item in items {
@@ -413,7 +447,8 @@ struct OrganizePDFTool: View {
             }
             let dest = OutputPath.beside(url, suffix: " organized")
             try PDFFile.save(out, to: dest)
-            return dest
+            return try SaveLocation.move(dest, to: choice)
+        }
         }
     }
 }
@@ -708,7 +743,7 @@ struct WebPageToPDFTool: View {
                 TextField("https://example.com/article", text: $link).textFieldStyle(.roundedBorder)
                     .onSubmit { Task { await run() } }
                 Toggle("Split into Letter-size pages (off = one long page)", isOn: $paginate)
-                Text("Saves to Downloads. Pages behind a login won't render, since this browser isn't signed in.")
+                Text("Pages behind a login won't render, since this browser isn't signed in.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
@@ -729,13 +764,14 @@ struct WebPageToPDFTool: View {
         var text = link.trimmingCharacters(in: .whitespaces)
         if !text.contains("://") { text = "https://" + text }
         guard let url = URL(string: text) else { error = "That isn't a valid link."; return }
+        guard let choice = await SaveLocation.choose(for: [], home: SaveLocation.downloads) else { return }
         running = true; error = nil; saved = nil
         defer { running = false }
         do {
             let (data, title) = try await WebPDFRenderer().render(url: url, paginate: paginate)
             let safe = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: " ").prefix(120)
             let out = OutputPath.named(String(safe.isEmpty ? "Web Page" : safe),
-                                       in: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0], ext: "pdf")
+                                       in: SaveLocation.folder(for: choice, home: SaveLocation.downloads), ext: "pdf")
             try data.write(to: out)
             saved = out
         } catch { self.error = error.localizedDescription }
@@ -936,9 +972,16 @@ struct ScanDocumentTool: View {
     }
 
     private func save(searchable: Bool) {
+        Task {
+            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            guard let choice = await SaveLocation.choose(for: [], home: documents) else { return }
+            write(searchable: searchable, in: SaveLocation.folder(for: choice, home: documents))
+        }
+    }
+
+    private func write(searchable: Bool, in dir: URL) {
         let doc = PDFDocument()
         for img in pages { if let p = PDFPage(image: img) { doc.insert(p, at: doc.pageCount) } }
-        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let name = "Scan \(Date.now.formatted(.iso8601.year().month().day()))"
         let out = OutputPath.named(name, in: dir, ext: "pdf")
         guard doc.write(to: out) else { return }

@@ -38,6 +38,7 @@ struct ContentView: View {
             }
         }
         .onAppear { model.openMainWindow = { openWindow(id: "main") } }
+        .sheet(isPresented: $model.showWelcome) { WelcomeView().environment(model) }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = SpotlightIndex.toolID(from: activity) { model.openTool(id: id) }
         }

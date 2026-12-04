@@ -652,7 +652,7 @@ struct DownloadVideoTool: View {
                     Picker("Format", selection: $format) { ForEach(Format.allCases, id: \.self) { Text($0.rawValue) } }
                         .pickerStyle(.segmented)
                     Toggle("Download the whole playlist if the link is one", isOn: $playlist)
-                    Text("Saves to your Downloads folder. Sites change often; if downloads start failing, run `brew upgrade yt-dlp`.")
+                    Text("Sites change often; if downloads start failing, run `brew upgrade yt-dlp`.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {
@@ -680,11 +680,12 @@ struct DownloadVideoTool: View {
     }
 
     private func download() async {
-        guard let ytdlp = Brew.path("yt-dlp") else { return }
+        guard let ytdlp = Brew.path("yt-dlp"),
+              let choice = await SaveLocation.choose(for: [], home: SaveLocation.downloads) else { return }
         running = true; error = nil
         defer { running = false }
-        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-        var args = ["--newline", "--no-progress", "-o", downloads.appendingPathComponent("%(title).150B [%(id)s].%(ext)s").path,
+        let folder = SaveLocation.folder(for: choice, home: SaveLocation.downloads)
+        var args = ["--newline", "--no-progress", "-o", folder.appendingPathComponent("%(title).150B [%(id)s].%(ext)s").path,
                     "--print", "after_move:filepath", playlist ? "--yes-playlist" : "--no-playlist"]
         if let ff = FFmpeg.path { args += ["--ffmpeg-location", ff] }
         switch format {

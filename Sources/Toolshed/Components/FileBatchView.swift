@@ -27,6 +27,8 @@ struct FileBatchView<Options: View>: View {
     @State private var selectedInput: URL?
     @State private var selectedOutput: URL?
     @Environment(\.toolName) private var toolName
+    /// Results moved to the Trash, with where each one went, so Put Back can return them.
+    @State private var trashed: [(input: URL, saved: URL, inTrash: URL)] = []
 
     /// The file shown as "Original": the one clicked in the list, or the first.
     private var shownInput: URL? { selectedInput.flatMap { files.contains($0) ? $0 : nil } ?? files.first }
@@ -92,11 +94,27 @@ struct FileBatchView<Options: View>: View {
                 BeforeAfter(input: shownInput, output: running ? nil : shownOutput, mode: preview)
             }
 
+            if !trashed.isEmpty {
+                GlassPanel {
+                    HStack {
+                        Image(systemName: "trash").foregroundStyle(.secondary)
+                        Text("Moved \(trashed.count == 1 ? "the result" : "\(trashed.count) results") to the Trash.")
+                        Spacer()
+                        Button("Put Back", action: putBack).buttonStyle(.glass)
+                    }
+                }
+            }
+
             if !outputs.isEmpty {
                 GlassPanel {
                     HStack {
                         Text("Results").font(.title3.weight(.semibold))
                         Spacer()
+                        if !trashable.isEmpty {
+                            Button(trashable.count == 1 ? "Move to Trash" : "Move All to Trash", systemImage: "trash", action: trashResults)
+                                .buttonStyle(.glass)
+                                .help("Throw away \(trashable.count == 1 ? "this result" : "these results"); the originals aren't touched")
+                        }
                         if successes.count > 1 { SendToMenu(files: successes, label: "Send All To") }
                     }
                     ForEach(outputs) { outcome in
@@ -109,7 +127,9 @@ struct FileBatchView<Options: View>: View {
                                 selectedInput = outcome.input
                             }
                     }
-                    if outputs.count > 1 { Text("Click a result to preview it.").font(.caption).foregroundStyle(.secondary) }
+                    Text(outputs.count > 1 ? "Click a result to preview it, or drag it to Finder or another app."
+                                            : "Drag the result to Finder or another app.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -169,6 +189,35 @@ struct FileBatchView<Options: View>: View {
         outputs.compactMap { if case .success(let u) = $0.result { u } else { nil } }
     }
 
+    /// Results that are new files (never an original a tool changed in place), with their inputs.
+    private var trashablePairs: [(input: URL, saved: URL)] {
+        outputs.compactMap { if case .success(let u) = $0.result, u != $0.input { ($0.input, u) } else { nil } }
+    }
+    private var trashable: [URL] { trashablePairs.map(\.saved) }
+
+    private func trashResults() {
+        var moved: [(input: URL, saved: URL, inTrash: URL)] = []
+        for (input, url) in trashablePairs {
+            var inTrash: NSURL?
+            if (try? FileManager.default.trashItem(at: url, resultingItemURL: &inTrash)) != nil, let inTrash {
+                moved.append((input, url, inTrash as URL))
+            }
+        }
+        let gone = Set(moved.map(\.saved))
+        outputs.removeAll { if case .success(let u) = $0.result { gone.contains(u) } else { false } }
+        selectedOutput = nil
+        trashed = moved
+    }
+
+    private func putBack() {
+        for (input, saved, inTrash) in trashed where !FileManager.default.fileExists(atPath: saved.path) {
+            if (try? FileManager.default.moveItem(at: inTrash, to: saved)) != nil {
+                outputs.append(FileOutcome(input: input, result: .success(saved)))
+            }
+        }
+        trashed = []
+    }
+
     private func isShown(_ o: FileOutcome) -> Bool {
         if case .success(let u) = o.result { return u == shownOutput }
         return false
@@ -226,6 +275,7 @@ struct FileBatchView<Options: View>: View {
 
         running = true
         outputs = []
+        trashed = []
         selectedOutput = nil
         current = 0
         let started = Date()
@@ -323,8 +373,15 @@ private struct OutcomeRow: View {
         HStack {
             switch outcome.result {
             case .success(let out):
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(out.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                // The icon and name are a handle: drag them out like a file in Finder.
+                HStack {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: out.path)).resizable().frame(width: 20, height: 20)
+                    Text(out.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                }
+                .draggable(out) {
+                    Label(out.lastPathComponent, systemImage: "doc")
+                        .padding(6).background(.regularMaterial, in: .rect(cornerRadius: 6))
+                }
                 Text(sizeChange(out)).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([out]) }

@@ -36,6 +36,12 @@ final class AppModel {
     var searchFocusRequest = 0
     /// Bumped by ↓ in an empty search field: moves the keyboard into the All Tools list.
     var indexFocusRequest = 0
+    /// The first-launch welcome sheet. Skipped when a developer aid opens the app on its own.
+    var showWelcome: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        return !UserDefaults.standard.bool(forKey: WelcomeView.seenKey)
+            && env["TOOLSHED_SELFTEST"] == nil && env["TOOLSHED_OPEN"] == nil && env["TOOLSHED_DRAWTEST"] == nil
+    }()
 
     /// ⌘[ : back out of a tool page.
     func goBack() { if !path.isEmpty { path.removeLast() } }

@@ -254,6 +254,26 @@ do {
     let wpdf = try WatermarkTool.watermark(f("three.pdf"), spec: WatermarkSpec(text: "SECRETMARK", logo: nil, position: .diagonal, size: 0.5, opacity: 0.3, dark: true))
     check("watermark a PDF (every page, as text)", (PDFDocument(url: wpdf)?.page(at: 2)?.string ?? "").contains("SECRETMARK"))
 
+    // Sign PDF: the signature must be real ink where it was placed, not PDFKit's crossed box.
+    textPDF(["Please sign below"], to: f("tosign.pdf"))
+    if let signDoc = PDFDocument(url: f("tosign.pdf")), let signPage = signDoc.page(at: 0) {
+        let ink = blank(200, 60) { $0.setFillColor(.black); $0.fill(CGRect(x: 0, y: 0, width: 200, height: 60)) }
+        signPage.addAnnotation(ImageStampAnnotation(image: ink, bounds: CGRect(x: 206, y: 100, width: 200, height: 60)))
+        let signedURL = try SignPDFTool.sign(signDoc, to: f("signed.pdf"))
+        if let out = PDFDocument(url: signedURL)?.page(at: 0),
+           let thumb = out.thumbnail(of: NSSize(width: 612, height: 792), for: .cropBox).cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            let scale = Double(thumb.height) / 792
+            // Top-left rows in the thumbnail: the stamp spans y 100–160 up from the bottom.
+            let top = Int((792 - 155) * scale), bottom = Int((792 - 105) * scale)
+            let inside = darkPixels(thumb, rows: top..<bottom)
+            check("sign PDF: signature is drawn where it was placed", inside > 60 * Int(scale * 100) / 2,
+                  "dark \(inside)")
+            check("sign PDF: no stamp annotation left to flatten", out.annotations.isEmpty)
+            check("sign PDF: page text kept", (out.string ?? "").contains("Please sign below"))
+        } else { check("sign PDF: saved file opens", false) }
+        check("sign PDF: signatures stay on the open document for Undo", signPage.annotations.count == 1)
+    }
+
     check("page number labels", PageNumbersTool.label(.pageOf, 2, of: 9) == "Page 2 of 9" && PageNumbersTool.label(.slash, 3, of: 4) == "3 / 4")
     let numbered = PDFDocument(url: try PageNumbersTool.apply(f("three.pdf"), spec: .init(style: .pageOf)))
     check("page numbers on every page", (numbered?.page(at: 1)?.string ?? "").contains("Page 2 of 3") && (numbered?.page(at: 2)?.string ?? "").contains("Page 3 of 3"))
