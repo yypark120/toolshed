@@ -18,8 +18,20 @@ struct SymbolStroke: Sendable {
     /// round front clipped to this shape (ink spreading from where the pen meets it), so it's
     /// never half drawn with a straight edge or a wedge.
     var region: [CGRect] = []
+    /// The ink this stroke owns (what's nearer its line than any other's), as rectangles. Its
+    /// pen is clipped to it, so a wide pen never uncovers a sliver of a neighbor (a slash beside
+    /// a speaker) before that neighbor's turn.
+    var territory: [CGRect] = [] { didSet { territoryPath = Self.shape(territory) } }
+    private(set) var territoryPath: Path?
     /// Running length along `points`, for drawing part of the stroke.
     var lengths: [CGFloat] = []
+
+    static func shape(_ boxes: [CGRect]) -> Path? {
+        guard !boxes.isEmpty else { return nil }
+        var path = Path()
+        for box in boxes { path.addRect(box) }
+        return path.normalized(eoFill: false)
+    }
 
     var length: CGFloat { lengths.last ?? 0 }
 
@@ -29,6 +41,170 @@ struct SymbolStroke: Sendable {
             if i > 0 { total += hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y) }
             return total
         }
+    }
+}
+
+/// When the ink reaches each pixel of a symbol, for drawing it in: ink spreads through the
+/// symbol's own shape from where each stroke starts, at the moment it starts, at an even pace.
+/// It can only travel through ink, so lines grow along themselves, branches open together,
+/// solid areas and cut-out signs fill as they would under a pen, and nothing shows before the
+/// ink gets there (no slivers of a neighbor uncovered by a wide pen).
+struct InkMap: Sendable {
+    let width: Int, height: Int
+    /// Where the symbol's square sits in the bitmap, and its side, in pixels.
+    let origin: CGPoint, side: CGFloat
+    /// Per pixel: 0...254, the moment the ink arrives as a share of the whole drawing; 255 for
+    /// no ink.
+    let times: [UInt8]
+
+    /// Everything the ink has reached by `progress` (0...1), as rectangles of pixel runs,
+    /// placed in a square of side `scale` at `at`.
+    func reached(_ progress: CGFloat, in rect: CGRect) -> Path {
+        let s = min(rect.width, rect.height)
+        let o = CGPoint(x: rect.midX - s / 2, y: rect.midY - s / 2)
+        let k = s / side
+        let limit = UInt8(max(0, min(254, (progress * 254).rounded(.down))))
+        var path = Path()
+        guard progress > 0 else { return path }
+        // Each run reaches half a pixel into the next row, so rows never leave a hairline seam
+        // between them when the square isn't a whole number of pixels.
+        times.withUnsafeBufferPointer { t in
+            for y in 0..<height {
+                var x = 0
+                let row = y * width
+                while x < width {
+                    guard t[row + x] <= limit else { x += 1; continue }
+                    var e = x
+                    while e + 1 < width, t[row + e + 1] <= limit { e += 1 }
+                    path.addRect(CGRect(x: o.x + (CGFloat(x) - origin.x) * k, y: o.y + (CGFloat(y) - origin.y) * k,
+                                        width: CGFloat(e - x + 1) * k, height: k * 1.5))
+                    x = e + 1
+                }
+            }
+        }
+        return path
+    }
+}
+
+/// The ink a symbol has reached at `progress`.
+struct InkReveal: Shape {
+    let map: InkMap
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path { map.reached(progress, in: rect) }
+}
+
+extension StrokeExtractor {
+    /// The symbol's ink map: the strokes' timeline (which shape first, where each starts) gives
+    /// the starting points and moments; the ink spreads from them through the symbol's shape.
+    /// `ink` is the solid ink, `soft` also takes in the soft edge round it.
+    static func inkMap(ink: [Bool], soft: [Bool], width w: Int, height h: Int, origin: CGPoint, side: CGFloat,
+                       name: String = "") -> InkMap? {
+        var parts: [Part] = [], line: CGFloat = 1
+        let strokes = strokes(ink: ink, width: w, height: h, origin: origin, side: side, name: name) { parts = $0; line = $1 }
+        guard !strokes.isEmpty, !parts.isEmpty else { return nil }
+        var time = [CGFloat](repeating: .infinity, count: w * h)
+        // A small binary heap of (time, pixel).
+        var heap: [(CGFloat, Int)] = []
+        func push(_ t: CGFloat, _ i: Int) {
+            guard t < time[i] else { return }
+            time[i] = t
+            heap.append((t, i))
+            var c = heap.count - 1
+            while c > 0 { let p = (c - 1) / 2; if heap[p].0 <= heap[c].0 { break }; heap.swapAt(p, c); c = p }
+        }
+        func pop() -> (CGFloat, Int)? {
+            guard let top = heap.first else { return nil }
+            let last = heap.removeLast()
+            if !heap.isEmpty {
+                heap[0] = last
+                var c = 0
+                while true {
+                    let l = 2 * c + 1, r = l + 1
+                    var m = c
+                    if l < heap.count, heap[l].0 < heap[m].0 { m = l }
+                    if r < heap.count, heap[r].0 < heap[m].0 { m = r }
+                    if m == c { break }
+                    heap.swapAt(m, c); c = m
+                }
+            }
+            return top
+        }
+        func snap(_ q: CGPoint) -> Int? {
+            let cx = Int(q.x.rounded()), cy = Int(q.y.rounded())
+            var best: (Int, CGFloat)?
+            for r in 0...Int(line + 4) {
+                for y in max(0, cy - r)...min(h - 1, cy + r) {
+                    for x in max(0, cx - r)...min(w - 1, cx + r) where ink[y * w + x] {
+                        let d = hypot(CGFloat(x - cx), CGFloat(y - cy))
+                        if d < best?.1 ?? .infinity { best = (y * w + x, d) }
+                    }
+                }
+                if best != nil { return best!.0 }
+            }
+            return nil
+        }
+        for part in parts {
+            if !part.region.isEmpty {
+                if part.level {
+                    // A level rising: from the patch's bottom row, all along it.
+                    let bottom = part.region.map(\.maxY).max()!
+                    for r in part.region where r.maxY >= bottom - 3 {
+                        for x in max(0, Int(r.minX))..<min(w, Int(r.maxX)) {
+                            if let i = snap(CGPoint(x: CGFloat(x), y: r.maxY - 1)) { push(part.start, i) }
+                        }
+                    }
+                } else if let i = snap(part.seed ?? part.points[0]) {
+                    push(part.start, i)
+                }
+            } else if !part.blob || part.width > line * 4 {
+                // Lines, and solid shapes swept in whole (a battery's charge), from where they start.
+                if let i = snap(part.points[0]) { push(part.start, i) }
+            }
+        }
+        // Spread through the solid ink, a pixel's width per unit of pen travel.
+        let steps: [(Int, Int, CGFloat)] = [(1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1),
+                                            (1, 1, 1.414), (1, -1, 1.414), (-1, 1, 1.414), (-1, -1, 1.414)]
+        func spread() {
+            while let (t, i) = pop() {
+                guard t <= time[i] else { continue }
+                let x = i % w, y = i / w
+                for (dx, dy, cost) in steps {
+                    let nx = x + dx, ny = y + dy
+                    guard nx >= 0, ny >= 0, nx < w, ny < h, ink[ny * w + nx] else { continue }
+                    push(t + cost, ny * w + nx)
+                }
+            }
+        }
+        spread()
+        // Ink no start reached (a speck on its own) starts when the drawing is half done.
+        let reachedTimes = time.filter { $0 < .infinity }
+        let middle = reachedTimes.isEmpty ? 0 : reachedTimes.sorted()[reachedTimes.count / 2]
+        for i in ink.indices where ink[i] && time[i] == .infinity {
+            push(middle, i)
+            spread()
+        }
+        // The soft edge round the ink comes in with the ink beside it, never on its own, so a
+        // thin gap between two shapes (a slash and the speaker it crosses) is never bridged.
+        var final = time
+        for i in soft.indices where soft[i] && !ink[i] {
+            let x = i % w, y = i / w
+            var t = CGFloat.infinity
+            for (dx, dy, _) in steps {
+                let nx = x + dx, ny = y + dy
+                guard nx >= 0, ny >= 0, nx < w, ny < h, ink[ny * w + nx] else { continue }
+                t = min(t, time[ny * w + nx])
+            }
+            final[i] = t
+        }
+        let total = max(final.filter { $0 < .infinity }.max() ?? 1, 1)
+        let times = final.map { t -> UInt8 in t == .infinity ? 255 : UInt8(min(254, max(0, t / total * 254))) }
+        return InkMap(width: w, height: h, origin: origin, side: side, times: times)
     }
 }
 
@@ -105,8 +281,14 @@ struct StrokesReveal: Shape {
             if stroke.points.count == 2 && stroke.length < 0.02 { line.addLine(to: place(stroke.points[1])) } // a dot
             // Normalized, so every outline winds the same way: a line drawn left to right and one
             // drawn right to left would otherwise cancel where they overlap and leave a hole.
-            outline.addPath(line.strokedPath(StrokeStyle(lineWidth: stroke.width * side, lineCap: stroke.square ? .butt : .round,
-                                                         lineJoin: .round)).normalized(eoFill: false))
+            let pen = line.strokedPath(StrokeStyle(lineWidth: stroke.width * side, lineCap: stroke.square ? .butt : .round,
+                                                   lineJoin: .round))
+            if let own = stroke.territoryPath {
+                let place = CGAffineTransform(a: side, b: 0, c: 0, d: side, tx: origin.x, ty: origin.y)
+                outline.addPath(pen.intersection(own.applying(place)))
+            } else {
+                outline.addPath(pen.normalized(eoFill: false))
+            }
         }
         return outline
     }
@@ -129,7 +311,7 @@ enum StrokeExtractor {
     /// `origin` and `side` map pixels into the unit square (the symbol's square in the bitmap).
     /// `name` is the symbol's name, which says which piece is a slash or a badge.
     static func strokes(ink: [Bool], width w: Int, height h: Int, origin: CGPoint, side: CGFloat,
-                        name: String = "") -> [SymbolStroke] {
+                        name: String = "", timeline: (([Part], CGFloat) -> Void)? = nil) -> [SymbolStroke] {
         guard ink.count == w * h, side > 0 else { return [] }
         let distance = distanceTransform(ink, w, h)
         var skeleton = thin(ink, w, h)
@@ -235,9 +417,12 @@ enum StrokeExtractor {
             offset = max(offset, begin + duration * 0.6)
         }
         fillLeftovers(&timed, ink: ink, distance: distance, w: w, h: h)
+        timed = timed.filter { $0.points.count >= 2 }
+        timeline?(timed, line)
+        let owned = territories(timed, ink: ink, w: w, h: h)
         let total = max(timed.map(\.end).max() ?? 1, 0.0001)
-        return timed.compactMap { p in
-            guard p.points.count >= 2 else { return nil }
+        return timed.indices.map { k in
+            let p = timed[k]
             var stroke = SymbolStroke(points: p.points.map(unit), width: p.width / side,
                                       start: p.start / total, end: max(p.end, p.start + 0.0001) / total)
             stroke.square = p.square
@@ -257,9 +442,82 @@ enum StrokeExtractor {
                     CGRect(x: (r.minX - origin.x) / side, y: (r.minY - origin.y) / side, width: r.width / side, height: r.height / side)
                 }
             }
+            if p.region.isEmpty {
+                stroke.territory = owned[k].map { r in
+                    CGRect(x: (r.minX - origin.x) / side, y: (r.minY - origin.y) / side, width: r.width / side, height: r.height / side)
+                }
+            }
             stroke.measure()
             return stroke
         }
+    }
+
+    /// Hands every ink pixel (and the soft pixel round it) to the stroke whose line is nearest;
+    /// a fill owns its own shape outright. Each stroke's share comes back as rectangles: runs
+    /// along each row, a pixel wider each side so neighbors meet without a seam, with rows that
+    /// match merged.
+    static func territories(_ parts: [Part], ink: [Bool], w: Int, h: Int) -> [[CGRect]] {
+        var owner = [Int](repeating: -1, count: w * h)
+        var best = [CGFloat](repeating: .infinity, count: w * h)
+        for (k, part) in parts.enumerated() {
+            if !part.region.isEmpty {
+                for r in part.region {
+                    for y in max(0, Int(r.minY))..<min(h, Int(r.maxY)) {
+                        for x in max(0, Int(r.minX))..<min(w, Int(r.maxX)) { owner[y * w + x] = k; best[y * w + x] = -1 }
+                    }
+                }
+                continue
+            }
+            let reach = part.width / 2 + 2
+            for i in part.points.indices {
+                let a = part.points[i], b = part.points[min(i + 1, part.points.count - 1)]
+                let x0 = max(0, Int(min(a.x, b.x) - reach)), x1 = min(w - 1, Int(max(a.x, b.x) + reach) + 1)
+                let y0 = max(0, Int(min(a.y, b.y) - reach)), y1 = min(h - 1, Int(max(a.y, b.y) + reach) + 1)
+                guard x0 <= x1, y0 <= y1 else { continue }
+                let dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy
+                for y in y0...y1 { for x in x0...x1 {
+                    let px = CGFloat(x) + 0.5, py = CGFloat(y) + 0.5
+                    let t = l2 > 0 ? min(max(((px - a.x) * dx + (py - a.y) * dy) / l2, 0), 1) : 0
+                    let d = hypot(a.x + dx * t - px, a.y + dy * t - py)
+                    let j = y * w + x
+                    if d < best[j] { best[j] = d; owner[j] = k }
+                } }
+            }
+        }
+        var result = [[CGRect]](repeating: [], count: parts.count)
+        // Runs per row, per owner; then runs identical to the row above extend it downward.
+        var open: [Int: [(x0: Int, x1: Int, y0: Int)]] = [:]
+        func close(_ k: Int, _ run: (x0: Int, x1: Int, y0: Int), _ y: Int) {
+            result[k].append(CGRect(x: run.x0 - 1, y: run.y0, width: run.x1 - run.x0 + 3, height: y - run.y0))
+        }
+        for y in 0...h {
+            var row: [Int: [(Int, Int)]] = [:]
+            if y < h {
+                var x = 0
+                while x < w {
+                    let k = owner[y * w + x]
+                    guard k >= 0 else { x += 1; continue }
+                    var e = x
+                    while e + 1 < w, owner[y * w + e + 1] == k { e += 1 }
+                    row[k, default: []].append((x, e))
+                    x = e + 1
+                }
+            }
+            var next: [Int: [(x0: Int, x1: Int, y0: Int)]] = [:]
+            for (k, runs) in open {
+                for run in runs {
+                    if let i = row[k]?.firstIndex(where: { $0.0 == run.x0 && $0.1 == run.x1 }) {
+                        next[k, default: []].append(run)
+                        row[k]!.remove(at: i)
+                    } else {
+                        close(k, run, y)
+                    }
+                }
+            }
+            for (k, runs) in row { for (a, b) in runs { next[k, default: []].append((a, b, y)) } }
+            open = next
+        }
+        return result
     }
 
     /// Widens each pen to cover all the ink nearer its line than any other, so a line is never

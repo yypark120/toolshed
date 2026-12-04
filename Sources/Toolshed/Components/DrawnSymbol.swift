@@ -2,17 +2,18 @@ import SwiftUI
 import AppKit
 import os
 
-/// A symbol's pen strokes, for drawing it in the way Apple's Draw animation does.
+/// When the pen reaches each bit of a symbol, for drawing it in the way Apple's Draw animation does.
 ///
 /// Apple's own stroke-by-stroke "Draw" data isn't readable by apps, and only some symbols have
 /// it. For the rest, Toolshed renders the symbol once and works out its strokes itself
-/// (`StrokeExtractor`: the centerline of every line, in the order a hand would draw them),
-/// about 5 ms per symbol, cached on disk.
+/// (`StrokeExtractor`: the centerline of every line, in the order a hand would draw them), then
+/// lets the ink spread through the symbol's shape from where and when each stroke starts
+/// (`InkMap`), so every bit of ink appears only once ink next to it has. Cached on disk.
 enum SymbolOutline {
-    /// A symbol's strokes in the unit square it's drawn in.
-    final class Traced: @unchecked Sendable {
-        let strokes: [SymbolStroke]
-        init(strokes: [SymbolStroke]) { self.strokes = strokes }
+    /// A symbol's ink map.
+    final class Traced: Sendable {
+        let map: InkMap
+        init(map: InkMap) { self.map = map }
     }
 
     private static let cache = OSAllocatedUnfairLock<[String: Traced]>(initialState: [:])
@@ -65,48 +66,35 @@ enum SymbolOutline {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let build = ProcessInfo.processInfo.operatingSystemVersionString
             .filter { $0.isLetter || $0.isNumber }
-        return dir.appendingPathComponent("symbol-strokes-v11-\(build).plist")
+        return dir.appendingPathComponent("symbol-ink-v13-\(build).plist")
     }
 
-    /// Each stroke as flat numbers: width (negative for a square-ended fill), start, end, point
-    /// count, the points, then how many rectangles a flooding fill has and the rectangles.
-    private static func encode(_ strokes: [SymbolStroke]) -> [Double] {
-        var data: [Double] = []
-        for s in strokes {
-            data += [Double(s.square ? -s.width : s.width), Double(s.start), Double(s.end), Double(s.points.count)]
-            for p in s.points { data += [Double(p.x), Double(p.y)] }
-            data.append(Double(s.region.count))
-            for r in s.region { data += [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height)] }
+    /// A map as bytes: width, height, origin x and y, side (each a little-endian Float32), then
+    /// one arrival time per pixel.
+    private static func encode(_ map: InkMap) -> Data {
+        var data = Data()
+        for v in [Float(map.width), Float(map.height), Float(map.origin.x), Float(map.origin.y), Float(map.side)] {
+            withUnsafeBytes(of: v.bitPattern.littleEndian) { data.append(contentsOf: $0) }
         }
+        data.append(contentsOf: map.times)
         return data
     }
 
-    private static func decode(_ data: [Double]) -> [SymbolStroke] {
-        var strokes: [SymbolStroke] = []
-        var i = 0
-        while i + 4 <= data.count {
-            let count = Int(data[i + 3])
-            guard i + 5 + count * 2 <= data.count else { break }
-            let points = (0..<count).map { CGPoint(x: data[i + 4 + $0 * 2], y: data[i + 5 + $0 * 2]) }
-            var stroke = SymbolStroke(points: points, width: abs(data[i]), start: data[i + 1], end: data[i + 2])
-            stroke.square = data[i] < 0
-            var j = i + 4 + count * 2
-            let boxes = Int(data[j])
-            j += 1
-            guard j + boxes * 4 <= data.count else { break }
-            stroke.region = (0..<boxes).map { k in
-                CGRect(x: data[j + k * 4], y: data[j + k * 4 + 1], width: data[j + k * 4 + 2], height: data[j + k * 4 + 3])
-            }
-            stroke.measure()
-            strokes.append(stroke)
-            i = j + boxes * 4
+    private static func decode(_ data: Data) -> InkMap? {
+        guard data.count >= 20 else { return nil }
+        let bytes = [UInt8](data)
+        let v = (0..<5).map { k in
+            Float(bitPattern: (0..<4).reduce(UInt32(0)) { $0 | UInt32(bytes[k * 4 + $1]) << (8 * $1) })
         }
-        return strokes
+        let w = Int(v[0]), h = Int(v[1])
+        guard w > 0, h > 0, bytes.count == 20 + w * h else { return nil }
+        return InkMap(width: w, height: h, origin: CGPoint(x: CGFloat(v[2]), y: CGFloat(v[3])),
+                      side: CGFloat(v[4]), times: Array(bytes[20...]))
     }
 
     private static func persist() {
         let all = cache.withLock { $0 }
-        let plist = all.mapValues { encode($0.strokes) }
+        let plist = all.mapValues { encode($0.map) }
         if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0) {
             try? data.write(to: diskURL, options: .atomic)
         }
@@ -115,9 +103,9 @@ enum SymbolOutline {
     private static func restore() {
         guard cache.withLock({ $0.isEmpty }),
               let data = try? Data(contentsOf: diskURL),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [Double]]
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Data]
         else { return }
-        let restored = plist.mapValues { Traced(strokes: decode($0)) }.filter { !$0.value.strokes.isEmpty }
+        let restored = plist.compactMapValues { decode($0).map(Traced.init(map:)) }
         cache.withLock { $0.merge(restored) { current, _ in current } }
     }
 
@@ -151,18 +139,19 @@ enum SymbolOutline {
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         guard let data = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         let ink = (0..<(w * h)).map { data[$0] < 128 }
+        // The soft, antialiased edge round the ink, which the spreading ink also covers.
+        let soft = (0..<(w * h)).map { data[$0] < 250 }
         // The symbol's square sits inside the padding; strokes are measured against it.
         let side = CGFloat(w) / (1 + padding * 2)
-        let strokes = StrokeExtractor.strokes(ink: ink, width: w, height: h,
-                                              origin: CGPoint(x: side * padding, y: side * padding), side: side,
-                                              name: name)
-        return strokes.isEmpty ? nil : Traced(strokes: strokes)
+        return StrokeExtractor.inkMap(ink: ink, soft: soft, width: w, height: h,
+                                      origin: CGPoint(x: side * padding, y: side * padding), side: side,
+                                      name: name).map(Traced.init(map:))
     }
 }
 
-/// A symbol that draws itself, like Apple's Draw On: solid pen strokes run along each line of
-/// the symbol in the order a hand would draw it (outer shapes first, then details), clipped to
-/// the symbol's real shape, then the real symbol takes over. Bump `trigger` to play it.
+/// A symbol that draws itself, like Apple's Draw On: ink runs along each line of the symbol in
+/// the order a hand would draw it (outer shapes first, then details), clipped to the symbol's
+/// real shape, then the real symbol takes over. Bump `trigger` to play it.
 ///
 /// At rest it's just `Image(systemName:)`, which the system draws from a cached glyph, so a
 /// shelf of cards costs nothing extra to scroll. The strokes only exist while a drawing plays,
@@ -210,7 +199,7 @@ struct DrawnSymbol: View {
                             SymbolGlyph(name: name).transition(.symbolEffect(.drawOn))
                         }
                         if playing, let traced {
-                            StrokesReveal(strokes: traced.strokes, progress: progress)
+                            InkReveal(map: traced.map, progress: progress)
                                 .mask(SymbolGlyph(name: name))
                         }
                     }
@@ -256,7 +245,7 @@ struct DrawnSymbol: View {
         try? await Task.sleep(for: .seconds(duration - fade))
         withAnimation(.easeIn(duration: fade)) { symbol = 1 }
         try? await Task.sleep(for: .seconds(fade + 0.05))
-        // The strokes now cover the symbol; hand over to the real one.
+        // The ink now covers the symbol; hand over to the real one.
         withTransaction(instant) { symbol = 1; playing = false; active = false }
     }
 
