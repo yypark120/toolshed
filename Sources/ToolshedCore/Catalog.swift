@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 public enum ToolCategory: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
     case video, audio, images, docs, text, files, mac, developer
@@ -67,6 +68,17 @@ public struct Catalog: Sendable {
     }
 
     public func tool(id: String) -> Tool? { tools.first { $0.id == id } }
+
+    /// Tools that take every one of these file types by a specific type. "Any file" tools (Zip,
+    /// Hash) are left out, so a "Send To" menu stays about the file itself.
+    public func tools(accepting types: [UTType]) -> [Tool] {
+        guard !types.isEmpty else { return [] }
+        let generic: Set<String> = ["public.item", "public.data", "public.content"]
+        return tools.filter { tool in
+            let accepts = tool.accepts.filter { !generic.contains($0) }.compactMap { UTType($0) }
+            return !accepts.isEmpty && types.allSatisfy { t in accepts.contains { t.conforms(to: $0) } }
+        }
+    }
 
     // MARK: Loading
 

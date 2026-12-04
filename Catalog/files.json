@@ -103,6 +103,26 @@
         "sort files into folders",
         "where did i download this from"
       ]
+    },
+    {
+      "id": "find-replace-files",
+      "name": "Find & Replace in Files",
+      "symbol": "doc.text.magnifyingglass",
+      "summary": "Replace text across many files in a folder at once, with a preview and undo.",
+      "accepts": ["public.folder", "public.plain-text"],
+      "keywords": ["findreplace", "replace", "rename", "search", "bulk", "batch", "everywhere", "across", "many"],
+      "objects": ["file", "folder", "text", "code", "project", "word"],
+      "excludes": ["image", "video", "audio", "pdf"],
+      "phrases": [
+        "find and replace in multiple files",
+        "replace a word in every file in a folder",
+        "search and replace across a project",
+        "change text in many files at once",
+        "bulk replace text",
+        "replace a name in all my notes",
+        "rename a variable across files",
+        "update a link in every html file"
+      ]
     }
   ]
 }

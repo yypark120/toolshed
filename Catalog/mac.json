@@ -291,6 +291,28 @@
         "invert scroll wheel",
         "turn off mouse acceleration"
       ]
+    },
+    {
+      "id": "login-items",
+      "name": "Login Items & Agents",
+      "symbol": "gearshape.2",
+      "summary": "See and switch off the apps and helpers that start at login or run in the background.",
+      "accepts": [],
+      "keywords": ["loginitem", "launchagent", "startup", "login", "background", "boot", "autostart", "agent", "daemon", "helper", "updater"],
+      "objects": ["app", "mac", "computer"],
+      "excludes": ["pdf", "image", "video"],
+      "phrases": [
+        "what runs at startup",
+        "stop apps from opening at login",
+        "remove login items",
+        "disable background apps",
+        "my mac is slow at startup",
+        "turn off launch agents",
+        "what is running in the background",
+        "stop an updater from running",
+        "manage startup programs",
+        "disable google updater"
+      ]
     }
   ]
 }

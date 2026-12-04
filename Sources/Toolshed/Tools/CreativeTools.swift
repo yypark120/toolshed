@@ -128,6 +128,27 @@ struct TranscribeTool: View {
     private func transcribe(_ url: URL) async throws {
         running = true; error = nil
         defer { running = false }
+        let transcription = try await Speech.transcribe(url, localeID: localeID)
+        text = transcription.formattedString
+        segments = transcription.segments
+        files = [url]
+    }
+
+    private func save(_ content: String, ext: String) {
+        guard let url = files.first else { return }
+        let out = OutputPath.beside(url, suffix: "", ext: ext)
+        do { try content.write(to: out, atomically: true, encoding: .utf8); NSWorkspace.shared.activateFileViewerSelecting([out]) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    static func srt(_ segments: [SFTranscriptionSegment]) -> String {
+        Subtitles.srt(Subtitles.cues(segments.map { ($0.timestamp, $0.duration, $0.substring) }))
+    }
+}
+
+/// On-device speech recognition, shared by Transcribe and Add Subtitles.
+enum Speech {
+    static func transcribe(_ url: URL, localeID: String) async throws -> SFTranscription {
         let status = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
         guard status == .authorized else {
             throw ToolError("Allow Speech Recognition for Toolshed in System Settings → Privacy & Security.")
@@ -157,35 +178,10 @@ struct TranscribeTool: View {
                 else if let result, result.isFinal { done = true; c.resume(returning: result) }
             }
         }
-        text = result.bestTranscription.formattedString
-        segments = result.bestTranscription.segments
-        files = [url]
+        return result.bestTranscription
     }
 
-    private func save(_ content: String, ext: String) {
-        guard let url = files.first else { return }
-        let out = OutputPath.beside(url, suffix: "", ext: ext)
-        do { try content.write(to: out, atomically: true, encoding: .utf8); NSWorkspace.shared.activateFileViewerSelecting([out]) }
-        catch { self.error = error.localizedDescription }
-    }
-
-    /// Groups word segments into subtitle cues of up to ~8 words / 4 seconds.
-    static func srt(_ segments: [SFTranscriptionSegment]) -> String {
-        func stamp(_ t: Double) -> String {
-            let ms = Int((t * 1000).rounded())
-            return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
-        }
-        var cues: [(Double, Double, [String])] = []
-        for s in segments {
-            if var last = cues.last, last.2.count < 8, s.timestamp + s.duration - last.0 < 4 {
-                last.1 = s.timestamp + s.duration; last.2.append(s.substring); cues[cues.count - 1] = last
-            } else {
-                cues.append((s.timestamp, s.timestamp + s.duration, [s.substring]))
-            }
-        }
-        return cues.enumerated().map { i, c in "\(i + 1)\n\(stamp(c.0)) --> \(stamp(c.1))\n\(c.2.joined(separator: " "))\n" }
-            .joined(separator: "\n")
-    }
+    static var locales: [Locale] { SFSpeechRecognizer.supportedLocales().sorted { $0.identifier < $1.identifier } }
 }
 
 // MARK: - Capture text from screen

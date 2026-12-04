@@ -116,6 +116,29 @@
         "convert aiff to wav",
         "export audio as mp3"
       ]
+    },
+    {
+      "id": "even-loudness",
+      "name": "Even Out Loudness",
+      "symbol": "dial.medium",
+      "summary": "Make files play at the same volume (LUFS normalization), and even out quiet and loud parts.",
+      "accepts": ["public.audio", "public.movie"],
+      "keywords": ["normalize", "normalise", "loudness", "volume", "level", "louder", "quieter", "quiet", "lufs", "consistent", "even", "balance"],
+      "objects": ["audio", "podcast", "episode", "voice", "recording", "video"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "normalize audio",
+        "make all my podcast episodes the same volume",
+        "the audio is too quiet",
+        "make a recording louder",
+        "even out the volume",
+        "level the audio in a video",
+        "some clips are louder than others",
+        "normalize to -16 lufs",
+        "make quiet and loud parts even",
+        "fix volume that jumps up and down",
+        "boost the volume of a video"
+      ]
     }
   ]
 }

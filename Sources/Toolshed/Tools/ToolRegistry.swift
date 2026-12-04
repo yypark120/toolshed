@@ -13,6 +13,8 @@ enum ToolRegistry {
         "remove-background": { AnyView(RemoveBackgroundTool(files: $0)) },
         "blur-faces": { AnyView(BlurFacesTool(files: $0)) },
         "color-picker": { _ in AnyView(ColorPickerTool()) },
+        "crop-images": { AnyView(CropImagesTool(files: $0)) },
+        "watermark": { AnyView(WatermarkTool(files: $0)) },
         "beautify-screenshot": { AnyView(BeautifyScreenshotTool(files: $0)) },
         "record-screen": { _ in AnyView(RecordScreenTool()) },
         "record-audio": { _ in AnyView(RecordAudioTool()) },
@@ -42,6 +44,8 @@ enum ToolRegistry {
         "excel-to-pdf": { AnyView(OfficeToPDFTool(files: $0, kind: .excel)) },
         "webpage-to-pdf": { _ in AnyView(WebPageToPDFTool()) },
         "markdown-to-pdf": { AnyView(MarkdownToPDFTool(files: $0)) },
+        "page-numbers": { AnyView(PageNumbersTool(files: $0)) },
+        "redact-pdf": { AnyView(RedactPDFTool(files: $0)) },
         // Video & audio (FFmpeg)
         "compress-video": { AnyView(CompressVideoTool(files: $0)) },
         "convert-video": { AnyView(ConvertVideoTool(files: $0)) },
@@ -57,6 +61,10 @@ enum ToolRegistry {
         "convert-audio": { AnyView(ConvertAudioTool(files: $0)) },
         "clean-audio": { AnyView(CleanAudioTool(files: $0)) },
         "download-video": { _ in AnyView(DownloadVideoTool()) },
+        "add-subtitles": { AnyView(AddSubtitlesTool(files: $0)) },
+        "stabilize-video": { AnyView(StabilizeVideoTool(files: $0)) },
+        "reverse-video": { AnyView(ReverseVideoTool(files: $0)) },
+        "even-loudness": { AnyView(EvenLoudnessTool(files: $0)) },
         // Video & audio
         "media-info": { AnyView(MediaInfoTool(files: $0)) },
         "mute-video": { AnyView(MuteVideoTool(files: $0)) },
@@ -64,6 +72,9 @@ enum ToolRegistry {
         // Text
         "extract-text": { AnyView(ExtractTextTool(files: $0)) },
         "word-counter": { _ in AnyView(WordCounterTool()) },
+        "change-case": { _ in AnyView(ChangeCaseTool()) },
+        "sort-lines": { _ in AnyView(SortLinesTool()) },
+        "find-replace-files": { AnyView(FindReplaceFilesTool(files: $0)) },
         // Files
         "qr-code": { _ in AnyView(QRCodeTool()) },
         "batch-rename": { AnyView(BatchRenameTool(files: $0)) },
@@ -101,6 +112,9 @@ enum ToolRegistry {
         "diff-checker": { _ in AnyView(DiffCheckerTool()) },
         "regex-tester": { _ in AnyView(RegexTesterTool()) },
         "coordinate-picker": { _ in AnyView(CoordinatePickerTool()) },
+        "color-converter": { _ in AnyView(ColorConverterTool()) },
+        "url-encode": { _ in AnyView(URLCodingTool()) },
+        "login-items": { _ in AnyView(LoginItemsTool()) },
     ]
 
     static func view(for id: String, files: [URL]) -> AnyView? { builders[id].map { $0(files) } }

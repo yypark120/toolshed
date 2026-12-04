@@ -26,6 +26,7 @@ struct FileBatchView<Options: View>: View {
     @State private var isTargeted = false
     @State private var selectedInput: URL?
     @State private var selectedOutput: URL?
+    @Environment(\.toolName) private var toolName
 
     /// The file shown as "Original": the one clicked in the list, or the first.
     private var shownInput: URL? { selectedInput.flatMap { files.contains($0) ? $0 : nil } ?? files.first }
@@ -92,7 +93,12 @@ struct FileBatchView<Options: View>: View {
             }
 
             if !outputs.isEmpty {
-                GlassPanel(title: "Results") {
+                GlassPanel {
+                    HStack {
+                        Text("Results").font(.title3.weight(.semibold))
+                        Spacer()
+                        if successes.count > 1 { SendToMenu(files: successes, label: "Send All To") }
+                    }
                     ForEach(outputs) { outcome in
                         OutcomeRow(outcome: outcome)
                             .padding(.vertical, 2).padding(.horizontal, 6)
@@ -110,7 +116,7 @@ struct FileBatchView<Options: View>: View {
         .task {
             // Developer self-test (TOOLSHED_SELFTEST_RUN): press the main button by itself.
             guard !files.isEmpty, AutoRunHook.shouldRun() else { return }
-            job = Task { await run(); AutoRunHook.report(outputs) }
+            job = Task { await run(asking: false); AutoRunHook.report(outputs) }
         }
     }
 
@@ -159,6 +165,10 @@ struct FileBatchView<Options: View>: View {
         }
     }
 
+    private var successes: [URL] {
+        outputs.compactMap { if case .success(let u) = $0.result { u } else { nil } }
+    }
+
     private func isShown(_ o: FileOutcome) -> Bool {
         if case .success(let u) = o.result { return u == shownOutput }
         return false
@@ -196,31 +206,54 @@ struct FileBatchView<Options: View>: View {
     /// Runs one unit of work with progress reporting wired to the bar above.
     private func tracked<T>(_ work: () async throws -> T) async throws -> T {
         progress = nil
-        let update: @Sendable (Double) -> Void = { p in Task { @MainActor in progress = p } }
+        JobActivity.report(nil)
+        let update: @Sendable (Double) -> Void = { p in Task { @MainActor in progress = p; JobActivity.report(p) } }
         return try await JobProgress.$report.withValue(update) { try await work() }
     }
 
-    private func run() async {
+    /// `asking: false` skips the "where to save" sheet (the developer self-test runs unattended).
+    private func run(asking: Bool = true) async {
+        // Work from a snapshot: the list can't change mid-run, and the first file is always there.
+        let inputs = files
+        guard let first = inputs.first else { return }
+        let destination: SaveLocation.Choice
+        if asking {
+            guard let picked = await SaveLocation.choose(for: inputs) else { job = nil; return }
+            destination = picked
+        } else {
+            destination = .besideOriginals
+        }
+
         running = true
         outputs = []
         selectedOutput = nil
         current = 0
-        defer { running = false; progress = nil; job = nil }
+        let started = Date()
+        var stopped = false
+        JobActivity.begin()
+        defer {
+            running = false; progress = nil; job = nil
+            let failed = outputs.filter { if case .failure = $0.result { true } else { false } }.count
+            JobActivity.end(tool: toolName, saved: successes, failed: failed - (stopped ? 1 : 0),
+                            cancelled: stopped || Task.isCancelled, started: started)
+        }
         let cancelled = FileOutcome.cancelled
-        // Work from a snapshot: the list can't change mid-run, and the first file is always there.
-        let inputs = files
-        guard let first = inputs.first else { return }
+        /// Runs one unit and moves its result to the chosen folder.
+        func produce(_ input: URL, _ work: () async throws -> URL) async throws -> URL {
+            let out = try await tracked(work)
+            return try SaveLocation.place(out, from: input, in: destination)
+        }
         switch mode {
         case .combine:
-            do { outputs = [FileOutcome(input: first, result: .success(try await tracked { try await combine(inputs) }))] }
-            catch is CancellationError { outputs = [FileOutcome(input: first, result: .failure(cancelled))] }
+            do { outputs = [FileOutcome(input: first, result: .success(try await produce(first) { try await combine(inputs) }))] }
+            catch is CancellationError { stopped = true; outputs = [FileOutcome(input: first, result: .failure(cancelled))] }
             catch { outputs = [FileOutcome(input: first, result: .failure(error))] }
         case .each:
             for (i, url) in inputs.enumerated() {
                 current = i
                 if Task.isCancelled { break }
-                do { outputs.append(FileOutcome(input: url, result: .success(try await tracked { try await process(url) }))) }
-                catch is CancellationError { outputs.append(FileOutcome(input: url, result: .failure(cancelled))); break }
+                do { outputs.append(FileOutcome(input: url, result: .success(try await produce(url) { try await process(url) }))) }
+                catch is CancellationError { stopped = true; outputs.append(FileOutcome(input: url, result: .failure(cancelled))); break }
                 catch { outputs.append(FileOutcome(input: url, result: .failure(error))) }
             }
         }
@@ -244,6 +277,37 @@ enum AutoRunHook {
     static var report: ([FileOutcome]) -> Void = { _ in }
 }
 
+/// Hands results straight to another tool ("screen recording → trim → compress → GIF").
+/// The app fills these in at launch, since components can't see the catalog.
+@MainActor
+enum SendTo {
+    struct Target: Identifiable { let id: String; let name: String; let symbol: String }
+    static var targets: ([URL]) -> [Target] = { _ in [] }
+    static var open: (String, [URL]) -> Void = { _, _ in }
+}
+
+struct SendToMenu: View {
+    let files: [URL]
+    var label = "Send To"
+
+    var body: some View {
+        let targets = SendTo.targets(files)
+        if !targets.isEmpty {
+            Menu {
+                ForEach(targets) { t in
+                    Button { SendTo.open(t.id, files) } label: { Label(t.name, systemImage: t.symbol) }
+                }
+            } label: {
+                Label(label, systemImage: "arrow.turn.up.right")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.glass)
+            .fixedSize()
+            .help("Open \(files.count == 1 ? "this file" : "these files") in another tool")
+        }
+    }
+}
+
 struct FileOutcome: Identifiable {
     static let cancelled = ToolError("Cancelled")
     let id = UUID()
@@ -265,6 +329,7 @@ private struct OutcomeRow: View {
                 Spacer()
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([out]) }
                     .buttonStyle(.glass)
+                SendToMenu(files: [out])
             case .failure(let error):
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 Text(input.lastPathComponent).lineLimit(1)

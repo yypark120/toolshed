@@ -7,7 +7,7 @@
       "symbol": "waveform.and.mic",
       "summary": "Turn speech in audio or video into text or subtitles (.srt), on-device.",
       "accepts": ["public.audio", "public.movie"],
-      "keywords": ["transcribe", "text", "write", "dictate", "subtitle", "notes", "words"],
+      "keywords": ["transcribe", "text", "write", "dictate", "notes", "words"],
       "objects": ["audio", "video", "recording", "voicememo", "meeting", "lecture", "podcast", "interview", "voice"],
       "excludes": ["pdf", "image", "screen", "speak"],
       "phrases": [
@@ -18,8 +18,8 @@
         "convert speech to text",
         "write out what was said in a podcast",
         "transcribe a voice memo",
-        "make subtitles from a video",
-        "generate captions for a video",
+        "transcribe a video into text",
+        "get a written transcript to read",
         "transcribe a lecture",
         "transcribe an interview",
         "what did they say in this recording"
@@ -129,6 +129,50 @@
         "count sentences and paragraphs",
         "how long will this take to read",
         "count letters in text"
+      ]
+    },
+    {
+      "id": "change-case",
+      "name": "Change Case",
+      "symbol": "textformat",
+      "summary": "UPPERCASE, lowercase, Title Case, Sentence case, camelCase, snake_case and more.",
+      "accepts": [],
+      "keywords": ["uppercase", "lowercase", "titlecase", "case", "capitalize", "capitals", "caps", "camelcase", "snakecase", "kebabcase", "sentence"],
+      "objects": ["text", "title", "heading", "variable"],
+      "excludes": ["pdf", "image", "video", "file"],
+      "phrases": [
+        "change text to uppercase",
+        "make this lowercase",
+        "convert to title case",
+        "capitalize every word",
+        "fix all caps text",
+        "sentence case",
+        "convert to camelcase",
+        "snake case a variable name",
+        "kebab case",
+        "turn off caps lock text"
+      ]
+    },
+    {
+      "id": "sort-lines",
+      "name": "Sort & Dedupe Lines",
+      "symbol": "arrow.up.arrow.down.square",
+      "summary": "Sort a list A–Z, by number or length, shuffle it, and remove duplicate or empty lines.",
+      "accepts": [],
+      "keywords": ["sort", "alphabetize", "alphabetical", "order", "shuffle", "randomize", "unique", "dedupe", "duplicate", "lines"],
+      "objects": ["line", "list", "text", "names", "emails"],
+      "excludes": ["image", "photo", "file", "folder", "pdf", "video"],
+      "phrases": [
+        "sort lines alphabetically",
+        "alphabetize a list",
+        "remove duplicate lines",
+        "dedupe a list of emails",
+        "shuffle a list",
+        "randomize the order of names",
+        "remove empty lines",
+        "sort numbers in order",
+        "get unique lines from a list",
+        "reverse the order of lines"
       ]
     }
   ]

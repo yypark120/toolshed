@@ -33,7 +33,7 @@ struct ToolPage: View {
                 if let loaded, loaded.key == visitKey {
                     if let view = ToolRegistry.view(for: tool.id, files: loaded.files) {
                         // A fresh identity per visit, so the tool's own state starts clean too.
-                        view.id(visitKey)
+                        view.id(visitKey).environment(\.toolName, tool.name)
                     } else {
                         NotBuiltView(tool: tool)
                     }
@@ -44,6 +44,14 @@ struct ToolPage: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle(tool.name)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                let pinned = model.isPinned(tool)
+                Button(pinned ? "Unpin from Quick Start" : "Pin to Quick Start",
+                       systemImage: pinned ? "pin.fill" : "pin") { model.togglePin(tool) }
+                    .help(pinned ? "Remove from Quick Start" : "Add to Quick Start on the home page")
+            }
+        }
         .task(id: visitKey) { loaded = (visitKey, model.takePendingFiles(for: tool.id)) }
     }
 }

@@ -8,6 +8,9 @@ struct SetupView: View {
     @Environment(AppModel.self) private var model
     @State private var loginItem = LoginItem.shared
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
+    @AppStorage(JobActivity.notifyKey) private var notifyWhenDone = true
+    @AppStorage(SaveLocation.askKey) private var askWhereToSave = true
+    @AppStorage(SaveLocation.folderKey) private var saveFolder = ""
     @State private var spotlightMessage: String?
     @State private var installing: String?
     @State private var installError: String?
@@ -38,7 +41,7 @@ struct SetupView: View {
                    isGranted: { CGPreflightScreenCaptureAccess() }),
         Permission(id: "mic", name: "Microphone", usedBy: "Record Audio, Record Screen with mic", pane: "Privacy_Microphone",
                    isGranted: { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }),
-        Permission(id: "speech", name: "Speech Recognition", usedBy: "Transcribe", pane: "Privacy_SpeechRecognition",
+        Permission(id: "speech", name: "Speech Recognition", usedBy: "Transcribe, Add Subtitles", pane: "Privacy_SpeechRecognition",
                    isGranted: { SFSpeechRecognizer.authorizationStatus() == .authorized }),
         Permission(id: "ax", name: "Accessibility", usedBy: "Clean Keyboard, Mouse Fixes", pane: "Privacy_Accessibility",
                    isGranted: { AXIsProcessTrusted() }),
@@ -61,6 +64,28 @@ struct SetupView: View {
                     Text("Show Toolshed in the menu bar")
                     Text("Clipboard History and Mouse Fixes only work while Toolshed is running, so launching at login keeps them on.")
                 }
+            }
+
+            Section {
+                Toggle(isOn: $askWhereToSave) {
+                    Text("Ask where to save each time")
+                    Text("Shows the save sheet when you run a tool. Turn it off to always use the location below.")
+                }
+                LabeledContent {
+                    HStack {
+                        if !saveFolder.isEmpty { Button("Next to Originals") { saveFolder = "" } }
+                        Button("Choose…", action: chooseSaveFolder)
+                    }
+                } label: {
+                    Text("Default location")
+                    Text(saveFolder.isEmpty ? "Next to the original files" : FileManager.default.displayName(atPath: saveFolder))
+                }
+                Toggle(isOn: $notifyWhenDone) {
+                    Text("Notify me when a long job finishes")
+                    Text("Only when Toolshed is in the background. The Dock icon shows progress while a job runs.")
+                }
+            } header: {
+                Text("Results")
             }
 
             Section("Spotlight") {
@@ -135,6 +160,23 @@ struct SetupView: View {
                     Text("Searches that found nothing are logged on this Mac, so the phrase list can be improved.")
                 }
             }
+
+            Section {
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Toolshed").font(.headline)
+                        Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–") · \(model.catalog.tools.count) tools")
+                            .foregroundStyle(.secondary)
+                        Text("Developed by John (Yohan) Park · 2026").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Link("Source on GitHub", destination: URL(string: "https://github.com/yypark120/toolshed")!)
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("About")
+            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
@@ -159,6 +201,15 @@ struct SetupView: View {
                     .foregroundStyle(ok ? .green : missingColor)
             }
         }
+    }
+
+    private func chooseSaveFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Use This Folder"
+        if panel.runModal() == .OK, let url = panel.url { saveFolder = url.path }
     }
 
     private func install(_ p: Package) async {

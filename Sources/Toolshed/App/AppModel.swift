@@ -34,7 +34,14 @@ final class AppModel {
     /// Changes on every open so a tool page reloads even when it's already showing.
     var pageToken = UUID()
     var searchFocusRequest = 0
+    /// Bumped by ↓ in an empty search field: moves the keyboard into the All Tools list.
+    var indexFocusRequest = 0
+
+    /// ⌘[ : back out of a tool page.
+    func goBack() { if !path.isEmpty { path.removeLast() } }
     private(set) var recentIDs: [String]
+    /// Tools you pinned to Quick Start, in the order you pinned them.
+    private(set) var pinnedIDs: [String] = UserDefaults.standard.stringArray(forKey: "pinnedTools") ?? []
     /// Captured from SwiftUI so AppKit code (menu bar, Spotlight, services) can reopen the window.
     var openMainWindow: (() -> Void)?
 
@@ -45,6 +52,14 @@ final class AppModel {
         self.catalog = catalog
         engine = IntentSearch(catalog: catalog)
         recentIDs = UserDefaults.standard.stringArray(forKey: "recentTools") ?? []
+        SendTo.targets = { [catalog] files in Self.sendTargets(for: files, in: catalog) }
+        SendTo.open = { id, files in AppModel.shared.openTool(id: id, files: files) }
+    }
+
+    nonisolated static func sendTargets(for files: [URL], in catalog: Catalog) -> [SendTo.Target] {
+        let types = files.compactMap { try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType }
+        guard types.count == files.count else { return [] }
+        return catalog.tools(accepting: types).map { SendTo.Target(id: $0.id, name: $0.name, symbol: $0.symbol) }
     }
 
     var droppedTypes: [UTType] {
@@ -56,6 +71,14 @@ final class AppModel {
     }
 
     var recentTools: [Tool] { recentIDs.compactMap(catalog.tool(id:)) }
+    var pinnedTools: [Tool] { pinnedIDs.compactMap(catalog.tool(id:)) }
+
+    func isPinned(_ tool: Tool) -> Bool { pinnedIDs.contains(tool.id) }
+
+    func togglePin(_ tool: Tool) {
+        if isPinned(tool) { pinnedIDs.removeAll { $0 == tool.id } } else { pinnedIDs.append(tool.id) }
+        UserDefaults.standard.set(pinnedIDs, forKey: "pinnedTools")
+    }
 
     func open(_ tool: Tool) {
         if !droppedFiles.isEmpty { pendingFiles[tool.id] = droppedFiles }

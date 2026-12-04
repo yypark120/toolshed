@@ -23,6 +23,18 @@ struct ToolshedApp: App {
                 Button("Find a Tool…") { model.focusSearch() }
                     .keyboardShortcut("k", modifiers: .command)
             }
+            CommandMenu("Go") {
+                Button("All Tools") { model.showMainWindow(); model.sidebarClicked(.home) }
+                    .keyboardShortcut("1", modifiers: .command)
+                ForEach(Array(ToolCategory.allCases.enumerated()), id: \.element) { i, category in
+                    Button(category.title) { model.showMainWindow(); model.sidebarClicked(.category(category)) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(i + 2)")), modifiers: .command)
+                }
+                Divider()
+                Button("Back") { model.goBack() }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .disabled(model.path.isEmpty)
+            }
             CommandGroup(after: .help) {
                 Button("Show Search Log in Finder") { SearchLog.revealInFinder() }
             }
@@ -44,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         NSApp.servicesProvider = FinderServices()
+        NotificationHandler.install()
         // Background helpers that work while Toolshed is open.
         ClipboardHistory.shared.start()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }

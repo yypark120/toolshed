@@ -1,0 +1,355 @@
+import SwiftUI
+import PDFKit
+import Vision
+import CoreText
+import UniformTypeIdentifiers
+
+// MARK: - Add page numbers
+
+struct PageNumbersTool: View {
+    enum Position: String, CaseIterable, Identifiable, Sendable {
+        case bottomCenter = "Bottom center", bottomRight = "Bottom right", bottomLeft = "Bottom left",
+             topCenter = "Top center", topRight = "Top right", topLeft = "Top left"
+        var id: String { rawValue }
+    }
+    enum Style: String, CaseIterable, Identifiable, Sendable {
+        case plain = "1", page = "Page 1", pageOf = "Page 1 of 9", slash = "1 / 9", dashes = "– 1 –"
+        var id: String { rawValue }
+    }
+    struct Spec: Sendable {
+        var position: Position = .bottomCenter
+        var style: Style = .plain
+        var start = 1
+        var skipFirst = false
+        var fontSize = 10.0
+    }
+
+    @State var files: [URL]
+    @AppStorage("PageNumbersTool.position") private var position: Position = .bottomCenter
+    @AppStorage("PageNumbersTool.style") private var style: Style = .plain
+    @AppStorage("PageNumbersTool.start") private var start = 1
+    @AppStorage("PageNumbersTool.skipFirst") private var skipFirst = false
+    @AppStorage("PageNumbersTool.fontSize") private var fontSize = 10.0
+
+    var body: some View {
+        FileBatchView(accepted: [.pdf], actionTitle: "Add Page Numbers", files: $files) {
+            Picker("Position", selection: $position) { ForEach(Position.allCases) { Text($0.rawValue).tag($0) } }
+            Picker("Style", selection: $style) { ForEach(Style.allCases) { Text($0.rawValue).tag($0) } }
+                .pickerStyle(.segmented)
+            HStack {
+                Text("Start at")
+                TextField("1", value: $start, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 60)
+                Toggle("Don't number the first page (cover)", isOn: $skipFirst).padding(.leading, 12)
+            }
+            Slider(value: $fontSize, in: 6...24, step: 1) { Text("Size \(Int(fontSize)) pt") }
+        } process: { [position, style, start, skipFirst, fontSize] url in
+            let spec = Spec(position: position, style: style, start: start, skipFirst: skipFirst, fontSize: fontSize)
+            return try await offMain { try Self.apply(url, spec: spec) }
+        }
+    }
+
+    /// The label for page `n` (already offset by the start number) of `total`.
+    nonisolated static func label(_ style: Style, _ n: Int, of total: Int) -> String {
+        switch style {
+        case .plain: "\(n)"
+        case .page: "Page \(n)"
+        case .pageOf: "Page \(n) of \(total)"
+        case .slash: "\(n) / \(total)"
+        case .dashes: "– \(n) –"
+        }
+    }
+
+    nonisolated static func apply(_ url: URL, spec: Spec) throws -> URL {
+        let doc = try PDFFile.open(url)
+        let first = spec.skipFirst ? 1 : 0
+        guard doc.pageCount > first else { throw ToolError("There are no pages to number.") }
+        // When the cover is skipped, the page after it is still "page `start`".
+        let total = doc.pageCount - first + spec.start - 1
+        let out = OutputPath.beside(url, suffix: " numbered")
+        try PageOverlay.render(doc, pages: Set(first..<doc.pageCount), to: out) { ctx, canvas, index, _ in
+            let text = label(spec.style, index - first + spec.start, of: total)
+            let line = WatermarkSpec.line(text, fontSize: spec.fontSize, dark: true)
+            var ascent: CGFloat = 0, descent: CGFloat = 0
+            let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+            let margin = max(24, min(canvas.width, canvas.height) * 0.05)
+            let x: CGFloat = switch spec.position {
+            case .bottomCenter, .topCenter: (canvas.width - width) / 2
+            case .bottomRight, .topRight: canvas.width - margin - width
+            case .bottomLeft, .topLeft: margin
+            }
+            let top = [.topCenter, .topRight, .topLeft].contains(spec.position)
+            let y = top ? canvas.height - margin * 0.75 - ascent : margin * 0.75 + descent
+            ctx.textPosition = CGPoint(x: x, y: y)
+            CTLineDraw(line, ctx)
+        }
+        return out
+    }
+}
+
+// MARK: - Redact PDF
+
+/// Draws black boxes on pages by dragging.
+final class RedactPDFView: PDFView {
+    var onBox: ((PDFPage, CGRect) -> Void)?
+    var drawing = false
+    private var start: (PDFPage, CGPoint)?
+    private var live: PDFAnnotation?
+
+    override func mouseDown(with event: NSEvent) {
+        guard drawing else { return super.mouseDown(with: event) }
+        let point = convert(event.locationInWindow, from: nil)
+        guard let page = page(for: point, nearest: true) else { return }
+        start = (page, convert(point, to: page))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard drawing, let (page, origin) = start else { return super.mouseDragged(with: event) }
+        let point = convert(convert(event.locationInWindow, from: nil), to: page)
+        let rect = CGRect(x: min(origin.x, point.x), y: min(origin.y, point.y),
+                          width: abs(point.x - origin.x), height: abs(point.y - origin.y))
+        if let live { page.removeAnnotation(live) }
+        let box = RedactPDFTool.previewBox(rect)
+        page.addAnnotation(box)
+        live = box
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard drawing, let (page, _) = start else { return super.mouseUp(with: event) }
+        if let live {
+            page.removeAnnotation(live)
+            if live.bounds.width > 3, live.bounds.height > 3 { onBox?(page, live.bounds) }
+        }
+        start = nil
+        live = nil
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if drawing { addCursorRect(bounds, cursor: .crosshair) }
+    }
+}
+
+struct RedactPagesView: NSViewRepresentable {
+    let document: PDFDocument
+    let drawing: Bool
+    let onBox: (PDFPage, CGRect) -> Void
+
+    func makeNSView(context: Context) -> RedactPDFView {
+        let view = RedactPDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.backgroundColor = .clear
+        view.document = document
+        return view
+    }
+
+    func updateNSView(_ view: RedactPDFView, context: Context) {
+        if view.document !== document { view.document = document }
+        view.onBox = onBox
+        if view.drawing != drawing { view.drawing = drawing; view.window?.invalidateCursorRects(for: view) }
+    }
+}
+
+struct RedactPDFTool: View {
+    enum Preset: String, CaseIterable, Identifiable, Sendable {
+        case emails = "Email addresses", phones = "Phone numbers", ssn = "Social Security numbers", cards = "Card numbers"
+        var id: String { rawValue }
+        var pattern: String {
+            switch self {
+            case .emails: #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#
+            case .phones: #"(?<!\d)(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?!\d)"#
+            case .ssn: #"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)"#
+            case .cards: #"(?<!\d)(?:\d[ -]?){13,16}(?!\d)"#
+            }
+        }
+    }
+    struct Mark: Hashable, Sendable { let page: Int; let rect: CGRect }
+
+    @State var files: [URL]
+    @State private var url: URL?
+    @State private var doc: PDFDocument?
+    @State private var marks: [Mark] = []
+    @State private var shown: [PDFAnnotation] = []
+    @State private var drawing = true
+    @State private var terms = ""
+    @State private var presets: Set<Preset> = []
+    @AppStorage("RedactPDFTool.searchable") private var keepSearchable = true
+    @State private var message: String?
+    @State private var saving = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            PDFPickerHeader(url: $url)
+            if doc != nil {
+                GlassPanel(title: "Find and black out") {
+                    HStack {
+                        TextField("Words or names, separated by commas", text: $terms).textFieldStyle(.roundedBorder)
+                        Button("Mark Matches") { markMatches() }.buttonStyle(.glass)
+                            .disabled(terms.trimmingCharacters(in: .whitespaces).isEmpty && presets.isEmpty)
+                    }
+                    HStack(spacing: 14) {
+                        ForEach(Preset.allCases) { p in
+                            Toggle(p.rawValue, isOn: Binding(get: { presets.contains(p) },
+                                                             set: { if $0 { presets.insert(p) } else { presets.remove(p) } }))
+                        }
+                    }
+                    if let message { Text(message).foregroundStyle(.secondary) }
+                }
+            }
+            if let doc {
+                GlassPanel {
+                    HStack {
+                        Toggle("Drag on the page to draw a box", isOn: $drawing).toggleStyle(.button)
+                        Button("Undo") { undo() }.buttonStyle(.glass).disabled(marks.isEmpty)
+                        Button("Clear") { clear() }.buttonStyle(.glass).disabled(marks.isEmpty)
+                        Text("\(marks.count) box\(marks.count == 1 ? "" : "es")").foregroundStyle(.secondary).monospacedDigit()
+                        Spacer()
+                        Toggle("Keep the rest searchable", isOn: $keepSearchable)
+                        Button(saving ? "Saving…" : "Save Redacted PDF") { Task { await save() } }
+                            .buttonStyle(.glassProminent).disabled(marks.isEmpty || saving)
+                    }
+                    Text("Pages with boxes are rebuilt as images, so the hidden text is truly gone, not just covered. Other pages stay as they are.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    RedactPagesView(document: doc, drawing: drawing) { page, rect in add(Mark(page: doc.index(for: page), rect: rect)) }
+                        .frame(minHeight: 560).clipShape(.rect(cornerRadius: 12))
+                }
+            }
+        }
+        .onAppear { if url == nil { url = files.first } }
+        .onChange(of: url, initial: true) {
+            doc = url.flatMap { PDFDocument(url: $0) }
+            marks = []; shown = []; message = nil
+        }
+    }
+
+    static func previewBox(_ rect: CGRect) -> PDFAnnotation {
+        let box = PDFAnnotation(bounds: rect, forType: .square, withProperties: nil)
+        box.color = .black
+        box.interiorColor = .black
+        return box
+    }
+
+    private func add(_ mark: Mark) {
+        guard let page = doc?.page(at: mark.page), !marks.contains(mark) else { return }
+        let box = Self.previewBox(mark.rect)
+        page.addAnnotation(box)
+        marks.append(mark); shown.append(box)
+    }
+
+    private func undo() {
+        guard !marks.isEmpty else { return }
+        marks.removeLast()
+        let box = shown.removeLast()
+        box.page?.removeAnnotation(box)
+    }
+
+    private func clear() { while !marks.isEmpty { undo() } }
+
+    private func markMatches() {
+        guard let url, let fresh = PDFDocument(url: url) else { return }
+        let words = terms.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let found = Self.find(in: fresh, terms: words, presets: presets)
+        let before = marks.count
+        found.forEach(add)
+        let added = marks.count - before
+        message = added == 0 ? "No matches found. Scanned pages need Make PDF Searchable first." : "Marked \(added) match\(added == 1 ? "" : "es")."
+    }
+
+    private func save() async {
+        guard let url else { return }
+        saving = true; defer { saving = false }
+        let marks = self.marks, searchable = keepSearchable
+        do {
+            let out = try await offMain { try Self.redact(url, marks: marks, keepSearchable: searchable) }
+            NSWorkspace.shared.activateFileViewerSelecting([out])
+            message = "Saved \(out.lastPathComponent)."
+        } catch { message = error.localizedDescription }
+    }
+
+    /// Boxes around every match of the terms (case-insensitive) and preset patterns, line by line.
+    nonisolated static func find(in doc: PDFDocument, terms: [String], presets: Set<Preset>) -> [Mark] {
+        let patterns = terms.map { NSRegularExpression.escapedPattern(for: $0) } + presets.map(\.pattern)
+        let regexes = patterns.compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+        var marks: [Mark] = []
+        for i in 0..<doc.pageCount {
+            guard let page = doc.page(at: i), let text = page.string, !text.isEmpty else { continue }
+            let ns = text as NSString
+            for regex in regexes {
+                for m in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) where m.range.length > 0 {
+                    guard let selection = page.selection(for: m.range) else { continue }
+                    for line in selection.selectionsByLine() {
+                        let r = line.bounds(for: page)
+                        if r.width > 0, r.height > 0 { marks.append(Mark(page: i, rect: r.insetBy(dx: -1.5, dy: -1.5))) }
+                    }
+                }
+            }
+        }
+        return marks
+    }
+
+    /// Rebuilds each marked page as an image with the boxes painted in, so nothing under them survives.
+    /// With `keepSearchable`, the visible text that remains is put back as an invisible OCR layer.
+    nonisolated static func redact(_ url: URL, marks: [Mark], keepSearchable: Bool, dpi: Double = 200) throws -> URL {
+        let doc = try PDFFile.open(url)
+        for (index, pageMarks) in Dictionary(grouping: marks, by: \.page) {
+            guard let page = doc.page(at: index), let ref = page.pageRef else { continue }
+            let media = page.bounds(for: .mediaBox)
+            let scale = dpi / 72
+            let w = Int(media.width * scale), h = Int(media.height * scale)
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw ToolError("Out of memory.") }
+            ctx.setFillColor(.white)
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            ctx.scaleBy(x: scale, y: scale)
+            ctx.translateBy(x: -media.minX, y: -media.minY)
+            ctx.drawPDFPage(ref)
+            ctx.setFillColor(.black)
+            for m in pageMarks { ctx.fill(m.rect) }
+            guard let image = ctx.makeImage() else { throw ToolError("Couldn't render page \(index + 1).") }
+
+            // A one-page PDF holding the flattened image (and, optionally, invisible OCR text).
+            let data = NSMutableData()
+            var box = media
+            guard let consumer = CGDataConsumer(data: data as CFMutableData),
+                  let pdf = CGContext(consumer: consumer, mediaBox: &box, nil) else { throw ToolError("Couldn't build the page.") }
+            pdf.beginPDFPage(nil)
+            pdf.draw(image, in: media)
+            if keepSearchable {
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                try VNImageRequestHandler(cgImage: image).perform([request])
+                pdf.setTextDrawingMode(.invisible)
+                for obs in request.results ?? [] {
+                    guard let text = obs.topCandidates(1).first?.string else { continue }
+                    let r = CGRect(x: media.minX + obs.boundingBox.minX * media.width, y: media.minY + obs.boundingBox.minY * media.height,
+                                   width: obs.boundingBox.width * media.width, height: obs.boundingBox.height * media.height)
+                    let font = CTFontCreateWithName("Helvetica" as CFString, max(r.height * 0.85, 1), nil)
+                    let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+                    let lineWidth = CTLineGetTypographicBounds(line, nil, nil, nil)
+                    guard lineWidth > 0 else { continue }
+                    pdf.saveGState()
+                    pdf.translateBy(x: r.minX, y: r.minY + r.height * 0.15)
+                    pdf.scaleBy(x: r.width / lineWidth, y: 1)
+                    pdf.textPosition = .zero
+                    CTLineDraw(line, pdf)
+                    pdf.restoreGState()
+                }
+            }
+            pdf.endPDFPage()
+            pdf.closePDF()
+            // Detach the page from its one-page document before moving it, so it never outlives its owner.
+            guard let single = PDFDocument(data: data as Data), let rebuilt = single.page(at: 0) else { throw ToolError("Couldn't build the page.") }
+            single.removePage(at: 0)
+            rebuilt.setBounds(page.bounds(for: .cropBox), for: .cropBox)
+            rebuilt.rotation = page.rotation
+            doc.removePage(at: index)
+            doc.insert(rebuilt, at: index)
+        }
+        // Titles and authors can repeat what was redacted; drop the document info too.
+        doc.documentAttributes = [:]
+        let out = OutputPath.beside(url, suffix: " redacted")
+        try PDFFile.save(doc, to: out)
+        return out
+    }
+}

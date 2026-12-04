@@ -420,6 +420,48 @@
         "export my notes from markdown to pdf",
         "make a pdf from a .md file"
       ]
+    },
+    {
+      "id": "page-numbers",
+      "name": "Add Page Numbers",
+      "symbol": "list.number",
+      "summary": "Number the pages of a PDF: position, style (Page 1 of 9), start number, skip the cover.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["pagenumber", "number", "numbering", "paginate", "footer", "header"],
+      "objects": ["pdf", "document", "page", "report", "thesis"],
+      "excludes": ["image", "video", "audio"],
+      "phrases": [
+        "add page numbers to a pdf",
+        "number the pages",
+        "put page numbers at the bottom",
+        "page 1 of 10 in the footer",
+        "paginate a pdf",
+        "number pages starting from 2",
+        "add page numbers but skip the cover",
+        "insert page numbers in a document"
+      ]
+    },
+    {
+      "id": "redact-pdf",
+      "name": "Redact PDF",
+      "symbol": "eye.slash",
+      "summary": "Black out names, emails and numbers for real: the text under the boxes is removed, not just covered.",
+      "accepts": ["com.adobe.pdf"],
+      "keywords": ["redact", "blackout", "hide", "conceal", "sensitive", "private", "confidential", "ssn", "personal"],
+      "objects": ["pdf", "document", "text", "name", "email", "number", "contract", "statement"],
+      "excludes": ["image", "video", "face"],
+      "phrases": [
+        "redact a pdf",
+        "black out text in a pdf",
+        "hide personal information in a document",
+        "remove my address from a pdf",
+        "blackout names in a contract",
+        "censor text in a pdf",
+        "hide my social security number",
+        "redact emails and phone numbers",
+        "cover up sensitive info before sharing",
+        "permanently remove text from a pdf"
+      ]
     }
   ]
 }

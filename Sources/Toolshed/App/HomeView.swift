@@ -3,8 +3,9 @@ import ToolshedCore
 import UniformTypeIdentifiers
 
 /// The home screen, laid out like Apple's own Mac apps: a bold title and search at the top,
-/// a System Settings-style grouped list for getting started quickly, then App Store-style
-/// shelves for each category. No marketing copy: the app just gets out of the way.
+/// a System Settings-style grouped list for getting started quickly, then every tool in a
+/// compact, sortable list. The art cards live on the category pages, where there are few
+/// enough of them to scroll smoothly.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var isDropTargeted = false
@@ -16,9 +17,11 @@ struct HomeView: View {
     private var isSearching: Bool { SearchPanel.isActive(model) }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
-            // Lazy, so only the shelves on screen exist while scrolling.
-            LazyVStack(alignment: .leading, spacing: 40) {
+            // A plain stack on purpose: the page is a few big blocks, and a lazy stack re-measures
+            // the whole All Tools block on every scroll step. Laid out once, scrolling just moves it.
+            VStack(alignment: .leading, spacing: 40) {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Toolshed").font(.system(size: 34, weight: .bold))
                     SearchPanel()
@@ -31,14 +34,15 @@ struct HomeView: View {
                     QuickStart()
                         .padding(.horizontal, 32)
 
-                    ForEach(ToolCategory.allCases) { category in
-                        ToolSection(category: category, tools: model.catalog.tools(in: category))
-                    }
+                    AllToolsList()
+                        .padding(.horizontal, 32)
                 }
             }
             .padding(.bottom, 40)
             .frame(maxWidth: 1240, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .environment(\.revealTool, { id in proxy.scrollTo(id) })
         }
         .navigationTitle("Toolshed")
         // The page shows its own title, so the toolbar doesn't repeat it (like the App Store).
@@ -76,18 +80,35 @@ struct QuickStart: View {
     var body: some View {
         let essentials = HomeView.essentialIDs.compactMap(model.catalog.tool(id:))
         let recents = Array(model.recentTools.prefix(4))
+        let pinned = model.pinnedTools
         VStack(alignment: .leading, spacing: 14) {
-            Text("Quick Start").font(.title2.bold())
+            HStack(alignment: .firstTextBaseline) {
+                Text("Quick Start").font(.title2.bold())
+                Spacer()
+                if pinned.isEmpty {
+                    Text("Right-click any tool to pin it here.").font(.callout).foregroundStyle(AppleType.gray)
+                }
+            }
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 20) { groups(recents: recents, essentials: essentials) }
-                VStack(alignment: .leading, spacing: 20) { groups(recents: recents, essentials: essentials) }
+                HStack(alignment: .top, spacing: 20) { groups(recents: recents, pinned: pinned, essentials: essentials) }
+                VStack(alignment: .leading, spacing: 20) { groups(recents: recents, pinned: pinned, essentials: essentials) }
             }
         }
     }
 
     @ViewBuilder
-    private func groups(recents: [Tool], essentials: [Tool]) -> some View {
-        if recents.isEmpty {
+    private func groups(recents: [Tool], pinned: [Tool], essentials: [Tool]) -> some View {
+        if !pinned.isEmpty {
+            // Your pins replace the built-in Essentials once you have any.
+            if recents.isEmpty {
+                GroupedList(title: "Pinned", tools: pinned).frame(minWidth: 340)
+                GroupedList(title: "Essentials",
+                            tools: Array(essentials.filter { !pinned.contains($0) }.prefix(4))).frame(minWidth: 340)
+            } else {
+                GroupedList(title: "Recent", tools: recents).frame(minWidth: 340)
+                GroupedList(title: "Pinned", tools: pinned).frame(minWidth: 340)
+            }
+        } else if recents.isEmpty {
             // No history yet: show the essentials across both columns.
             let half = (essentials.count + 1) / 2
             GroupedList(title: "Essentials", tools: Array(essentials.prefix(half))).frame(minWidth: 340)
@@ -118,6 +139,7 @@ struct GroupedList: View {
                 ForEach(Array(tools.enumerated()), id: \.element.id) { index, tool in
                     if index > 0 { Divider().padding(.leading, 48) }
                     SettingsRow(tool: tool) { model.open(tool) }
+                        .contextMenu { PinButton(tool: tool) }
                 }
             }
             .padding(4)
@@ -140,7 +162,7 @@ struct SettingsRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 ToolIcon(tool: tool, size: 28, active: hovering)
-                Text(tool.name).font(.body)
+                Text(tool.name).font(.body).lineLimit(1)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
@@ -155,6 +177,242 @@ struct SettingsRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
+    }
+}
+
+// MARK: - All tools
+
+/// Every tool as a quiet index: sorted A–Z or grouped by category, and filterable by category.
+struct AllToolsList: View {
+    enum Order: String, CaseIterable { case category = "By Category", name = "A–Z" }
+    @Environment(AppModel.self) private var model
+    @AppStorage("AllTools.order") private var order: Order = .category
+    @AppStorage("AllTools.filter") private var filter = ""
+    /// Which grid the keyboard should move into (the A–Z list is one grid; By Category is one per category).
+    @State private var keyboardTarget: ToolIndex.Entry?
+
+    private var categories: [ToolCategory] {
+        ToolCategory(rawValue: filter).map { [$0] } ?? ToolCategory.allCases
+    }
+
+    var body: some View {
+        let shown = model.catalog.tools.filter { categories.contains($0.category) }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("All Tools").font(.title2.bold())
+                Text("\(shown.count)").font(.title3).foregroundStyle(AppleType.gray).monospacedDigit()
+                Spacer(minLength: 16)
+                Picker("Sort", selection: $order) { ForEach(Order.allCases, id: \.self) { Text($0.rawValue) } }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            filterChips
+            if order == .name {
+                ToolIndex(tools: shown.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
+                          grid: 0, target: $keyboardTarget, lastGrid: 0)
+            } else {
+                ForEach(Array(categories.enumerated()), id: \.element) { index, category in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button { model.sidebarClicked(.category(category)) } label: {
+                            HStack(spacing: 4) {
+                                Text(category.title).font(.subheadline.weight(.semibold))
+                                Image(systemName: "chevron.right").font(.caption.weight(.bold))
+                            }
+                            .foregroundStyle(AppleType.gray)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.leading, 12)
+                        .help("Open the \(category.title) page")
+                        ToolIndex(tools: model.catalog.tools(in: category),
+                                  grid: index, target: $keyboardTarget, lastGrid: categories.count - 1)
+                    }
+                }
+            }
+        }
+        .onChange(of: model.indexFocusRequest) { keyboardTarget = .init(grid: 0, atEnd: false) }
+    }
+
+    private var filterChips: some View {
+        HStack(spacing: 6) {
+            chip("All", value: "")
+            ForEach(ToolCategory.allCases) { chip($0.title, value: $0.rawValue) }
+        }
+    }
+
+    private func chip(_ title: String, value: String) -> some View {
+        let on = filter == value
+        return Button { filter = value } label: {
+            Text(title)
+                .font(.callout.weight(on ? .semibold : .regular))
+                .padding(.horizontal, 11).padding(.vertical, 5)
+                .foregroundStyle(on ? Color.white : .primary)
+                .background(on ? Color.accentColor : Color.primary.opacity(0.06), in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Every tool as a quiet index, like a Finder sidebar: a small gray symbol and the name, in as
+/// many columns as fit. Color is saved for Quick Start and the tool pages, where it helps.
+///
+/// Built to be cheap, since the home page is rebuilt each time you return to it: an eager grid
+/// (laid out once, never re-measured while scrolling), and plain rows rather than buttons, with
+/// one hover tracker for the whole grid instead of one per row. (No tooltips: a single shared
+/// one can't change while it's showing, so it kept the first row's description.)
+struct ToolIndex: View {
+    /// Where the keyboard enters a grid: its first row, or its last when coming up from below.
+    struct Entry: Equatable {
+        let grid: Int
+        let atEnd: Bool
+        var token = UUID()
+    }
+
+    let tools: [Tool]
+    let grid: Int
+    @Binding var target: Entry?
+    let lastGrid: Int
+    @Environment(AppModel.self) private var model
+    @Environment(\.revealTool) private var reveal
+    @State private var columns = 4
+    @State private var width: CGFloat = 0
+    /// The highlighted row: under the pointer, or picked with the arrow keys.
+    @State private var hovered: Int?
+    @FocusState private var focused: Bool
+
+    static let minColumnWidth: CGFloat = 220
+    static let spacing: CGFloat = 8
+    static let rowHeight: CGFloat = 26
+
+    var body: some View {
+        // Filled down each column first, like a dictionary index: A–C in the first column, and so on.
+        let rowCount = rows
+        Grid(alignment: .leading, horizontalSpacing: Self.spacing, verticalSpacing: 0) {
+            ForEach(0..<rowCount, id: \.self) { r in
+                GridRow {
+                    ForEach(0..<columns, id: \.self) { c in
+                        let i = c * rowCount + r
+                        if i < tools.count {
+                            IndexRow(tool: tools[i], hovering: hovered == i, keyboard: focused && hovered == i) {
+                                model.open(tools[i])
+                            }
+                            .id(tools[i].id)
+                        } else {
+                            Color.clear.frame(height: 1)
+                        }
+                    }
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+            width = w
+            columns = max(1, Int((w + Self.spacing) / (Self.minColumnWidth + Self.spacing)))
+        }
+        .contentShape(.rect)
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            if case .active(let p) = phase { hovered = index(at: p) } else if !focused { hovered = nil }
+        }
+        .gesture(SpatialTapGesture().onEnded { tap in
+            if let i = index(at: tap.location) { model.open(tools[i]) }
+        })
+        // One menu for the whole grid, for the row under the pointer.
+        .contextMenu { if let hovered, hovered < tools.count { PinButton(tool: tools[hovered]) } }
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .space]) { press in
+            handle(press.key)
+        }
+        .onChange(of: target) {
+            guard let target, target.grid == grid, !tools.isEmpty else { return }
+            hovered = target.atEnd ? rows - 1 : 0
+            focused = true
+            if let hovered { reveal(tools[hovered].id) }
+        }
+        .onChange(of: focused) { if !focused { hovered = nil } else if hovered == nil { hovered = 0 } }
+    }
+
+    /// Arrows move the highlight (and on into the next or previous category); Return opens it.
+    /// Up and down walk a column; left and right jump between columns.
+    private func handle(_ key: KeyEquivalent) -> KeyPress.Result {
+        guard !tools.isEmpty else { return .ignored }
+        let i = hovered ?? 0, rows = rows
+        switch key {
+        case .return, .space:
+            model.open(tools[i]); return .handled
+        case .leftArrow:
+            if i - rows >= 0 { hovered = i - rows }
+        case .rightArrow:
+            if i + rows < tools.count { hovered = i + rows }
+            else if i / rows < (tools.count - 1) / rows { hovered = tools.count - 1 }
+        case .upArrow:
+            if i % rows != 0 { hovered = i - 1 }
+            else if grid > 0 { target = Entry(grid: grid - 1, atEnd: true); return .handled }
+            else { focused = false; model.searchFocusRequest += 1; return .handled }
+        case .downArrow:
+            if i % rows != rows - 1, i + 1 < tools.count { hovered = i + 1 }
+            else if grid < lastGrid { target = Entry(grid: grid + 1, atEnd: false); return .handled }
+        default:
+            return .ignored
+        }
+        if let hovered { reveal(tools[hovered].id) }
+        return .handled
+    }
+
+    /// Which tool is under a point, from the fixed row height and the column width.
+    private func index(at p: CGPoint) -> Int? {
+        guard width > 0 else { return nil }
+        let column = min(Int(p.x / (columnWidth + Self.spacing)), columns - 1)
+        let row = Int(p.y / Self.rowHeight)
+        let i = column * rows + row
+        return p.x >= 0 && p.y >= 0 && row < rows && i < tools.count ? i : nil
+    }
+
+    private var rows: Int { max(1, (tools.count + columns - 1) / max(columns, 1)) }
+
+    private var columnWidth: CGFloat { (width - Self.spacing * CGFloat(columns - 1)) / CGFloat(columns) }
+}
+
+extension EnvironmentValues {
+    /// Scrolls the home page so a tool's row is visible (keyboard selection in the All Tools list).
+    @Entry var revealTool: (String) -> Void = { _ in }
+}
+
+private struct IndexRow: View {
+    let tool: Tool
+    let hovering: Bool
+    /// Picked with the arrow keys: drawn like a selected sidebar row.
+    var keyboard = false
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: tool.symbol)
+                .font(.system(size: 13))
+                .foregroundStyle(hovering ? Color.accentColor : AppleType.gray)
+                .frame(width: 20)
+            Text(tool.name).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: ToolIndex.rowHeight, maxHeight: ToolIndex.rowHeight, alignment: .leading)
+        .background(keyboard ? Color.accentColor.opacity(0.22) : hovering ? Color.primary.opacity(0.06) : .clear,
+                    in: .rect(cornerRadius: 7, style: .continuous))
+        // VoiceOver still reads each tool as a button.
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, open)
+    }
+}
+
+/// "Add to Quick Start" / "Remove from Quick Start", for a tool's right-click menu.
+struct PinButton: View {
+    let tool: Tool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let pinned = model.isPinned(tool)
+        Button(pinned ? "Remove from Quick Start" : "Add to Quick Start",
+               systemImage: pinned ? "pin.slash" : "pin") { model.togglePin(tool) }
     }
 }
 
@@ -201,7 +459,11 @@ struct IntentSearchBar: View {
                 .font(.system(size: 20))
                 .focused($focused)
                 .onSubmit { if SearchPanel.isActive(model) { model.openFromSearch(at: model.highlighted) } }
-                .onKeyPress(.downArrow) { move(1); return .handled }
+                .onKeyPress(.downArrow) {
+                    // Nothing typed: ↓ walks into the All Tools list below.
+                    if !SearchPanel.isActive(model) { model.indexFocusRequest += 1 } else { move(1) }
+                    return .handled
+                }
                 .onKeyPress(.upArrow) { move(-1); return .handled }
                 .onKeyPress(.escape) {
                     model.query = ""; model.droppedFiles = []

@@ -109,6 +109,65 @@ let cases: [(String, String, Int)] = [
     ("change resolution to 1080p", "resize-video", 1),
     ("what codec is this", "media-info", 1),
     ("resize images to 800px", "resize-images", 1),
+    // Newer tools, phrased differently from their catalog phrases.
+    ("crop my picture to a square", "crop-images", 1),
+    ("crop a screenshot", "crop-images", 1),
+    ("crop image 16:9", "crop-images", 1),
+    ("get rid of the white border around my image", "crop-images", 3),
+    ("put a watermark on my photos", "watermark", 1),
+    ("add my logo to a pdf", "watermark", 1),
+    ("stamp DRAFT across every page", "watermark", 1),
+    ("number pages in a pdf", "page-numbers", 1),
+    ("add page numbers", "page-numbers", 1),
+    ("page x of y footer", "page-numbers", 3),
+    ("redact", "redact-pdf", 1),
+    ("black out my bank account number in a pdf", "redact-pdf", 1),
+    ("hide an email address in a document", "redact-pdf", 1),
+    ("caption my video", "add-subtitles", 1),
+    ("subtitles", "add-subtitles", 1),
+    ("put subtitles on a youtube video I made", "add-subtitles", 1),
+    ("burn in captions", "add-subtitles", 1),
+    ("shaky video", "stabilize-video", 1),
+    ("stabilise footage", "stabilize-video", 1),
+    ("reverse clip", "reverse-video", 1),
+    ("play backwards", "reverse-video", 1),
+    ("boomerang", "reverse-video", 1),
+    ("normalise volume", "even-loudness", 1),
+    ("audio too quiet", "even-loudness", 1),
+    ("same volume for all my episodes", "even-loudness", 1),
+    ("lufs", "even-loudness", 1),
+    ("make text all caps", "change-case", 1),
+    ("uppercase", "change-case", 1),
+    ("camelcase to snake_case", "change-case", 1),
+    ("title case a headline", "change-case", 1),
+    ("alphabetise my list", "sort-lines", 1),
+    ("remove duplicate lines", "sort-lines", 1),
+    ("dedupe a list", "sort-lines", 1),
+    ("randomize a list of names", "sort-lines", 1),
+    ("find and replace", "find-replace-files", 1),
+    ("replace text in all files in a folder", "find-replace-files", 1),
+    ("search and replace in my code", "find-replace-files", 1),
+    ("startup items", "login-items", 1),
+    ("what launches at login", "login-items", 1),
+    ("launch agents", "login-items", 1),
+    ("stop dropbox running in the background", "login-items", 1),
+    ("hex to rgb", "color-converter", 1),
+    ("convert colour to hsl", "color-converter", 1),
+    ("contrast checker", "color-converter", 1),
+    ("rgb to oklch", "color-converter", 1),
+    ("url encode", "url-encode", 1),
+    ("urldecode", "url-encode", 1),
+    ("decode %20 in a link", "url-encode", 1),
+    // The new tools mustn't steal the old ones' searches.
+    ("crop a pdf", "crop-pdf", 1),
+    ("crop a video", "crop-rotate-video", 1),
+    ("find duplicate files", "find-duplicates", 1),
+    ("replace the audio in a video", "replace-audio", 1),
+    ("blur faces in a photo", "blur-faces", 1),
+    ("pick a color from the screen", "color-picker", 1),
+    ("transcribe a video to text", "transcribe", 1),
+    ("remove background noise from a podcast", "clean-audio", 1),
+    ("launch at login", "login-items", 3),
     // Typos.
     ("comprss vidoe", "compress-video", 1),
     ("mege pdfs", "merge-pdfs", 1),
@@ -145,7 +204,17 @@ if droppedPDF != "compress-pdf" { failures += 1; print("✗ compress + dropped P
 let droppedMovie = engine.search("compress", fileTypes: [.mpeg4Movie]).first?.tool.id
 if droppedMovie != "compress-video" { failures += 1; print("✗ compress + dropped MP4 → \(droppedMovie ?? "nil")") }
 
-let total = cases.count + 4
+// "Send To" offers tools that fit the result, and leaves out ones that don't.
+let forVideo = Set(catalog.tools(accepting: [.mpeg4Movie]).map(\.id))
+if !forVideo.isSuperset(of: ["compress-video", "add-subtitles", "reverse-video", "transcribe"]) || forVideo.contains("compress-pdf")
+    || forVideo.contains("zip-unzip") { failures += 1; print("✗ send-to targets for a video: \(forVideo.sorted())") }
+let forPDF = Set(catalog.tools(accepting: [.pdf, .pdf]).map(\.id))
+if !forPDF.isSuperset(of: ["merge-pdfs", "watermark", "page-numbers", "extract-text"]) || forPDF.contains("compress-video") {
+    failures += 1; print("✗ send-to targets for PDFs: \(forPDF.sorted())")
+}
+if !catalog.tools(accepting: [.pdf, .mpeg4Movie]).isEmpty { failures += 1; print("✗ no tool should take a PDF and a video together") }
+
+let total = cases.count + 7
 let phraseCount = catalog.tools.reduce(0) { $0 + $1.phrases.count }
 print("\(catalog.tools.count) tools, \(phraseCount) phrases. \(total - failures)/\(total) checks passed.")
 
