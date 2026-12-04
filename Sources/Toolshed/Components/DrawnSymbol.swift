@@ -65,7 +65,7 @@ enum SymbolOutline {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let build = ProcessInfo.processInfo.operatingSystemVersionString
             .filter { $0.isLetter || $0.isNumber }
-        return dir.appendingPathComponent("symbol-strokes-v9-\(build).plist")
+        return dir.appendingPathComponent("symbol-strokes-v10-\(build).plist")
     }
 
     /// Each stroke as flat numbers: width (negative for a square-ended fill), start, end, point

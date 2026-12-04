@@ -30,6 +30,9 @@ let padding: CGFloat = 0.05, pixels: CGFloat = 240, side: CGFloat = 94
     let t0 = Date()
     let out = StrokeExtractor.strokes(ink: ink, width: w, height: h, origin: CGPoint(x: s * padding, y: s * padding), side: s, name: name)
     let ms = Date().timeIntervalSince(t0) * 1000
+    if ProcessInfo.processInfo.environment["SDEBUG"] != nil {
+        for t in out { print(String(format: "  %.3f-%.3f w%.3f%@ %@", t.start, t.end, t.width, t.square ? "s" : "", t.region.isEmpty ? "" : "flood"), t.points.map { String(format: "%.0f,%.0f", $0.x * 240, $0.y * 240) }.joined(separator: " ")) }
+    }
     print(name, out.count, "strokes", String(format: "%.1fms", ms), out.map { String(format: "%.2f-%.2f w%.3f%@", $0.start, $0.end, $0.width, $0.square ? "s" : "") }.joined(separator: " | "))
     return out
 }
