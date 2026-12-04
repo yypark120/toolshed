@@ -1119,6 +1119,10 @@ enum StrokeExtractor {
         // Arrowheads and fills hang off the node they sit at.
         var hanging: [Int: [Part]] = [:]
         var loose: [Part] = []
+        // How wide the lines meeting at a node are.
+        func pens(_ n: Int) -> CGFloat {
+            active.filter { edges[$0].a == n || edges[$0].b == n }.map { edges[$0].width }.max() ?? tolerance
+        }
         for blob in blobs {
             let c = blob.anchor ?? CGPoint(x: (blob.points[0].x + blob.points.last!.x) / 2, y: (blob.points[0].y + blob.points.last!.y) / 2)
             let ends = [blob.points[0], blob.points.last!]
@@ -1127,8 +1131,16 @@ enum StrokeExtractor {
             }
             // Only small patches hang off a line's end (an arrowhead, a note's head); a big fill
             // waits for the outline around it.
-            let small = max(length(blob.points), blob.width) < side * 0.3
-            if small, let near, min(hypot(c.x - nodes[near].x, c.y - nodes[near].y),
+            let small = extent(blob) < side * 0.3
+            // A patch with a known shape (an arrow's barb cut off the line) hangs where the line
+            // runs right into it.
+            let touching = { (n: Int) -> Bool in
+                !blob.region.isEmpty && gap(blob, nodes[n]) < pens(n) * 0.75 + 2
+            }
+            let nearest = blob.region.isEmpty ? near : nodes.indices.min { gap(blob, nodes[$0]) < gap(blob, nodes[$1]) }
+            if small, let nearest, touching(nearest) {
+                hanging[nearest, default: []].append(blob)
+            } else if small, let near, min(hypot(c.x - nodes[near].x, c.y - nodes[near].y),
                              ends.map { hypot($0.x - nodes[near].x, $0.y - nodes[near].y) }.min()!) < blob.width * 0.9 {
                 hanging[near, default: []].append(blob)
             } else {
@@ -1140,7 +1152,8 @@ enum StrokeExtractor {
         func headAt(_ n: Int) -> Bool {
             degree[n] >= 3 || hanging[n] != nil || loose.contains { b in
                 // Only a small fill is a head; a big one (translate's solid bubble) just sits there.
-                guard max(length(b.points), b.width) < side * 0.25 else { return false }
+                guard extent(b) < side * 0.25 else { return false }
+                if !b.region.isEmpty { return gap(b, nodes[n]) < pens(n) * 0.75 + 2 }
                 let a = b.points[0], c = b.points.last!, q = nodes[n]
                 let dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy
                 let t = l2 > 0 ? min(max(((q.x - a.x) * dx + (q.y - a.y) * dy) / l2, 0), 1) : 0
@@ -1467,6 +1480,26 @@ enum StrokeExtractor {
             if open <= 1 { result.insert(k) }
         }
         return result
+    }
+
+    /// How big a fill is: its shape's longer side, or its sweep's length or pen.
+    static func extent(_ b: Part) -> CGFloat {
+        guard !b.region.isEmpty else { return max(length(b.points), b.width) }
+        let box = b.region.reduce(CGRect.null) { $0.union($1) }
+        return max(box.width, box.height)
+    }
+
+    /// How far a point is from a fill: from its shape when it has one, else from its sweep.
+    static func gap(_ b: Part, _ q: CGPoint) -> CGFloat {
+        if !b.region.isEmpty {
+            return b.region.map { r in
+                hypot(max(r.minX - q.x, 0, q.x - r.maxX), max(r.minY - q.y, 0, q.y - r.maxY))
+            }.min()!
+        }
+        let a = b.points[0], c = b.points.last!
+        let dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy
+        let t = l2 > 0 ? min(max(((q.x - a.x) * dx + (q.y - a.y) * dy) / l2, 0), 1) : 0
+        return max(hypot(a.x + dx * t - q.x, a.y + dy * t - q.y) - b.width / 2, 0)
     }
 
     /// A blob drawn outward from `point`, starting at `t`.
