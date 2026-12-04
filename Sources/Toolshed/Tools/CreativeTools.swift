@@ -136,9 +136,14 @@ struct TranscribeTool: View {
 
     private func save(_ content: String, ext: String) {
         guard let url = files.first else { return }
-        let out = OutputPath.beside(url, suffix: "", ext: ext)
-        do { try content.write(to: out, atomically: true, encoding: .utf8); NSWorkspace.shared.activateFileViewerSelecting([out]) }
-        catch { self.error = error.localizedDescription }
+        Task {
+            guard let choice = await SaveLocation.choose(for: [url]) else { return }
+            let out = OutputPath.beside(url, suffix: "", ext: ext)
+            do {
+                try content.write(to: out, atomically: true, encoding: .utf8)
+                NSWorkspace.shared.activateFileViewerSelecting([try SaveLocation.move(out, to: choice)])
+            } catch { self.error = error.localizedDescription }
+        }
     }
 
     static func srt(_ segments: [SFTranscriptionSegment]) -> String {
@@ -386,7 +391,7 @@ final class AudioRecorderModel {
             throw ToolError("Allow Microphone access for Toolshed in System Settings → Privacy & Security.")
         }
         let name = "Recording \(Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "."))"
-        let url = OutputPath.named(name, in: Self.folder, ext: "m4a")
+        let url = OutputPath.named(name, in: SaveLocation.folderWithoutAsking(home: Self.folder), ext: "m4a")
         let r = try AVAudioRecorder(url: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
                                                          AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 128000])
         r.isMeteringEnabled = true
@@ -433,7 +438,8 @@ struct RecordAudioTool: View {
             }
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
-                Text("Saved to Music → Toolshed Recordings").font(.caption).foregroundStyle(.secondary)
+                Text("Saved to \(SaveLocation.defaultFolder.map { FileManager.default.displayName(atPath: $0.path) } ?? "Music → Toolshed Recordings")")
+                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if let file = model.lastFile, !model.isRecording {
                     Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
@@ -506,7 +512,7 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
             config.showsCursor = showCursor
             config.capturesAudio = systemAudio
             config.captureMicrophone = microphone
-            let dir = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0]
+            let dir = SaveLocation.folderWithoutAsking(home: FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0])
             let name = "Screen Recording \(Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "."))"
             let url = OutputPath.named(name, in: dir, ext: "mov")
             let outConfig = SCRecordingOutputConfiguration()
@@ -555,7 +561,7 @@ struct RecordScreenTool: View {
                 Toggle("Record system audio", isOn: $model.systemAudio)
                 Toggle("Record microphone", isOn: $model.microphone)
                 Toggle("Show the pointer", isOn: $model.showCursor)
-                Text("Toolshed's own window is hidden from recordings. Files are saved to your Movies folder.")
+                Text("Toolshed's own window is hidden from recordings. Files are saved to \(SaveLocation.defaultFolder.map { FileManager.default.displayName(atPath: $0.path) } ?? "your Movies folder").")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .disabled(model.recording)

@@ -256,11 +256,11 @@ struct RedactPDFTool: View {
     }
 
     private func save() async {
-        guard let url else { return }
+        guard let url, let choice = await SaveLocation.choose(for: [url]) else { return }
         saving = true; defer { saving = false }
         let marks = self.marks, searchable = keepSearchable
         do {
-            let out = try await offMain { try Self.redact(url, marks: marks, keepSearchable: searchable) }
+            let out = try SaveLocation.move(try await offMain { try Self.redact(url, marks: marks, keepSearchable: searchable) }, to: choice)
             NSWorkspace.shared.activateFileViewerSelecting([out])
             message = "Saved \(out.lastPathComponent)."
         } catch { message = error.localizedDescription }

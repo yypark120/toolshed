@@ -1,7 +1,7 @@
 import SwiftUI
 import ServiceManagement
 
-/// Toolshed in the menu bar: quick access to the window, clipboard history and Keep Awake.
+/// Toolshed in the menu bar: quick access to the window, pinned tools, clipboard history and Keep Awake.
 struct MenuBarContent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -13,6 +13,16 @@ struct MenuBarContent: View {
         Button("Open Toolshed") { model.showMainWindow() }
         Button("Find a Tool…") { model.focusSearch() }
         Divider()
+
+        // Your Quick Start pins, one click away.
+        if !model.pinnedTools.isEmpty {
+            Section("Pinned") {
+                ForEach(model.pinnedTools) { tool in
+                    Button { model.openTool(id: tool.id) } label: { Label(tool.name, systemImage: tool.symbol) }
+                }
+            }
+            Divider()
+        }
 
         Menu("Clipboard History") {
             let recent = clipboard.items.prefix(12)

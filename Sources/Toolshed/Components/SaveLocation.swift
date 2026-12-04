@@ -33,9 +33,11 @@ enum SaveLocation {
     static var defaultChoice: Choice { defaultFolder.map(Choice.folder) ?? .besideOriginals }
 
     /// Asks where to save (or uses the default without asking). Nil means the sheet was cancelled.
-    static func choose(for inputs: [URL]) async -> Choice? {
+    /// Tools with no input file (downloads, scans) pass the folder they normally use as `home`;
+    /// for them "next to the originals" means that folder.
+    static func choose(for inputs: [URL], home: URL? = nil) async -> Choice? {
         guard asksEachTime else { return defaultChoice }
-        let originals = inputs.first?.deletingLastPathComponent()
+        let originals = inputs.first?.deletingLastPathComponent() ?? home
 
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -79,6 +81,25 @@ enum SaveLocation {
         try FileManager.default.moveItem(at: output, to: target)
         return target
     }
+
+    /// The folder to write into directly: the chosen one, or the tool's usual `home`.
+    static func folder(for choice: Choice, home: URL) -> URL {
+        if case .folder(let f) = choice { return f }
+        return home
+    }
+
+    /// Where tools that can't stop to ask (recordings) save: the default folder, or their usual `home`.
+    static func folderWithoutAsking(home: URL) -> URL { defaultFolder ?? home }
+
+    /// Moves a file a tool already wrote into the chosen folder (no-op for "next to the originals").
+    static func move(_ output: URL, to choice: Choice) throws -> URL {
+        guard case .folder(let folder) = choice, !same(folder, output.deletingLastPathComponent()) else { return output }
+        let target = OutputPath.unique(folder.appendingPathComponent(output.lastPathComponent))
+        try FileManager.default.moveItem(at: output, to: target)
+        return target
+    }
+
+    static var downloads: URL { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0] }
 
     private static func same(_ a: URL?, _ b: URL?) -> Bool {
         guard let a, let b else { return false }

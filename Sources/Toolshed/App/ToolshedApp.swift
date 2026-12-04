@@ -36,6 +36,7 @@ struct ToolshedApp: App {
                     .disabled(model.path.isEmpty)
             }
             CommandGroup(after: .help) {
+                Button("Welcome to Toolshed") { model.showMainWindow(); model.showWelcome = true }
                 Button("Show Search Log in Finder") { SearchLog.revealInFinder() }
             }
         }
