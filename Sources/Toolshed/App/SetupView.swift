@@ -45,104 +45,119 @@ struct SetupView: View {
     ]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Setup").font(.largeTitle.weight(.semibold))
-
-                GlassPanel(title: "General") {
-                    Toggle("Launch Toolshed at login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
-                    if loginItem.needsApproval {
-                        HStack {
-                            Text("macOS needs you to allow it in Login Items.").font(.caption).foregroundStyle(.orange)
-                            Button("Open Login Items") { SMAppServiceHelper.openLoginItems() }.buttonStyle(.glass)
-                        }
+        // A grouped form, like System Settings.
+        Form {
+            Section("General") {
+                Toggle("Launch Toolshed at login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
+                if loginItem.needsApproval {
+                    LabeledContent {
+                        Button("Open Login Items") { SMAppServiceHelper.openLoginItems() }
+                    } label: {
+                        Text("macOS needs you to allow it in Login Items.").foregroundStyle(.orange)
                     }
-                    if let e = loginItem.error { Text(e).font(.caption).foregroundStyle(.red) }
-                    Toggle("Show Toolshed in the menu bar", isOn: $showMenuBarIcon)
+                }
+                if let e = loginItem.error { Text(e).foregroundStyle(.red) }
+                Toggle(isOn: $showMenuBarIcon) {
+                    Text("Show Toolshed in the menu bar")
                     Text("Clipboard History and Mouse Fixes only work while Toolshed is running, so launching at login keeps them on.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-
-                GlassPanel(title: "Spotlight") {
-                    Text("Every tool is searchable in Spotlight (⌘Space). Try typing “compress video” or “heic to jpg”.")
-                        .foregroundStyle(.secondary)
-                    HStack {
-                        Button("Rebuild Spotlight Index") {
-                            Task {
-                                do { try await SpotlightIndex.reindex(model.catalog); spotlightMessage = "Indexed \(model.catalog.tools.count) tools." }
-                                catch { spotlightMessage = error.localizedDescription }
-                            }
-                        }.buttonStyle(.glass)
-                        if let spotlightMessage { Text(spotlightMessage).foregroundStyle(.secondary) }
-                    }
-                }
-
-                GlassPanel(title: "Free packages (Homebrew)") {
-                    ForEach(Self.packages) { p in
-                        let ok = p.isInstalled()
-                        HStack {
-                            Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed").foregroundStyle(ok ? .green : .orange)
-                            VStack(alignment: .leading) {
-                                Text(p.name).font(.headline)
-                                Text(p.usedBy).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if !ok {
-                                if installing == p.id { ProgressView().controlSize(.small) }
-                                else {
-                                    CopyButton(text: "brew install \(p.formula)", label: "Copy Command")
-                                    Button("Install") { Task { await install(p) } }.buttonStyle(.glassProminent)
-                                        .disabled(Brew.path("brew") == nil || installing != nil)
-                                }
-                            }
-                        }
-                    }
-                    if let installError { Text(installError).font(.caption).foregroundStyle(.red) }
-                    if Brew.path("brew") == nil {
-                        Text("Homebrew isn't installed. See brew.sh.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .id(refresh)
-
-                GlassPanel(title: "Permissions") {
-                    ForEach(Self.permissions) { p in
-                        let ok = p.isGranted()
-                        HStack {
-                            Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed").foregroundStyle(ok ? .green : .secondary)
-                            VStack(alignment: .leading) {
-                                Text(p.name).font(.headline)
-                                Text(p.usedBy).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if !ok {
-                                Button("Open Settings") {
-                                    if p.id == "ax" { Accessibility.prompt() }
-                                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(p.pane)")!)
-                                }.buttonStyle(.glass)
-                            }
-                        }
-                    }
-                    Text("Each one is only asked for when you first use a tool that needs it. After changing a permission, restart Toolshed.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .id(refresh)
-
-                GlassPanel(title: "Search") {
-                    HStack {
-                        Text("Searches that missed are logged on this Mac so the phrase list can be improved.").foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Show Search Log") { SearchLog.revealInFinder() }.buttonStyle(.glass)
-                    }
                 }
             }
-            .padding(28)
-            .frame(maxWidth: 820, alignment: .leading)
-            .frame(maxWidth: .infinity)
+
+            Section("Spotlight") {
+                LabeledContent {
+                    Button("Rebuild Index") {
+                        Task {
+                            do { try await SpotlightIndex.reindex(model.catalog); spotlightMessage = "Indexed \(model.catalog.tools.count) tools." }
+                            catch { spotlightMessage = error.localizedDescription }
+                        }
+                    }
+                } label: {
+                    Text("Every tool is searchable in Spotlight")
+                    Text(spotlightMessage ?? "Try typing “compress video” or “heic to jpg”.")
+                }
+            }
+
+            Section {
+                ForEach(Self.packages) { p in
+                    let ok = p.isInstalled()
+                    LabeledContent {
+                        if ok {
+                            Text("Installed").foregroundStyle(.secondary)
+                        } else if installing == p.id {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            HStack {
+                                CopyButton(text: "brew install \(p.formula)", label: "Copy Command").buttonStyle(.automatic)
+                                Button("Install") { Task { await install(p) } }
+                                    .disabled(Brew.path("brew") == nil || installing != nil)
+                            }
+                        }
+                    } label: {
+                        StatusLabel(ok: ok, title: p.name, detail: p.usedBy, missingColor: .orange)
+                    }
+                }
+                if let installError { Text(installError).foregroundStyle(.red) }
+            } header: {
+                Text("Free Packages")
+            } footer: {
+                Text(Brew.path("brew") == nil ? "Homebrew isn't installed. See brew.sh." : "Installed with Homebrew. Only the tools that need a package use it.")
+            }
+            .id("packages-\(refresh)")
+
+            Section {
+                ForEach(Self.permissions) { p in
+                    let ok = p.isGranted()
+                    LabeledContent {
+                        if ok {
+                            Text("Allowed").foregroundStyle(.secondary)
+                        } else {
+                            Button("Open Settings") {
+                                if p.id == "ax" { Accessibility.prompt() }
+                                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(p.pane)")!)
+                            }
+                        }
+                    } label: {
+                        StatusLabel(ok: ok, title: p.name, detail: p.usedBy, missingColor: .secondary)
+                    }
+                }
+            } header: {
+                Text("Permissions")
+            } footer: {
+                Text("Each one is only asked for when you first use a tool that needs it. After changing a permission, restart Toolshed.")
+            }
+            .id("permissions-\(refresh)")
+
+            Section("Search") {
+                LabeledContent {
+                    Button("Show Search Log") { SearchLog.revealInFinder() }
+                } label: {
+                    Text("Missed searches")
+                    Text("Searches that found nothing are logged on this Mac, so the phrase list can be improved.")
+                }
+            }
         }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
         .navigationTitle("Setup")
         .onAppear { loginItem.refresh(); refresh += 1 }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             loginItem.refresh(); refresh += 1
+        }
+    }
+
+    /// A status dot, a name and what it's for: one row of the packages and permissions lists.
+    private struct StatusLabel: View {
+        let ok: Bool; let title: String; let detail: String; let missingColor: Color
+        var body: some View {
+            Label {
+                Text(title)
+                Text(detail)
+            } icon: {
+                Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed")
+                    .foregroundStyle(ok ? .green : missingColor)
+            }
         }
     }
 

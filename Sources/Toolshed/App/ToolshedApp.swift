@@ -13,8 +13,9 @@ struct ToolshedApp: App {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 900, minHeight: 600)
-                // Translucent window: the desktop wallpaper shows through, blurred, like Finder.
-                .containerBackground(.ultraThinMaterial, for: .window)
+                // The window is real Liquid Glass: it refracts the desktop behind it.
+                .containerBackground(.clear, for: .window)
+                .background { WindowBackdrop() }
         }
         .defaultSize(width: 1180, height: 780)
         .commands {
@@ -47,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClipboardHistory.shared.start()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }
         Task { await SpotlightIndex.updateIfNeeded(AppModel.shared.catalog) }
+        // Trace card symbols ahead of time so scrolling never waits on Vision.
+        SymbolOutline.prepare(AppModel.shared.catalog.tools.map(\.symbol), side: ToolArtCard.symbolSide)
         SelfTest.runIfRequested()
     }
 

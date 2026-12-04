@@ -13,13 +13,13 @@ struct GlassPanel<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let title { Text(title).font(.headline) }
+        VStack(alignment: .leading, spacing: 14) {
+            if let title { Text(title).font(.title3.weight(.semibold)) }
             content
         }
-        .padding(18)
+        .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .glassEffect(.regular, in: .rect(cornerRadius: 26, style: .continuous))
     }
 }
 

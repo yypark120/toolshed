@@ -69,7 +69,7 @@
       "id": "sign-pdf",
       "name": "Sign PDF",
       "symbol": "signature",
-      "summary": "Draw or place your signature on a PDF.",
+      "summary": "Draw or type your signature and place it on a PDF.",
       "accepts": ["com.adobe.pdf"],
       "keywords": ["sign", "initial", "initials", "esign", "contract", "lease", "agreement"],
       "objects": ["pdf", "document", "contract"],
@@ -83,6 +83,8 @@
         "add initials to a pdf",
         "sign a document electronically",
         "draw my signature on a pdf",
+        "type my name as a signature",
+        "generate a signature from my name",
         "sign this form"
       ]
     },
