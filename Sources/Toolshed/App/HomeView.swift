@@ -42,7 +42,7 @@ struct HomeView: View {
             .frame(maxWidth: 1240, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .environment(\.revealTool, { id in proxy.scrollTo(id) })
+        .environment(\.revealTool, RevealTool(proxy: proxy))
         }
         .navigationTitle("Toolshed")
         // The page shows its own title, so the toolbar doesn't repeat it (like the App Store).
@@ -372,9 +372,17 @@ struct ToolIndex: View {
     private var columnWidth: CGFloat { (width - Self.spacing * CGFloat(columns - 1)) / CGFloat(columns) }
 }
 
+/// Scrolls the home page so a tool's row is visible (keyboard selection in the All Tools list).
+/// A value that always compares equal: the page's scroll proxy never changes, so handing it
+/// down doesn't make SwiftUI redraw the list on every update the way a bare closure would.
+struct RevealTool: Equatable {
+    var proxy: ScrollViewProxy?
+    func callAsFunction(_ id: String) { proxy?.scrollTo(id) }
+    static func == (a: Self, b: Self) -> Bool { true }
+}
+
 extension EnvironmentValues {
-    /// Scrolls the home page so a tool's row is visible (keyboard selection in the All Tools list).
-    @Entry var revealTool: (String) -> Void = { _ in }
+    @Entry var revealTool = RevealTool()
 }
 
 private struct IndexRow: View {
