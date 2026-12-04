@@ -72,7 +72,30 @@
     "screen recording": "screenrecord",
     "record screen": "screenrecord",
     "record my screen": "screenrecord",
-    "record the screen": "screenrecord"
+    "record the screen": "screenrecord",
+    "page numbers": "pagenumber",
+    "page number": "pagenumber",
+    "page numbering": "pagenumber",
+    "black out": "blackout",
+    "blacked out": "blackout",
+    "upper case": "uppercase",
+    "lower case": "lowercase",
+    "all caps": "uppercase",
+    "title case": "titlecase",
+    "camel case": "camelcase",
+    "snake case": "snakecase",
+    "kebab case": "kebabcase",
+    "find and replace": "findreplace",
+    "search and replace": "findreplace",
+    "find replace": "findreplace",
+    "login items": "loginitem",
+    "login item": "loginitem",
+    "launch agents": "launchagent",
+    "launch agent": "launchagent",
+    "launch daemons": "launchagent",
+    "launch daemon": "launchagent",
+    "url encode": "urlencode",
+    "url decode": "urldecode"
   },
   "words": {
     "photo": "image", "photos": "image", "picture": "image", "pictures": "image",
@@ -120,6 +143,10 @@
     "epoch": "timestamp",
     "pdfs": "pdf",
     "ocr": "ocr",
-    "app": "app", "apps": "app", "application": "app", "applications": "app", "program": "app", "programs": "app"
+    "app": "app", "apps": "app", "application": "app", "applications": "app", "program": "app", "programs": "app",
+    "redaction": "redact", "redacted": "redact", "watermarks": "watermark", "watermarked": "watermark",
+    "dedup": "dedupe", "deduplicate": "dedupe", "alphabetise": "alphabetize", "backwards": "backward",
+    "stabilise": "stabilize", "stabilisation": "stabilize", "normalise": "normalize", "normalization": "normalize",
+    "colour": "color", "colours": "color", "colors": "color"
   }
 }

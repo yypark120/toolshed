@@ -1,6 +1,6 @@
 # Toolshed
 
-A personal, offline Mac toolbox: 89 tools behind one "I need to…" search bar. Everything runs on this Mac. Nothing is uploaded and nothing uses AI.
+A personal, offline Mac toolbox: 103 tools behind one "I need to…" search bar. Everything runs on this Mac. Nothing is uploaded and nothing uses AI.
 
 ## Build and run
 
@@ -55,7 +55,7 @@ Long jobs show progress and can be cancelled; each tool remembers its last setti
 
 - `./check-tools.sh`: headless checks of every tool's core logic (images, PDFs, text, developer tools, files, FFmpeg, Ghostscript, LibreOffice, progress/cancel) plus inputs that once crashed the app. Makes its own sample media.
 - `swift run -c release searchcheck`: search-quality regression tests.
-- UI self-test: opens every tool page with a matching sample file and logs each one that loads. Put sample files (a video, audio, image, PDF, docx, …) in a folder, then run `open --env TOOLSHED_SELFTEST=/path/to/folder /Applications/Toolshed.app` and read `selftest.log` there. To open one tool with files (handy for screenshots): `open --env TOOLSHED_OPEN="tool-id|/path/a|/path/b" /Applications/Toolshed.app`, plus `--env TOOLSHED_OPEN_RUN=1` to press its button. Add `--env TOOLSHED_SELFTEST_RUN=1` to also press each file tool's main button on the samples and log a `RESULT ✓/✗` line per tool (two videos, two PDFs and two images let the merge tools run). Transcribe, Fix "App Is Damaged", Reset Permissions, Uninstall App and Batch Rename are never auto-run.
+- UI self-test: opens every tool page with a matching sample file and logs each one that loads. Put sample files (a video, audio, image, PDF, docx, …) in a folder, then run `open --env TOOLSHED_SELFTEST=/path/to/folder /Applications/Toolshed.app` and read `selftest.log` there. To open one tool with files (handy for screenshots): `open --env TOOLSHED_OPEN="tool-id|/path/a|/path/b" /Applications/Toolshed.app`, plus `--env TOOLSHED_OPEN_RUN=1` to press its button. Add `--env TOOLSHED_SELFTEST_RUN=1` to also press each file tool's main button on the samples and log a `RESULT ✓/✗` line per tool (two videos, two PDFs and two images let the merge tools run). Transcribe, Add Subtitles, Fix "App Is Damaged", Reset Permissions, Uninstall App and Batch Rename are never auto-run.
 
 ## Adding a tool implementation
 

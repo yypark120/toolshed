@@ -3,6 +3,7 @@
 import AppKit
 import PDFKit
 import CoreImage
+import CoreText
 
 let work = URL(fileURLWithPath: CommandLine.arguments[1])
 var fails = 0, passes = 0
@@ -195,6 +196,217 @@ if FileManager.default.fileExists(atPath: LibreOffice.path) {
         let pdf = try await LibreOffice.convert(try await LibreOffice.convert(f("note.txt"), to: "docx", ext: "docx"), to: "pdf", ext: "pdf")
         check("LibreOffice txt → docx → pdf", (PDFDocument(url: pdf)?.string ?? "").contains("Hello"))
     } catch { check("LibreOffice", false, "\(error)") }
+}
+
+// MARK: Newer tools: crop, watermark, page numbers, redact
+func blank(_ w: Int, _ h: Int, draw: ((CGContext) -> Void)? = nil) -> CGImage {
+    let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(.white); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    draw?(ctx)
+    return ctx.makeImage()!
+}
+func darkPixels(_ cg: CGImage, rows: Range<Int>) -> Int {
+    let rep = NSBitmapImageRep(cgImage: cg)
+    var n = 0
+    for y in rows where y >= 0 && y < cg.height { for x in stride(from: 0, to: cg.width, by: 2) {
+        if let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.redComponent + c.greenComponent + c.blueComponent < 1.2 { n += 1 }
+    } }
+    return n
+}
+/// A one-page PDF with real (selectable) text lines.
+func textPDF(_ lines: [String], to url: URL) {
+    var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+    let ctx = CGContext(url as CFURL, mediaBox: &box, nil)!
+    ctx.beginPDFPage(nil)
+    for (i, s) in lines.enumerated() {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: NSFont.systemFont(ofSize: 18)]))
+        ctx.textPosition = CGPoint(x: 72, y: 700 - CGFloat(i) * 40)
+        CTLineDraw(line, ctx)
+    }
+    ctx.endPDFPage(); ctx.closePDF()
+}
+do {
+    let size = CGSize(width: 400, height: 200)
+    check("crop rect: middle square", CropImagesTool.cropRect(size: size, ratio: 1, anchor: .center, focus: nil) == CGRect(x: 100, y: 0, width: 200, height: 200))
+    check("crop rect: start/end", CropImagesTool.cropRect(size: size, ratio: 1, anchor: .start, focus: nil).minX == 0
+          && CropImagesTool.cropRect(size: size, ratio: 1, anchor: .end, focus: nil).minX == 200)
+    check("crop rect: subject near the edge stays inside", CropImagesTool.cropRect(size: size, ratio: 1, anchor: .smart, focus: CGPoint(x: 0.95, y: 0.5)).maxX == 400)
+    check("crop rect: tall shape from a wide image", CropImagesTool.cropRect(size: size, ratio: 9.0 / 16, anchor: .center, focus: nil).size == CGSize(width: 113, height: 200))
+    let cg = try ImageFile.load(f("test.png"))
+    if let left = cg.cropping(to: CropImagesTool.cropRect(size: CGSize(width: cg.width, height: cg.height), ratio: 1, anchor: .start, focus: nil)) {
+        check("crop keeps the chosen side", pixel(left, 10, 10).0 > 200 && pixel(left, 190, 190).2 < 60)
+    }
+    let framed = blank(300, 200) { $0.setFillColor(.black); $0.fill(CGRect(x: 50, y: 100, width: 100, height: 60)) }
+    // CG fills are y-up; the trim rect is top-left origin: y = 200 - 160 = 40.
+    check("trim plain borders", CropImagesTool.trimRect(framed, tolerance: 12) == CGRect(x: 50, y: 40, width: 100, height: 60),
+          "\(String(describing: CropImagesTool.trimRect(framed, tolerance: 12)))")
+    check("trim: nothing to trim", CropImagesTool.trimRect(blank(50, 50), tolerance: 12) == nil)
+
+    let spec = WatermarkSpec(text: "TOOLSHED", logo: nil, position: .center, size: 0.6, opacity: 1, dark: true)
+    let marked = try spec.apply(to: blank(400, 200))
+    check("watermark draws in the middle, not the edges", darkPixels(marked, rows: 90..<110) > 20 && darkPixels(marked, rows: 0..<20) == 0)
+    let tiled = try WatermarkSpec(text: "T", logo: nil, position: .tiled, size: 0.05, opacity: 1, dark: true).apply(to: blank(400, 400))
+    check("tiled watermark covers the whole image", darkPixels(tiled, rows: 0..<100) > 0 && darkPixels(tiled, rows: 300..<400) > 0)
+    let corner = try WatermarkSpec(text: "©", logo: blank(40, 20) { $0.setFillColor(.black); $0.fill(CGRect(x: 0, y: 0, width: 40, height: 20)) },
+                                   position: .bottomRight, size: 0.2, opacity: 1, dark: true).apply(to: blank(400, 200))
+    check("logo watermark in the corner", pixel(corner, 360, 185).0 < 60 && pixel(corner, 20, 20).0 > 200)
+    let wpdf = try WatermarkTool.watermark(f("three.pdf"), spec: WatermarkSpec(text: "SECRETMARK", logo: nil, position: .diagonal, size: 0.5, opacity: 0.3, dark: true))
+    check("watermark a PDF (every page, as text)", (PDFDocument(url: wpdf)?.page(at: 2)?.string ?? "").contains("SECRETMARK"))
+
+    check("page number labels", PageNumbersTool.label(.pageOf, 2, of: 9) == "Page 2 of 9" && PageNumbersTool.label(.slash, 3, of: 4) == "3 / 4")
+    let numbered = PDFDocument(url: try PageNumbersTool.apply(f("three.pdf"), spec: .init(style: .pageOf)))
+    check("page numbers on every page", (numbered?.page(at: 1)?.string ?? "").contains("Page 2 of 3") && (numbered?.page(at: 2)?.string ?? "").contains("Page 3 of 3"))
+    let skipped = PDFDocument(url: try PageNumbersTool.apply(f("three.pdf"), spec: .init(style: .pageOf, skipFirst: true)))
+    check("page numbers skip the cover", !(skipped?.page(at: 0)?.string ?? "").contains("Page") && (skipped?.page(at: 1)?.string ?? "").contains("Page 1 of 2"))
+    // A page turned 90°: the number must still land at the bottom of the page as it's seen.
+    let turned = PDFDocument()
+    let white = NSImage(size: NSSize(width: 400, height: 200), flipped: false) { NSColor.white.setFill(); $0.fill(); return true }
+    let page = PDFPage(image: white)!; page.rotation = 90
+    turned.insert(page, at: 0)
+    try PDFFile.save(turned, to: f("turned.pdf"))
+    let turnedOut = PDFDocument(url: try PageNumbersTool.apply(f("turned.pdf"), spec: .init(position: .bottomCenter, fontSize: 24)))
+    if let out = turnedOut?.page(at: 0),
+       let thumb = out.thumbnail(of: NSSize(width: 200, height: 400), for: .cropBox).cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        let h = thumb.height
+        check("page numbers follow page rotation", darkPixels(thumb, rows: (h * 85 / 100)..<h) > 0 && darkPixels(thumb, rows: 0..<(h * 70 / 100)) == 0,
+              "bottom \(darkPixels(thumb, rows: (h * 85 / 100)..<h)), rest \(darkPixels(thumb, rows: 0..<(h * 70 / 100)))")
+    } else { check("page numbers on a rotated page", false) }
+
+    textPDF(["Name: Jane Secretson", "Email: jane.doe@example.com", "SSN 123-45-6789", "Keep this line visible"], to: f("private.pdf"))
+    let privateDoc = PDFDocument(url: f("private.pdf"))!
+    let marks = RedactPDFTool.find(in: privateDoc, terms: ["secretson"], presets: [.emails, .ssn])
+    check("redact finds names, emails and SSNs", marks.count == 3, "\(marks.count) marks")
+    let redacted = PDFDocument(url: try RedactPDFTool.redact(f("private.pdf"), marks: marks, keepSearchable: true))?.string ?? ""
+    check("redacted text is really gone", !redacted.contains("Secretson") && !redacted.contains("example.com") && !redacted.contains("6789"), redacted)
+    check("redact keeps the rest searchable", redacted.contains("Keep"), redacted)
+} catch { check("crop/watermark/page numbers/redact", false, "\(error)") }
+
+// MARK: Newer tools: text, color, URL, login items, subtitles
+check("case: snake from camel + acronym", ChangeCaseTool.convert("parseHTMLFile v2", to: .snake) == "parse_html_file_v2")
+check("case: camel", ChangeCaseTool.convert("hello world-foo", to: .camel) == "helloWorldFoo")
+check("case: constant per line", ChangeCaseTool.convert("max retry count\nuser id", to: .constant) == "MAX_RETRY_COUNT\nUSER_ID")
+check("case: title keeps small words and iPhone", ChangeCaseTool.convert("the lord of the rings on my iPhone", to: .title) == "The Lord of the Rings on My iPhone",
+      ChangeCaseTool.convert("the lord of the rings on my iPhone", to: .title))
+check("case: sentence", ChangeCaseTool.convert("HELLO THERE. i AM here", to: .sentence) == "Hello there. I am here")
+check("sort + dedupe ignoring case", SortLinesTool.process(["b", "a", "B", " a", ""], .init(order: .az, dedupe: true, ignoreCase: true)) == ["a", "b"])
+check("sort numbers naturally", SortLinesTool.process(["10", "9", "1"], .init(order: .natural, dedupe: false)) == ["1", "9", "10"])
+let shuffled = SortLinesTool.process((1...20).map(String.init), .init(order: .shuffle), seed: 42)
+check("shuffle is repeatable and complete", shuffled == SortLinesTool.process((1...20).map(String.init), .init(order: .shuffle), seed: 42)
+      && Set(shuffled).count == 20 && shuffled != (1...20).map(String.init))
+do {
+    let root = f("replace"); let sub = root.appendingPathComponent("sub")
+    try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+    try "hello world\nHello again\nshellout".write(to: root.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+    try "nothing here".write(to: sub.appendingPathComponent("b.md"), atomically: true, encoding: .utf8)
+    try Data([104, 101, 108, 108, 111, 0, 1, 2]).write(to: root.appendingPathComponent("c.bin"))
+    try "hello".write(to: root.appendingPathComponent(".hidden.txt"), atomically: true, encoding: .utf8)
+    let list = FindReplace.textFiles(in: [root], extensions: [], includeHidden: false)
+    check("find & replace skips binary and hidden files", list.map(\.lastPathComponent).sorted() == ["a.txt", "b.md"], "\(list.map(\.lastPathComponent))")
+    let q = FindReplace.Query(find: "hello", replace: "bye", wholeWords: true)
+    let found = try FindReplace.scan(list, q)
+    check("find & replace counts whole-word matches", found.count == 1 && found[0].count == 2)
+    let backup = f("replace-backup")
+    check("find & replace changes files", try FindReplace.apply(found, q, backup: backup) == 1
+          && (try String(contentsOf: root.appendingPathComponent("a.txt"), encoding: .utf8)) == "bye world\nbye again\nshellout")
+    check("find & replace undo restores", try FindReplace.undo(backup) == 1
+          && (try String(contentsOf: root.appendingPathComponent("a.txt"), encoding: .utf8)) == "hello world\nHello again\nshellout")
+    let rx = FindReplace.Query(find: #"(\w+)@x\.com"#, replace: "$1 at x", regex: true)
+    try "mail ann@x.com".write(to: root.appendingPathComponent("m.txt"), atomically: true, encoding: .utf8)
+    _ = try FindReplace.apply(try FindReplace.scan([root.appendingPathComponent("m.txt")], rx), rx, backup: f("rx-backup"))
+    check("find & replace regex groups", (try String(contentsOf: root.appendingPathComponent("m.txt"), encoding: .utf8)) == "mail ann at x")
+    check("find & replace rejects a bad regex", (try? FindReplace.expression(.init(find: "(", replace: "", regex: true))) == nil)
+} catch { check("find & replace", false, "\(error)") }
+
+check("color: hex round trip", RGBA.parse("#0A84FF")?.hex == "#0A84FF" && RGBA.parse("0a84ff")?.hex == "#0A84FF")
+check("color: rgb → hex", RGBA.parse("rgb(255, 136, 0)")?.hex == "#FF8800" && RGBA.parse("rgb(100% 53.3% 0%)")?.hex == "#FF8800")
+check("color: hsl → hex", RGBA.parse("hsl(32 100% 50%)")?.hex == "#FF8800", RGBA.parse("hsl(32 100% 50%)")?.hex ?? "nil")
+check("color: names and SwiftUI", RGBA.parse("Coral")?.hex == "#FF7F50" && RGBA.parse("Color(red: 1, green: 0.5, blue: 0)")?.hex == "#FF8000")
+check("color: alpha", RGBA.parse("#fff8")?.hex == "#FFFFFF88" && RGBA.parse("rgba(0, 0, 0, 0.5)")?.a == 0.5)
+if let c = RGBA.parse("#3366CC"), let back = RGBA.parse(c.oklch), let hsb = RGBA.parse(c.hsb), let hsl = RGBA.parse(c.hsl) {
+    check("color: OKLCH, HSB and HSL round trip", back.hex == "#3366CC" && hsb.hex == "#3366CC" && hsl.hex == "#3366CC", "\(c.oklch) → \(back.hex)")
+} else { check("color: round trips parse", false) }
+check("color: WCAG contrast", abs(RGBA(r: 0, g: 0, b: 0).contrast(with: RGBA(r: 1, g: 1, b: 1)) - 21) < 0.01)
+check("color: junk rejected", RGBA.parse("not a color") == nil && RGBA.parse("#12345") == nil && RGBA.parse("rgb(1, 2)") == nil)
+check("url encode a value", URLCodingTool.convert("a b&c/é", mode: .encode, plusIsSpace: false) == "a%20b%26c%2F%C3%A9")
+check("url encode keeps URL structure", URLCodingTool.convert("https://x.com/a b?q=1 2", mode: .encodeURL, plusIsSpace: false) == "https://x.com/a%20b?q=1%202")
+check("url decode (+ as space)", URLCodingTool.convert("a+b%20c", mode: .decode, plusIsSpace: true) == "a b c")
+check("url decode rejects broken escapes", URLCodingTool.convert("%zz", mode: .decode, plusIsSpace: false) == nil)
+let parts = URLCodingTool.parts("https://x.com:8080/p?a=1&b=two%20words#f")
+check("url parts", parts.contains { $0 == ("Port", "8080") } && parts.contains { $0 == ("2. b", "two words") } && parts.contains { $0 == ("Fragment", "f") })
+
+check("launchctl disabled list", LaunchItem.parseDisabled("\tdisabled services = {\n\t\t\"com.a.x\" => disabled\n\t\t\"com.b.y\" => enabled\n\t\t\"com.c.z\" => true\n\t}")
+      == ["com.a.x": true, "com.b.y": false, "com.c.z": true])
+check("launchctl list", LaunchItem.parseList("PID\tStatus\tLabel\n123\t0\tcom.a.x\n-\t0\tcom.b.y") == ["com.a.x": 123])
+do {
+    let plist = f("com.example.helper.plist")
+    let dict: [String: Any] = ["Label": "com.example.helper", "ProgramArguments": ["/Applications/Foo.app/Contents/MacOS/helper", "--x"], "RunAtLoad": true]
+    try PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0).write(to: plist)
+    let item = LaunchItem.read(plist, scope: .userAgent)
+    check("launch agent plist", item?.label == "com.example.helper" && item?.runAtLoad == true && item?.app?.lastPathComponent == "Foo.app")
+    check("launch agent owner from its label", LaunchItem.owningApp(program: "/usr/libexec/x", label: "com.apple.Safari.helper")?.lastPathComponent == "Safari.app")
+    let all = await LaunchItem.scan()
+    check("login items scan has no Apple items", !all.contains { $0.label.hasPrefix("com.apple.") }, "\(all.count) items")
+} catch { check("launch items", false, "\(error)") }
+
+let srtText = "1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hello</i> there\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nTwo\r\nlines\r\n"
+check("parse SRT", Subtitles.parse(srtText) == [.init(start: 1, end: 2.5, text: "Hello there"), .init(start: 3, end: 4, text: "Two\nlines")])
+check("parse WebVTT", Subtitles.parse("WEBVTT\n\n00:01.000 --> 00:02.500 align:start\nHi") == [.init(start: 1, end: 2.5, text: "Hi")])
+let someCues = [Subtitles.Cue(start: 0.5, end: 2, text: "One"), .init(start: 61.25, end: 3725.5, text: "Two")]
+check("SRT round trip", Subtitles.parse(Subtitles.srt(someCues)) == someCues)
+check("words group into cues", Subtitles.cues((0..<10).map { (Double($0) * 0.3, 0.25, "w\($0)") }).count == 2)
+
+if hasFFmpeg {
+    func frame(_ url: URL, at seconds: String, fromEnd: Bool = false, _ name: String) async throws -> CGImage {
+        try await FFmpeg.run((fromEnd ? ["-sseof", seconds] : ["-ss", seconds]) + ["-i", url.path, "-frames:v", "1", f(name).path])
+        return try ImageFile.load(f(name))
+    }
+    func difference(_ a: CGImage, _ b: CGImage) -> Double {
+        let small = CGSize(width: 64, height: 36)
+        let x = try! ResizeImagesTool.draw(a, size: small), y = try! ResizeImagesTool.draw(b, size: small)
+        var total = 0.0
+        for i in stride(from: 0, to: 64, by: 4) { for j in stride(from: 0, to: 36, by: 4) {
+            let p = pixel(x, i, j), q = pixel(y, i, j)
+            total += Double(abs(p.0 - q.0) + abs(p.1 - q.1) + abs(p.2 - q.2))
+        } }
+        return total / Double(16 * 9 * 3)
+    }
+    let clipURL = f("clip.mp4")
+    do {
+        try await Subtitles.burn([.init(start: 0, end: 6, text: "HELLO SUBTITLES")], into: clipURL, to: f("o-subs.mp4"), textScale: 1.3)
+        let shot = try await frame(f("o-subs.mp4"), at: "1", "o-subs.png")
+        check("burned-in subtitles show in the picture", try OCR.recognize(shot).uppercased().contains("HELLO"))
+    } catch { check("burn subtitles", false, "\(error)") }
+    do {
+        try await Subtitles.embed([.init(start: 0, end: 3, text: "Soft")], into: clipURL, to: f("o-soft.mp4"))
+        let streams = String(decoding: try await Shell.run(FFmpeg.probe!, ["-v", "error", "-select_streams", "s", "-show_entries", "stream=codec_name",
+                                                                        "-of", "csv=p=0", f("o-soft.mp4").path]), as: UTF8.self)
+        check("switchable subtitle track", streams.contains("mov_text"), streams)
+    } catch { check("embed subtitles", false, "\(error)") }
+    do {
+        try await FFmpeg.run(["-f", "lavfi", "-i", "sine=frequency=330:duration=4", "-af", "volume=0.02", f("quiet.wav").path])
+        let before = try await Loudness.integrated(f("quiet.wav"))
+        try await Loudness.normalize(f("quiet.wav"), to: f("o-level.wav"), target: -16, evenOut: false, isVideo: false)
+        let afterLevel = try await Loudness.integrated(f("o-level.wav"))
+        check("even out loudness hits the target", before < -30 && abs(afterLevel + 16) < 1.5, "\(before) → \(afterLevel) LUFS")
+        try await Loudness.normalize(clipURL, to: f("o-level.mp4"), target: -16, evenOut: true, isVideo: true)
+        check("even out loudness in a video keeps the picture", abs(await FFmpeg.duration(f("o-level.mp4")) - 6) < 0.3)
+    } catch { check("loudness", false, "\(error)") }
+    do {
+        try await StabilizeVideoTool.stabilize(clipURL, to: f("o-stab.mp4"), strength: .medium)
+        check("stabilize keeps the length", abs(await FFmpeg.duration(f("o-stab.mp4")) - 6) < 0.3)
+    } catch { check("stabilize", false, "\(error)") }
+    do {
+        try await ReverseVideoTool.reverse(clipURL, to: f("o-rev.mp4"), keepAudio: true, chunk: 2.5)
+        let revLength = await FFmpeg.duration(f("o-rev.mp4")), revSound = await FFmpeg.hasAudio(f("o-rev.mp4"))
+        check("reverse keeps the length and sound", abs(revLength - 6) < 0.35 && revSound, "\(revLength)s")
+        let first = try await frame(clipURL, at: "0", "f-first.png"), last = try await frame(clipURL, at: "-0.1", fromEnd: true, "f-last.png")
+        let revFirst = try await frame(f("o-rev.mp4"), at: "0", "f-rev.png")
+        check("reversed video starts where the original ends", difference(revFirst, last) < 1 && difference(revFirst, first) > 2 * difference(revFirst, last),
+              "to last \(difference(revFirst, last)), to first \(difference(revFirst, first))")
+        try await ReverseVideoTool.reverse(clipURL, to: f("o-boom.mp4"), keepAudio: false, boomerang: true)
+        check("boomerang plays forward then back", abs(await FFmpeg.duration(f("o-boom.mp4")) - 12) < 0.5)
+    } catch { check("reverse", false, "\(error)") }
 }
 
 // MARK: Tools that talk to macOS

@@ -262,6 +262,49 @@
         "export json as csv",
         "convert json array to csv"
       ]
+    },
+    {
+      "id": "color-converter",
+      "name": "Color Converter",
+      "symbol": "paintpalette",
+      "summary": "Convert colors between HEX, RGB, HSL, HSB, OKLCH, CMYK and SwiftUI, and check contrast.",
+      "accepts": [],
+      "keywords": ["convert", "hex", "rgb", "rgba", "hsl", "hsb", "hsv", "oklch", "cmyk", "contrast", "wcag", "palette"],
+      "objects": ["color", "colour", "css", "swiftui"],
+      "excludes": ["image", "pdf", "video", "screen"],
+      "phrases": [
+        "hex to rgb",
+        "convert rgb to hex",
+        "convert a color to hsl",
+        "oklch to hex",
+        "what is this hex in rgb",
+        "color code converter",
+        "check color contrast",
+        "is this text color accessible",
+        "swiftui color from hex",
+        "cmyk value of a color"
+      ]
+    },
+    {
+      "id": "url-encode",
+      "name": "URL Encode/Decode",
+      "symbol": "percent",
+      "summary": "Percent-encode text for links, decode %20-style URLs, and split a URL into its parts.",
+      "accepts": [],
+      "keywords": ["encode", "decode", "percent", "escape", "unescape", "encoding", "query", "parameter", "urlencode", "urldecode"],
+      "objects": ["link", "text"],
+      "excludes": ["image", "pdf", "video"],
+      "phrases": [
+        "url encode a string",
+        "decode a url",
+        "what does %20 mean",
+        "percent encode text",
+        "escape characters in a url",
+        "decode url parameters",
+        "make text safe for a link",
+        "unescape a query string",
+        "split a url into parts"
+      ]
     }
   ]
 }

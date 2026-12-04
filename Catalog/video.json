@@ -342,6 +342,70 @@
         "turn a screen recording into a gif",
         "create a gif"
       ]
+    },
+    {
+      "id": "add-subtitles",
+      "name": "Add Subtitles",
+      "symbol": "captions.bubble",
+      "summary": "Caption a video: transcribe the speech on this Mac or use an .srt file, burned in or switchable.",
+      "accepts": ["public.movie"],
+      "keywords": ["subtitle", "burn", "hardcode", "closed", "cc", "accessibility", "captioned"],
+      "objects": ["video", "speech", "dialogue", "reel", "tiktok"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "add subtitles to a video",
+        "add captions to my video",
+        "burn subtitles into a video",
+        "auto caption a video",
+        "put an srt file on a video",
+        "hardcode subtitles",
+        "add closed captions",
+        "make captions for a tiktok",
+        "generate subtitles from speech",
+        "embed subtitles in an mp4",
+        "caption a video",
+        "subtitle my video"
+      ]
+    },
+    {
+      "id": "stabilize-video",
+      "name": "Stabilize Video",
+      "symbol": "level",
+      "summary": "Smooth out shaky handheld footage.",
+      "accepts": ["public.movie"],
+      "keywords": ["stabilize", "stabilise", "stabilization", "shaky", "shake", "steady", "smooth", "wobbly", "jittery", "deshake", "handheld", "gimbal"],
+      "objects": ["video", "phone", "drone"],
+      "excludes": ["pdf", "image", "audio"],
+      "phrases": [
+        "stabilize a shaky video",
+        "fix shaky footage",
+        "my video is too shaky",
+        "smooth out a handheld video",
+        "steady a wobbly clip",
+        "remove camera shake",
+        "deshake a video",
+        "make my phone video less shaky"
+      ]
+    },
+    {
+      "id": "reverse-video",
+      "name": "Reverse Video",
+      "symbol": "backward",
+      "summary": "Play a clip backwards, or make a boomerang that plays forward then back.",
+      "accepts": ["public.movie"],
+      "keywords": ["reverse", "backwards", "backward", "rewind", "boomerang", "invert"],
+      "objects": ["video"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "reverse a video",
+        "play a video backwards",
+        "make a video go in reverse",
+        "rewind effect",
+        "make a boomerang",
+        "play a clip forward then backward",
+        "reverse a clip with the audio",
+        "run a video in reverse"
+      ]
     }
   ]
 }

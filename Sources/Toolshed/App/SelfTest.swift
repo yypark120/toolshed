@@ -45,7 +45,7 @@ enum SelfTest {
     /// Pages that would scan personal folders or prompt for access just by opening.
     static let skipped: Set<String> = ["organize-downloads", "storage-explorer"]
     /// Tools not auto-run: they change system state, rename samples, or ask for permissions.
-    static let notRun: Set<String> = ["transcribe", "fix-damaged-app", "reset-permissions", "uninstall-app", "batch-rename"]
+    static let notRun: Set<String> = ["transcribe", "add-subtitles", "fix-damaged-app", "reset-permissions", "uninstall-app", "batch-rename"]
     /// Tools that need two inputs of the same kind.
     static let needsTwo: Set<String> = ["merge-pdfs", "merge-videos", "images-to-pdf"]
 

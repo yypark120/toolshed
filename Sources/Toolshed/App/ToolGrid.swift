@@ -23,6 +23,7 @@ struct CategoryView: View {
                             ToolArtCard(tool: tool)
                         }
                         .buttonStyle(.plain)
+                        .contextMenu { PinButton(tool: tool) }
                     }
                 }
             }
@@ -33,37 +34,5 @@ struct CategoryView: View {
         }
         .navigationTitle(category.title)
         .toolbar(removing: .title)
-    }
-}
-
-/// One category on the home screen: an App Store-style shelf.
-struct ToolSection: View {
-    let category: ToolCategory
-    let tools: [Tool]
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        // An App Store shelf: a bold title that opens the category, "See All", then the row.
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Button { model.sidebarClicked(.category(category)) } label: {
-                    HStack(spacing: 4) {
-                        Text(category.title).font(.title2.bold())
-                        Image(systemName: "chevron.right").font(.title3.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                }
-                .buttonStyle(.plain)
-                Spacer(minLength: 16)
-                Button("See All") { model.sidebarClicked(.category(category)) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
-            }
-            .padding(.horizontal, 32)
-
-            Gallery(items: tools, spacing: 16, inset: 32) { tool in
-                Button { model.open(tool) } label: { ToolArtCard(tool: tool) }
-                    .buttonStyle(.plain)
-            }
-        }
     }
 }

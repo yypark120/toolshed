@@ -205,6 +205,52 @@
         "color picker",
         "identify a color"
       ]
+    },
+    {
+      "id": "crop-images",
+      "name": "Crop Images",
+      "symbol": "aspectratio",
+      "summary": "Crop photos to a square, 4:5, 16:9 or any shape, keeping the subject in frame, or trim plain borders.",
+      "accepts": ["public.image"],
+      "keywords": ["crop", "square", "aspect", "ratio", "trim", "border", "margins", "frame", "edges", "instagram"],
+      "objects": ["image", "screenshot", "profile", "thumbnail"],
+      "excludes": ["pdf", "video"],
+      "phrases": [
+        "crop a photo",
+        "crop an image to a square",
+        "make a picture square for instagram",
+        "crop photos to 16:9",
+        "crop to 4:5",
+        "cut the edges off an image",
+        "trim white borders from an image",
+        "remove the empty margins around a screenshot",
+        "crop a profile picture",
+        "crop a bunch of photos to the same size",
+        "make a thumbnail 1280x720"
+      ]
+    },
+    {
+      "id": "watermark",
+      "name": "Watermark",
+      "symbol": "c.circle",
+      "summary": "Stamp text or a logo on photos and PDFs: diagonal, tiled or in a corner.",
+      "accepts": ["public.image", "com.adobe.pdf"],
+      "keywords": ["watermark", "stamp", "logo", "copyright", "brand", "draft", "confidential", "protect", "overlay"],
+      "objects": ["image", "pdf", "document"],
+      "excludes": ["video", "audio"],
+      "phrases": [
+        "add a watermark to photos",
+        "watermark my pictures",
+        "put my logo on images",
+        "stamp confidential on a pdf",
+        "add draft watermark to a document",
+        "add copyright text to photos",
+        "protect my photos from being stolen",
+        "put a logo in the corner of an image",
+        "watermark a pdf",
+        "tile my name across a photo",
+        "add a logo to a pdf or photo"
+      ]
     }
   ]
 }

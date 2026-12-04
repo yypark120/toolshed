@@ -48,18 +48,19 @@ struct Sidebar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        @Bindable var model = model
-        List(selection: $model.sidebar) {
+        // While a tool page is open, no row shows as selected. Clicking the row you came from
+        // is then a real selection change, which takes you back to it (a re-click on an
+        // already-selected row reports nothing).
+        let selection = Binding<SidebarItem?>(
+            get: { model.path.isEmpty ? model.sidebar : nil },
+            set: { if let item = $0 { model.sidebarClicked(item) } })
+        List(selection: selection) {
             Label("All Tools", systemImage: "square.grid.2x2").tag(SidebarItem.home)
-                .contentShape(.rect)
-                .simultaneousGesture(TapGesture().onEnded { model.sidebarClicked(.home) })
 
             Section("Categories") {
                 ForEach(ToolCategory.allCases) { category in
                     Label(category.title, systemImage: category.symbol)
                         .tag(SidebarItem.category(category))
-                        .contentShape(.rect)
-                        .simultaneousGesture(TapGesture().onEnded { model.sidebarClicked(.category(category)) })
                 }
             }
 
@@ -76,8 +77,6 @@ struct Sidebar: View {
 
             Section {
                 Label("Setup", systemImage: "gearshape").tag(SidebarItem.setup)
-                    .contentShape(.rect)
-                    .simultaneousGesture(TapGesture().onEnded { model.sidebarClicked(.setup) })
             }
         }
         .listStyle(.sidebar)
