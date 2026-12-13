@@ -92,3 +92,7 @@ macOS asks the first time a tool needs one:
 
 - **Signing:** `build.sh` signs with your "Apple Development" certificate when one exists (Xcode → Settings → Accounts → Manage Certificates). This is required for Spotlight actions: macOS won't run App Intents from an app without a Team ID ("Unable to get teamId" in `linkd` logs). It also keeps privacy permissions across rebuilds. If the certificate shows as invalid, install Apple's WWDR G3 intermediate from apple.com/certificateauthority. Without a certificate the build falls back to ad-hoc signing.
 - **Background helpers:** Clipboard History and mouse scroll reversal run only while Toolshed is open.
+
+## License
+
+MIT.
