@@ -1,4 +1,5 @@
 import AppKit
+import ToolshedCore
 import UniformTypeIdentifiers
 
 /// Developer self-test: opens every tool page in turn, pre-loaded with matching sample files,
@@ -29,8 +30,18 @@ enum SelfTest {
 
     /// Developer aid for screenshots: `TOOLSHED_OPEN="tool-id|/path/a|/path/b"` opens that tool
     /// with those files; add `TOOLSHED_OPEN_RUN=1` to press its main button too.
+    /// `TOOLSHED_OPEN="search:shrink this video"` types a search on the home page instead,
+    /// and `TOOLSHED_OPEN="category:video"` opens a category page.
     static func openRequestedTool() {
         guard let spec = ProcessInfo.processInfo.environment["TOOLSHED_OPEN"] else { return }
+        if spec.hasPrefix("search:") {
+            Task { try? await Task.sleep(for: .seconds(1)); AppModel.shared.query = String(spec.dropFirst(7)) }
+            return
+        }
+        if spec.hasPrefix("category:"), let category = ToolCategory(rawValue: String(spec.dropFirst(9))) {
+            Task { try? await Task.sleep(for: .seconds(1)); AppModel.shared.sidebarClicked(.category(category)) }
+            return
+        }
         let parts = spec.split(separator: "|").map(String.init)
         guard let id = parts.first else { return }
         let files = parts.dropFirst().map { URL(fileURLWithPath: $0) }
