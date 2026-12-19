@@ -110,6 +110,17 @@ final class AppModel {
         open(tool)
     }
 
+    /// Shows the home screen with a search typed in (from a `toolshed://search` link).
+    func search(_ text: String) {
+        showMainWindow()
+        sidebar = .home
+        path = []
+        droppedFiles = []
+        query = text
+        highlighted = 0
+        searchFocusRequest += 1
+    }
+
     /// Shows the home screen with files attached, so search suggests tools that fit them.
     func suggestTools(for files: [URL]) {
         showMainWindow()
