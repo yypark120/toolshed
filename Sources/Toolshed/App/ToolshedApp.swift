@@ -83,4 +83,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in AppModel.shared.openTool(id: id) }
         return true
     }
+
+    /// `toolshed://` links, used by the Raycast extension (and anything else that can open a URL):
+    ///   toolshed://tool/<id>          opens that tool
+    ///   toolshed://search?q=<text>    opens the home search with that text typed
+    ///   toolshed://category/<name>    opens a category page (video, audio, images, …)
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme?.lowercased() == "toolshed" {
+            let target = url.host()?.lowercased() ?? ""
+            let arg = url.pathComponents.dropFirst().first ?? ""
+            Task { @MainActor in
+                let model = AppModel.shared
+                switch target {
+                case "tool": model.openTool(id: arg)
+                case "search":
+                    let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                        .queryItems?.first { $0.name == "q" }?.value ?? ""
+                    model.search(q)
+                case "category":
+                    if let category = ToolCategory(rawValue: arg) {
+                        model.showMainWindow()
+                        model.sidebarClicked(.category(category))
+                    } else { model.showMainWindow() }
+                default: model.showMainWindow()
+                }
+            }
+        }
+    }
 }

@@ -18,6 +18,8 @@ fi
 
 # One Spotlight action (App Intent) per catalog tool.
 python3 Support/gen-intents.py
+# One Raycast command per catalog tool (Raycast/), opened through toolshed:// links.
+python3 Support/gen-raycast.py
 
 swift build -c "$CONFIG" --product Toolshed
 BIN="$(swift build -c "$CONFIG" --show-bin-path)/Toolshed"
@@ -75,4 +77,15 @@ if [[ "${2:-}" == "--install" ]]; then
   /System/Library/CoreServices/pbs -update 2>/dev/null || true
   open /Applications/Toolshed.app
   echo "Installed to /Applications/Toolshed.app"
+fi
+
+# Rebuild the Raycast extension into Raycast's extensions folder so catalog changes show up there.
+# Raycast picks it up once it has been imported (see README). Never fatal.
+if [[ -d /Applications/Raycast.app ]] && command -v npm >/dev/null; then
+  if ( cd Raycast && { [[ -d node_modules ]] || npm install --silent --no-fund --no-audit; } \
+       && npx ray build -e dist -I >/dev/null 2>&1 ); then
+    echo "Raycast: extension rebuilt"
+  else
+    echo "Raycast: extension build failed (run 'cd Raycast && npx ray build -e dist' to see why)"
+  fi
 fi
