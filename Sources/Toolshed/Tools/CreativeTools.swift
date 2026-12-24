@@ -19,6 +19,8 @@ struct BeautifyScreenshotTool: View {
     @AppStorage("BeautifyScreenshotTool.radius") private var radius = 14.0
     @AppStorage("BeautifyScreenshotTool.shadow") private var shadow = true
     @State private var preview: NSImage?
+    /// The preview-sized decode, reused while only the settings change.
+    @State private var source: (url: URL, modified: Date?, image: CGImage)?
 
     var body: some View {
         VStack(spacing: 16) {
@@ -50,7 +52,12 @@ struct BeautifyScreenshotTool: View {
             }
         }
         .task(id: "\(files.first?.path ?? "")\(background)\(padding)\(radius)\(shadow)") {
-            guard let url = files.first, let image = try? ImageFile.load(url, maxPixel: 900),
+            let url = files.first
+            let modified = url.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }
+            if source?.url != url || source?.modified != modified {
+                source = url.flatMap { url in (try? ImageFile.load(url, maxPixel: 900)).map { (url, modified, $0) } }
+            }
+            guard let image = source?.image,
                   let cg = try? Self.render(image, background: background, padding: padding, radius: radius * 900 / Double(max(image.width, image.height, 900)), shadow: shadow)
             else { preview = nil; return }
             preview = NSImage(cgImage: cg, size: .zero)
