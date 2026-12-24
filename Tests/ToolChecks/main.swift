@@ -4,6 +4,7 @@ import AppKit
 import PDFKit
 import CoreImage
 import CoreText
+import os
 
 let work = URL(fileURLWithPath: CommandLine.arguments[1])
 var fails = 0, passes = 0
@@ -207,6 +208,17 @@ if hasFFmpeg {
     try await FFmpeg.run(["-i", "concat:\(f("small.ts").path)|\(f("large.ts").path)", "-c", "copy", f("resized.mp4").path])
     let resized = await FrameSeek.plan(f("resized.mp4"), rate: "fps=1/9.7", always: true)
     check("a video that changes size partway uses a full decode", resized == nil)
+    for (name, options) in [("opengop.mp4", ["-c:v", "libx264", "-x264-params", "open-gop=1:keyint=60:bframes=8"]),
+                            ("refresh.mp4", ["-c:v", "libx264", "-x264-params", "intra-refresh=1:keyint=60"]),
+                            ("fields.mp4", ["-c:v", "libx264", "-flags", "+ildct+ilme", "-x264-params", "tff=1"])] {
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:duration=12"] + options + ["-pix_fmt", "yuv420p", f(name).path])
+        let plan = await FrameSeek.plan(f(name), rate: "fps=1/5.0", always: true)
+        check("\(name) uses a full decode", plan == nil)
+    }
+    let shown = OSAllocatedUnfairLock(initialState: [Double]())
+    let rising = RisingProgress { value in shown.withLock { $0.append(value) } }
+    rising.report?(0.4); rising.startOver(); rising.report?(0); rising.report?(0.5); rising.report?(1)
+    check("progress doesn't restart after a fallback", shown.withLock { $0 } == [0.4, 0.4, 0.7, 1])
 } else { print("(FFmpeg not installed: video/audio checks skipped)") }
 
 if let gs = Brew.path("gs") {
