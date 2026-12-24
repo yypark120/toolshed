@@ -224,10 +224,11 @@ struct RemoveMetadataTool: View {
                 .foregroundStyle(.secondary)
             FileBatchView(accepted: [.image], actionTitle: "Remove Metadata", files: $files) { url in
                 try await offMain {
-                    let image = try ImageFile.load(url)
                     let type = ImageFile.outputType(for: url)
                     let out = OutputPath.beside(url, suffix: " clean", ext: type.preferredFilenameExtension)
-                    try ImageFile.write(image, to: out, type: type, quality: 0.95)
+                    // JPEGs lose their metadata without being re-encoded, when that can be done and verified.
+                    if type == .jpeg, try JPEGMetadata.writeClean(url, to: out) { return out }
+                    try ImageFile.write(try ImageFile.load(url), to: out, type: type, quality: 0.95)
                     return out
                 }
             }

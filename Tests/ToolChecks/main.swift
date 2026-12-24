@@ -52,6 +52,27 @@ do {
     try ImageFile.write(try ImageFile.load(f("gps.jpg")), to: f("clean.jpg"), type: .jpeg, quality: 0.95)
     check("remove metadata strips GPS", ImageFile.metadata(f("gps.jpg"))[kCGImagePropertyGPSDictionary] != nil
           && ImageFile.metadata(f("clean.jpg"))[kCGImagePropertyGPSDictionary] == nil)
+    // Lossless JPEG cleaning: orientation stays, everything identifying goes, odd files are left to re-encoding.
+    try ImageFile.write(cg, to: f("tagged.jpg"), type: .jpeg, quality: 0.9, metadata: [
+        kCGImagePropertyOrientation: 6,
+        kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 42.28, kCGImagePropertyGPSLatitudeRef: "N"],
+        kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "secretcomment"],
+        kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCByline: "secretauthor"]])
+    let tagged = try Data(contentsOf: f("tagged.jpg")) + Data("secrettrailer".utf8)
+    try tagged.write(to: f("tagged.jpg"))
+    check("lossless clean accepts a camera-style JPEG", try JPEGMetadata.writeClean(f("tagged.jpg"), to: f("lossless.jpg")))
+    let cleaned = (try? Data(contentsOf: f("lossless.jpg"))) ?? Data()
+    check("lossless clean leaves no secrets", !cleaned.isEmpty && cleaned.range(of: Data("secret".utf8)) == nil
+          && ImageFile.metadata(f("lossless.jpg"))[kCGImagePropertyGPSDictionary] == nil)
+    check("lossless clean keeps orientation and pixels", try ImageFile.load(f("lossless.jpg")).width == 200
+          && JPEGMetadata.samePixels(tagged, cleaned))
+    let plain = try Data(contentsOf: f("clean.jpg"))
+    let unknown = plain.prefix(2) + Data([0xFF, 0xE4, 0, 6, 1, 2, 3, 4]) + plain.dropFirst(2)
+    let multiPicture = plain.prefix(2) + Data([0xFF, 0xE2, 0, 6]) + Data("MPF\0".utf8) + plain.dropFirst(2)
+    for (name, bad) in [("truncated", plain.prefix(plain.count / 2)), ("empty", Data()), ("unknown segment", unknown),
+                        ("multi-picture", multiPicture), ("stray bytes", plain.prefix(2) + Data([1, 2]) + plain.dropFirst(2))] {
+        check("lossless clean refuses \(name)", JPEGMetadata.strip(Data(bad), orientation: 1) == nil)
+    }
     let pretty = try BeautifyScreenshotTool.render(cg, background: 99, padding: 0.1, radius: 14, shadow: true)
     check("beautify pads and tolerates bad background index", pretty.width == 480)
     // Blur Faces: feathered ovals cover the face, leave everything else untouched.
