@@ -119,10 +119,12 @@ enum SelfTest {
             started = false; finished = false
             autoRunArmed = runTools && !picked.isEmpty && !notRun.contains(tool.id)
             model.openTool(id: tool.id, files: picked)
-            try? await Task.sleep(for: .seconds(2.5))
+            // Give the page time to appear (and to crash, if it's going to). A tool that runs itself
+            // gets up to 2.5 s to start, and the wait ends as soon as it does.
+            for _ in 0..<(autoRunArmed ? 50 : 8) where !started { try? await Task.sleep(for: .seconds(0.05)) }
             if started {
                 // Wait for the tool to finish (generous for video encodes and LibreOffice).
-                for _ in 0..<240 where !finished { try? await Task.sleep(for: .seconds(0.5)) }
+                for _ in 0..<1200 where !finished { try? await Task.sleep(for: .seconds(0.1)) }
                 if !finished { self.log("RESULT \(tool.id) ✗ timed out") }
             }
             autoRunArmed = false
