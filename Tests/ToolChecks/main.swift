@@ -107,6 +107,20 @@ check("uuid v7", UUIDTool.uuidV7().dropFirst(14).first == "7")
 check("clean links", CleanLinksTool.clean("see https://example.com/p?utm_source=x&id=5&fbclid=a ok") == "see https://example.com/p?id=5 ok")
 check("diff", DiffCheckerTool.diff("a\nb\nc", "a\nB\nc\nd", ignoreWhitespace: false)
       == [.same("a"), .removed("b"), .added("B"), .same("c"), .added("d")])
+do {   // the line numbering and no-common-line shortcut must not change which lines the standard library picks
+    var mismatches = 0
+    for round in 0..<3000 {
+        let alphabet = round % 3 == 0 ? 2 : 8
+        func text(_ tag: String) -> [String] { (0..<Int.random(in: 0...30)).map { _ in "\(tag)\(Int.random(in: 0..<alphabet))" } }
+        let old = text("a"), new = text(round % 5 == 0 ? "b" : "a")
+        var removed = Set<Int>(), inserted = Set<Int>()
+        for change in new.difference(from: old) {
+            switch change { case .remove(let o, _, _): removed.insert(o); case .insert(let o, _, _): inserted.insert(o) }
+        }
+        if DiffCheckerTool.changedLines(old, new, directLimit: 0) != (removed, inserted) { mismatches += 1 }
+    }
+    check("diff matches the standard library", mismatches == 0, "\(mismatches) mismatches")
+}
 let html = Markdown.html("# T\n\n**b** `c` [l](https://x.y)\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```\n1 < 2\n```", title: "T", style: "Clean")
 check("markdown", html.contains("<h1>T</h1>") && html.contains("<strong>b</strong>") && html.contains("<td>2</td>") && html.contains("1 &lt; 2"))
 check("timecode parse/format", Timecode.parse("1:05") == 65 && Timecode.format(65) == "1:05")

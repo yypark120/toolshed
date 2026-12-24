@@ -4,15 +4,33 @@ import AppKit
 // MARK: - Diff checker
 
 struct DiffCheckerTool: View {
-    enum Line: Hashable { case same(String), added(String), removed(String) }
+    enum Line: Hashable, Sendable { case same(String), added(String), removed(String) }
+    private struct Input: Equatable, Sendable { var left = "", right = "", ignoreWhitespace = false }
+    private struct Output: Sendable { var input = Input(), lines: [Line] = [], added = 0, removed = 0 }
+    /// Runs one diff at a time off the main thread; inputs replaced while waiting are skipped.
+    private actor Differ {
+        func run(_ input: Input) -> Output? {
+            if Task.isCancelled { return nil }
+            let lines = DiffCheckerTool.diff(input.left, input.right, ignoreWhitespace: input.ignoreWhitespace)
+            var out = Output(input: input, lines: lines)
+            for line in lines {
+                switch line { case .added: out.added += 1; case .removed: out.removed += 1; case .same: break }
+            }
+            return out
+        }
+    }
+    /// Small inputs get their own queue, so they never wait for a large diff that is no longer wanted.
+    private static let smallDiffer = Differ(), largeDiffer = Differ()
     @State private var left = ""
     @State private var right = ""
     @AppStorage("DiffCheckerTool.ignoreWhitespace") private var ignoreWhitespace = false
 
+    @State private var result = Output()
+    @State private var slow = false
+
     var body: some View {
-        let diff = Self.diff(left, right, ignoreWhitespace: ignoreWhitespace)
-        let added = diff.filter { if case .added = $0 { true } else { false } }.count
-        let removed = diff.filter { if case .removed = $0 { true } else { false } }.count
+        let input = Input(left: left, right: right, ignoreWhitespace: ignoreWhitespace)
+        let diff = result.lines, added = result.added, removed = result.removed
         VStack(spacing: 16) {
             HStack(spacing: 16) {
                 GlassPanel(title: "Original") { CodeEditor(text: $left).frame(minHeight: 180) }
@@ -23,13 +41,14 @@ struct DiffCheckerTool: View {
                     Text("Differences").font(.headline)
                     Text("+\(added)").foregroundStyle(.green).monospacedDigit()
                     Text("−\(removed)").foregroundStyle(.red).monospacedDigit()
+                    if slow { ProgressView().controlSize(.small) }
                     Spacer()
                     Toggle("Ignore whitespace", isOn: $ignoreWhitespace)
                 }
                 if !left.isEmpty || !right.isEmpty {
-                    if added == 0 && removed == 0 { Label("Identical", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                    if result.input == input && added == 0 && removed == 0 { Label("Identical", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 0) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(diff.enumerated()), id: \.offset) { _, line in
                                 switch line {
                                 case .same(let s): row(" ", s, nil)
@@ -41,6 +60,15 @@ struct DiffCheckerTool: View {
                     }.frame(maxHeight: 420)
                 }
             }
+        }
+        .task(id: input) {
+            let spinner = Task { try await Task.sleep(for: .milliseconds(200)); try Task.checkCancellation(); slow = true }
+            defer { spinner.cancel() }
+            let small = input.left.utf8.count + input.right.utf8.count < 100_000
+            let differ = small ? Self.smallDiffer : Self.largeDiffer
+            guard let out = await differ.run(input), !Task.isCancelled else { return }
+            result = out
+            slow = false
         }
     }
 
@@ -54,15 +82,11 @@ struct DiffCheckerTool: View {
         .background(color?.opacity(0.14) ?? .clear)
     }
 
-    /// Line diff via Swift's CollectionDifference (Myers' algorithm).
-    static func diff(_ a: String, _ b: String, ignoreWhitespace: Bool) -> [Line] {
+    /// Line diff with the same result as Swift's CollectionDifference (Myers' algorithm).
+    nonisolated static func diff(_ a: String, _ b: String, ignoreWhitespace: Bool) -> [Line] {
         let la = a.components(separatedBy: "\n"), lb = b.components(separatedBy: "\n")
         let norm: (String) -> String = ignoreWhitespace ? { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") } : { $0 }
-        let changes = lb.map(norm).difference(from: la.map(norm))
-        var removed = Set<Int>(), inserted = Set<Int>()
-        for c in changes {
-            switch c { case .remove(let o, _, _): removed.insert(o); case .insert(let o, _, _): inserted.insert(o) }
-        }
+        let (removed, inserted) = changedLines(la.map(norm), lb.map(norm))
         var out: [Line] = [], i = 0, j = 0
         while i < la.count || j < lb.count {
             if i < la.count, removed.contains(i) { out.append(.removed(la[i])); i += 1 }
@@ -72,6 +96,42 @@ struct DiffCheckerTool: View {
             else { out.append(.added(lb[j])); j += 1 }
         }
         return out
+    }
+
+    /// The offsets `new.difference(from: old)` removes and inserts. When more than `directLimit` lines differ
+    /// between the common start and end, lines are numbered first, which keeps the same matches but compares
+    /// integers instead of strings, and texts with no line in common skip the search (it takes seconds there,
+    /// and can only remove every old line and insert every new one).
+    nonisolated static func changedLines(_ old: [String], _ new: [String], directLimit: Int = 1000)
+        -> (removed: Set<Int>, inserted: Set<Int>) {
+        func offsets<T: Equatable>(_ a: [T], _ b: [T]) -> (removed: Set<Int>, inserted: Set<Int>) {
+            var removed = Set<Int>(), inserted = Set<Int>()
+            for change in b.difference(from: a) {
+                switch change { case .remove(let o, _, _): removed.insert(o); case .insert(let o, _, _): inserted.insert(o) }
+            }
+            return (removed, inserted)
+        }
+        let shorter = min(old.count, new.count)
+        var start = 0, end = 0
+        while start < shorter, old[start] == new[start] { start += 1 }
+        while start + end < shorter, old[old.count - 1 - end] == new[new.count - 1 - end] { end += 1 }
+        if max(old.count, new.count) - start - end <= directLimit { return offsets(old, new) }
+
+        var ids: [String: Int] = [:]
+        ids.reserveCapacity(old.count)
+        let a = old.map { line in
+            if let id = ids[line] { return id }
+            let id = ids.count
+            ids[line] = id
+            return id
+        }
+        var shared = false
+        let b = new.map { line in
+            if let id = ids[line] { shared = true; return id }
+            return -1   // not in `old`, so it matches nothing
+        }
+        guard shared else { return (Set(old.indices), Set(new.indices)) }
+        return offsets(a, b)
     }
 }
 
