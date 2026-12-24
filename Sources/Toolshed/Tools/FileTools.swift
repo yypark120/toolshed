@@ -175,7 +175,8 @@ struct FindDuplicatesTool: View {
         if groups.isEmpty { message = "No duplicates found." }
     }
 
-    /// Group by size first (cheap), then confirm with SHA-256 only where sizes collide.
+    /// Group by size, rule out large files whose first and last 64 KB differ from every other file of that size,
+    /// then confirm with SHA-256 of the whole file. Only the full hash decides what counts as a duplicate.
     nonisolated static func findDuplicates(in folder: URL, progress: @escaping (Int) -> Void) -> [Group] {
         let keys: [URLResourceKey] = [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]
         guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
@@ -189,17 +190,79 @@ struct FindDuplicatesTool: View {
             count += 1
             if count % 500 == 0 { progress(count) }
         }
+        let buckets = bySize.filter { $0.value.count > 1 }.map { (size: $0.key, urls: $0.value) }
+
+        // Read in parallel only from the internal drive. External and network disks may spin or be slow to seek.
+        let volume = try? folder.resourceValues(forKeys: [.volumeIsInternalKey, .volumeIsLocalKey])
+        let width = volume?.volumeIsInternal == true && volume?.volumeIsLocal == true ? min(4, ProcessInfo.processInfo.activeProcessorCount) : 1
+
+        // Small files are cheaper to hash outright than to open twice. The bar is higher when reading serially,
+        // where the extra seeks would show on a spinning disk full of real duplicates.
+        let edgeBytes = 64 * 1024
+        let sampleAbove: Int64 = width > 1 ? 1 << 20 : 32 << 20
+        let large = buckets.filter { $0.size > sampleAbove }.flatMap { b in b.urls.map { (url: $0, size: b.size) } }
+        let edges = Dictionary(zip(large.map(\.url), concurrentMap(large, width: width) { edgeHash($0.url, size: $0.size, bytes: edgeBytes) }),
+                               uniquingKeysWith: { first, _ in first })
+        let candidates = buckets.map { b -> [URL] in
+            let found = b.urls.compactMap { edges[$0] ?? nil }
+            // Small files, or one that couldn't be sampled: fully hash the whole set.
+            guard found.count == b.urls.count else { return b.urls }
+            let seen = Dictionary(found.map { ($0, 1) }, uniquingKeysWith: +)
+            return b.urls.filter { seen[edges[$0]!!]! > 1 }
+        }
+
+        let hashes = concurrentMap(candidates.flatMap { $0 }, width: width) { url in
+            (try? Data(contentsOf: url, options: .mappedIfSafe)).map { SHA256.hash(data: $0) }
+        }
+        var next = 0
         var groups: [Group] = []
-        for (size, urls) in bySize where urls.count > 1 {
-            var byHash: [String: [URL]] = [:]
+        for (bucket, urls) in zip(buckets, candidates) {
+            var byHash: [SHA256.Digest: [URL]] = [:]
             for url in urls {
-                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
-                byHash[SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(), default: []].append(url)
+                if let hash = hashes[next] { byHash[hash, default: []].append(url) }
+                next += 1
             }
-            for (_, same) in byHash where same.count > 1 { groups.append(Group(size: size, files: same)) }
+            for (_, same) in byHash where same.count > 1 { groups.append(Group(size: bucket.size, files: same)) }
         }
         progress(count)
         return groups
+    }
+
+    /// SHA-256 of the first and last `bytes` of a file, or nil if it can't be read.
+    private nonisolated static func edgeHash(_ url: URL, size: Int64, bytes: Int) -> SHA256.Digest? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        do {
+            for offset in [0, UInt64(size) - UInt64(bytes)] {
+                try handle.seek(toOffset: offset)
+                var left = bytes
+                // A read can return less than asked (network disks), so keep going until done or end of file.
+                while left > 0, let chunk = try handle.read(upToCount: left), !chunk.isEmpty {
+                    hasher.update(data: chunk)
+                    left -= chunk.count
+                }
+            }
+        } catch { return nil }
+        return hasher.finalize()
+    }
+
+    /// `items.map(transform)` with at most `width` running at once; results stay in input order.
+    private nonisolated static func concurrentMap<T, R>(_ items: [T], width: Int, _ transform: (T) -> R) -> [R] {
+        var results = [R?](repeating: nil, count: items.count)
+        var next = 0
+        let lock = NSLock()
+        results.withUnsafeMutableBufferPointer { buffer in
+            nonisolated(unsafe) let out = buffer
+            DispatchQueue.concurrentPerform(iterations: min(width, items.count)) { _ in
+                while true {
+                    let i = lock.withLock { defer { next += 1 }; return next }
+                    guard i < items.count else { return }
+                    out[i] = autoreleasepool { transform(items[i]) }
+                }
+            }
+        }
+        return results.map { $0! }
     }
 
     private func trashExtras() {

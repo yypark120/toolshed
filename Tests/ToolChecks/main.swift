@@ -124,6 +124,16 @@ do {
     check("zip and extract", exists(out.appendingPathComponent("zipme/two.txt")))
     let groups = FindDuplicatesTool.findDuplicates(in: dir) { _ in }
     check("find duplicates", groups.count == 1 && groups[0].files.count == 2)
+    // Large files are sampled at both ends first; a difference only in the middle must still tell them apart.
+    let big = f("bigdups"); try FileManager.default.createDirectory(at: big, withIntermediateDirectories: true)
+    var bytes = Data(count: 33 << 20)
+    for n in ["a", "b"] { try bytes.write(to: big.appendingPathComponent(n)) }
+    bytes[16 << 20] = 1
+    try bytes.write(to: big.appendingPathComponent("middle"))
+    bytes[0] = 1
+    try bytes.write(to: big.appendingPathComponent("head"))
+    let sampled = FindDuplicatesTool.findDuplicates(in: big) { _ in }
+    check("find duplicates in large files", sampled.map { Set($0.files.map(\.lastPathComponent)) } == [["a", "b"]])
     let (w, r) = try DiskSpeedTool.measure(in: work, bytes: 32 << 20)
     check("disk speed", w > 1 && r > 1)
 } catch { check("file tools", false, "\(error)") }
