@@ -85,7 +85,8 @@ struct ClipboardHistoryTool: View {
                     ForEach(shown.prefix(150)) { item in
                         HStack(alignment: .top) {
                             if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
-                            Text(item.text).lineLimit(3).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                            // Three lines never need more than this; laying out a multi-megabyte clip stalls the app.
+                            Text(item.text.prefix(20_000)).lineLimit(3).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                             Text(item.date, style: .relative).font(.caption).foregroundStyle(.tertiary)
                             Button { history.copy(item) } label: { Image(systemName: "doc.on.doc") }.help("Copy")
                             Button { history.togglePin(item) } label: { Image(systemName: item.pinned ? "pin.slash" : "pin") }.help("Pin")

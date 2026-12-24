@@ -56,10 +56,20 @@ struct MenuBarContent: View {
             .onAppear { model.openMainWindow = { openWindow(id: "main") } }
     }
 
+    /// The first non-empty line, trimmed and cut to 48 characters. It reads only as far as it has to:
+    /// a clip can be many megabytes, and this runs for twelve of them when the menu is built.
     static func preview(_ text: String) -> String {
-        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        return trimmed.count > 48 ? String(trimmed.prefix(47)) + "…" : trimmed
+        let spaces = CharacterSet.whitespaces
+        let start = text.drop(while: \.isNewline)
+        // Nothing but line breaks (never recorded, but keep it as it was).
+        if start.isEmpty { return text.dropFirst(48).isEmpty ? text : String(text.prefix(47)) + "…" }
+        let body = Substring(start.unicodeScalars.drop(while: spaces.contains))
+        // More than 48 characters follow only if something other than a space does, before the line ends.
+        let rest = body.dropFirst(48).unicodeScalars.first { !spaces.contains($0) }
+        if let rest, !Character(rest).isNewline, !body.prefix(48).contains(where: \.isNewline) {
+            return String(body.prefix(47)) + "…"
+        }
+        return body.prefix(48).prefix { !$0.isNewline }.trimmingCharacters(in: spaces)
     }
 }
 
