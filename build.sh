@@ -52,9 +52,24 @@ fi
 # available, otherwise the pre-rendered dark .icns.
 [[ -f Support/AppIcon.icns ]] || swift Support/make-icon.swift
 cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-if [[ -n "${DEVELOPER_DIR:-}" ]] && xcrun actool Support/AppIcon.icon --compile "$APP/Contents/Resources" \
-     --platform macosx --minimum-deployment-target 26.0 --app-icon AppIcon --target-device mac \
-     --output-partial-info-plist /tmp/toolshed-icon-partial.plist >/dev/null 2>&1; then
+# actool takes about 10 s and the icon rarely changes, so its output is cached by the icon
+# sources and the Xcode version.
+ICON_OK=""
+if [[ -n "${DEVELOPER_DIR:-}" ]]; then
+  KEY="$( { xcodebuild -version; find Support/AppIcon.icon -type f -exec shasum {} + | sort; } | shasum | awk '{print $1}')"
+  CACHE=".build/icon-cache/$KEY"
+  if [[ ! -d "$CACHE" ]]; then
+    mkdir -p .build/icon-cache
+    OUT="$(mktemp -d .build/icon-cache/new.XXXXXX)"
+    if xcrun actool Support/AppIcon.icon --compile "$OUT" \
+         --platform macosx --minimum-deployment-target 26.0 --app-icon AppIcon --target-device mac \
+         --output-partial-info-plist /tmp/toolshed-icon-partial.plist >/dev/null 2>&1; then
+      mv "$OUT" "$CACHE"
+    fi
+  fi
+  if [[ -d "$CACHE" ]]; then cp -R "$CACHE/." "$APP/Contents/Resources/"; ICON_OK=1; fi
+fi
+if [[ -n "$ICON_OK" ]]; then
   echo "Icon: adaptive (Icon Composer)"
 else
   echo "Icon: fixed dark .icns"
