@@ -4,14 +4,16 @@ import Foundation
 /// (["compress", "video"]). Applied identically to queries and catalog phrases,
 /// so both sides always agree.
 public struct TextNormalizer: Sendable {
-    private let multiword: [(pattern: [String], replacement: String)]
+    /// Keyed by first token; each group is longest pattern first.
+    private let multiword: [String: [(pattern: [String], replacement: String)]]
     private let words: [String: String]
 
     public init(synonyms: Synonyms) {
-        multiword = synonyms.multiword
-            .map { (Self.rawTokens($0.key), $0.value) }
-            .filter { !$0.0.isEmpty }
-            .sorted { $0.0.count > $1.0.count }
+        let patterns = synonyms.multiword
+            .map { (pattern: Self.rawTokens($0.key), replacement: $0.value) }
+            .filter { !$0.pattern.isEmpty }
+            .sorted { $0.pattern.count > $1.pattern.count }
+        multiword = Dictionary(grouping: patterns) { $0.pattern[0] }
         words = synonyms.words
     }
 
@@ -65,8 +67,8 @@ public struct TextNormalizer: Sendable {
         var merged: [String] = []
         var i = 0
         outer: while i < raw.count {
-            for (pattern, replacement) in multiword where i + pattern.count <= raw.count {
-                if Array(raw[i..<(i + pattern.count)]) == pattern {
+            for (pattern, replacement) in multiword[raw[i]] ?? [] where i + pattern.count <= raw.count {
+                if raw[i..<(i + pattern.count)].elementsEqual(pattern) {
                     merged.append(replacement)
                     i += pattern.count
                     continue outer
