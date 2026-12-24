@@ -74,6 +74,8 @@ public struct Catalog: Sendable {
     public func tools(accepting types: [UTType]) -> [Tool] {
         guard !types.isEmpty else { return [] }
         let generic: Set<String> = ["public.item", "public.data", "public.content"]
+        // A batch passes one type per file; check each distinct type once.
+        let types = Set(types)
         return tools.filter { tool in
             let accepts = tool.accepts.filter { !generic.contains($0) }.compactMap { UTType($0) }
             return !accepts.isEmpty && types.allSatisfy { t in accepts.contains { t.conforms(to: $0) } }

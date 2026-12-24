@@ -117,15 +117,18 @@ struct FileBatchView<Options: View>: View {
                         }
                         if successes.count > 1 { SendToMenu(files: successes, label: "Send All To") }
                     }
-                    ForEach(outputs) { outcome in
-                        OutcomeRow(outcome: outcome)
-                            .padding(.vertical, 2).padding(.horizontal, 6)
-                            .background(isShown(outcome) ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
-                            .contentShape(.rect)
-                            .onTapGesture {
-                                if case .success(let u) = outcome.result { selectedOutput = u }
-                                selectedInput = outcome.input
-                            }
+                    // Lazy: an eager stack re-lays-out every row after each file, which stalls large batches.
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ForEach(outputs) { outcome in
+                            OutcomeRow(outcome: outcome)
+                                .padding(.vertical, 2).padding(.horizontal, 6)
+                                .background(isShown(outcome) ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
+                                .contentShape(.rect)
+                                .onTapGesture {
+                                    if case .success(let u) = outcome.result { selectedOutput = u }
+                                    selectedInput = outcome.input
+                                }
+                        }
                     }
                     Text(outputs.count > 1 ? "Click a result to preview it, or drag it to Finder or another app."
                                             : "Drag the result to Finder or another app.")
