@@ -26,7 +26,7 @@ public struct TextNormalizer: Sendable {
         "what", "whats", "which", "who", "where", "when", "why", "get", "got", "make", "made", "let",
         "lets", "try", "trying", "way", "quick", "quickly", "easily", "easy", "really", "very", "thing",
         "things", "stuff", "something", "s", "t", "m", "ll", "re", "ve", "d", "up", "out", "by", "as",
-        "using", "use", "will", "going", "gonna", "have", "has", "had", "tool", "app's", "bunch",
+        "using", "use", "will", "going", "gonna", "have", "has", "had", "tool", "bunch",
     ]
 
     /// Lowercase, strip accents, split on anything that isn't a letter or digit.
@@ -84,16 +84,15 @@ public struct TextNormalizer: Sendable {
     }
 
     private static let irregular: [String: String] = [
-        "made": "make", "making": "make", "took": "take", "taken": "take", "said": "say",
+        "making": "make", "took": "take", "taken": "take", "said": "say",
         "shrank": "compress", "shrunk": "compress", "children": "kid", "people": "person",
         "videos": "video", "audios": "audio", "photos": "image", "copies": "copy", "copied": "copy",
     ]
     private static let keepAsIs: Set<String> = [
-        "string", "thing", "everything", "nothing", "ring", "bring", "spring", "during", "ping",
-        "speed", "need", "feed", "seed", "red", "bed", "embed", "this", "is", "was",
-        "has", "always", "gps", "dns", "os", "macos", "ios", "news", "lens", "less", "unless",
+        "string", "everything", "nothing", "ring", "bring", "spring", "during", "ping",
+        "speed", "feed", "seed", "embed", "always", "macos", "news", "lens", "less", "unless",
         "class", "pass", "glass", "process", "address", "access", "series", "species", "chess",
-        "bus", "plus", "status", "canvas", "atlas", "alias", "gas", "yes", "ssd", "fps",
+        "plus", "status", "canvas", "atlas", "alias",
     ]
 
     /// A deliberately tiny stemmer: it only needs to be consistent, not linguistically perfect.

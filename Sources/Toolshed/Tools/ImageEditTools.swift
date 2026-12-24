@@ -155,6 +155,7 @@ struct WatermarkSpec: @unchecked Sendable {
         let margin = min(canvas.width, canvas.height) * 0.04
         let line: CTLine?
         var markSize: CGSize
+        var descent: CGFloat = 0
         if let logo {
             line = nil
             markSize = CGSize(width: markWidth, height: markWidth * CGFloat(logo.height) / CGFloat(max(logo.width, 1)))
@@ -163,7 +164,7 @@ struct WatermarkSpec: @unchecked Sendable {
             let probeWidth = max(CTLineGetTypographicBounds(probe, nil, nil, nil), 1)
             let fontSize = max(4, 100 * markWidth / probeWidth)
             line = Self.line(text, fontSize: fontSize, dark: dark)
-            var ascent: CGFloat = 0, descent: CGFloat = 0
+            var ascent: CGFloat = 0
             let w = CTLineGetTypographicBounds(line!, &ascent, &descent, nil)
             markSize = CGSize(width: w, height: ascent + descent)
         }
@@ -175,8 +176,6 @@ struct WatermarkSpec: @unchecked Sendable {
             if let logo {
                 ctx.draw(logo, in: CGRect(origin: origin, size: markSize))
             } else if let line {
-                var descent: CGFloat = 0
-                _ = CTLineGetTypographicBounds(line, nil, &descent, nil)
                 ctx.textPosition = CGPoint(x: origin.x, y: origin.y + descent)
                 CTLineDraw(line, ctx)
             }

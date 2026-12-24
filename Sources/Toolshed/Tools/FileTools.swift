@@ -2,7 +2,6 @@ import SwiftUI
 import CryptoKit
 import UniformTypeIdentifiers
 
-/// Folder chooser used by the folder-based tools.
 struct FolderPicker: View {
     let title: String
     @Binding var folder: URL?
@@ -41,7 +40,6 @@ struct BatchRenameTool: View {
     @State private var start = 1
     @AppStorage("BatchRenameTool.digits") private var digits = 2
     @AppStorage("BatchRenameTool.caseStyle") private var caseStyle = "Keep"
-    @State private var message: String?
 
     var body: some View {
         let plan = makePlan()

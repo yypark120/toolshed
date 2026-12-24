@@ -295,9 +295,8 @@ struct URLCodingTool: View {
     /// Scheme, host, path, each query parameter (decoded) and fragment, for anything that looks like a URL.
     static func parts(_ s: String) -> [(String, String)] {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.contains("\n"), let c = URLComponents(string: t), let scheme = c.scheme, c.host != nil else { return [] }
-        var rows: [(String, String)] = [("Scheme", scheme)]
-        if let host = c.host { rows.append(("Host", host)) }
+        guard !t.contains("\n"), let c = URLComponents(string: t), let scheme = c.scheme, let host = c.host else { return [] }
+        var rows: [(String, String)] = [("Scheme", scheme), ("Host", host)]
         if let port = c.port { rows.append(("Port", "\(port)")) }
         if !c.path.isEmpty { rows.append(("Path", c.path)) }
         for (i, item) in (c.queryItems ?? []).enumerated() {

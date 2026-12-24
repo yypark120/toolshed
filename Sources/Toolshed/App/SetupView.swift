@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import ApplicationServices
 import Speech
+import ServiceManagement
 
 /// One place to see what's installed and allowed, and fix what isn't.
 struct SetupView: View {
@@ -48,13 +49,12 @@ struct SetupView: View {
     ]
 
     var body: some View {
-        // A grouped form, like System Settings.
         Form {
             Section("General") {
                 Toggle("Launch Toolshed at login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
                 if loginItem.needsApproval {
                     LabeledContent {
-                        Button("Open Login Items") { SMAppServiceHelper.openLoginItems() }
+                        Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                     } label: {
                         Text("macOS needs you to allow it in Login Items.").foregroundStyle(.orange)
                     }
@@ -218,11 +218,5 @@ struct SetupView: View {
         defer { installing = nil; refresh += 1 }
         do { try await Shell.run(brew, ["install"] + p.formula.split(separator: " ").map(String.init)) }
         catch { installError = "Couldn't install \(p.name): \(error.localizedDescription)" }
-    }
-}
-
-enum SMAppServiceHelper {
-    static func openLoginItems() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!)
     }
 }

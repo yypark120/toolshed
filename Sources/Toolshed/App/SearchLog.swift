@@ -1,5 +1,4 @@
 import AppKit
-import Foundation
 
 /// Local-only log of searches that missed or needed a non-top pick.
 /// Read it now and then and add the phrasings to Catalog/*.json. Nothing leaves the Mac.

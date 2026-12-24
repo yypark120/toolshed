@@ -219,11 +219,6 @@ enum Loudness {
         return json
     }
 
-    /// Integrated loudness in LUFS.
-    static func integrated(_ url: URL) async throws -> Double {
-        Double(try await measure(url, filter: chain(target: -16, evenOut: false))["input_i"] ?? "") ?? -.infinity
-    }
-
     static func chain(target: Double, evenOut: Bool) -> String {
         (evenOut ? "dynaudnorm=f=250:g=15:p=0.9," : "") + "loudnorm=I=\(target):TP=-1.5:LRA=11"
     }

@@ -14,7 +14,6 @@ struct MenuBarContent: View {
         Button("Find a Tool…") { model.focusSearch() }
         Divider()
 
-        // Your Quick Start pins, one click away.
         if !model.pinnedTools.isEmpty {
             Section("Pinned") {
                 ForEach(model.pinnedTools) { tool in

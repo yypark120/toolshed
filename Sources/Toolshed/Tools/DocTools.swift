@@ -63,10 +63,6 @@ struct PDFPickerHeader: View {
     }
 }
 
-extension PDFDocumentWriteOption {
-    static let flatten: [PDFDocumentWriteOption: Any] = [.burnInAnnotationsOption: true]
-}
-
 func revealAfterSaving(_ action: () throws -> URL) -> String? {
     do { NSWorkspace.shared.activateFileViewerSelecting([try action()]); return nil }
     catch { return error.localizedDescription }
@@ -108,7 +104,7 @@ struct FillFormsTool: View {
             guard let choice = await SaveLocation.choose(for: [url]) else { return }
             message = revealAfterSaving {
                 let out = OutputPath.beside(url, suffix: flatten ? " flattened" : " filled")
-                try PDFFile.save(doc, to: out, options: flatten ? PDFDocumentWriteOption.flatten : [:])
+                try PDFFile.save(doc, to: out, options: flatten ? [.burnInAnnotationsOption: true] : [:])
                 return try SaveLocation.move(out, to: choice)
             }
         }
@@ -220,7 +216,6 @@ struct SignPDFTool: View {
         adopt(ImageRenderer(content: SignatureStrokes(strokes: strokes).frame(width: 360, height: 130)))
     }
 
-    /// Generates a signature from the typed name in the chosen handwriting font.
     private func useTyped() {
         let name = typedName.trimmingCharacters(in: .whitespaces)
         adopt(ImageRenderer(content: TypedSignature(name: name, style: style).padding(.horizontal, 20).frame(width: 520, height: 130)))
@@ -262,7 +257,6 @@ struct SignPDFTool: View {
     /// PDFKit's "burn in annotations" draws a crossed box for custom annotations on macOS 26,
     /// so the pages are rebuilt instead, the same way Watermark and Page Numbers are.
     /// The signatures stay on the open document, so Undo still works after saving.
-    @discardableResult
     static func sign(_ doc: PDFDocument, to out: URL) throws -> URL {
         var stamps: [Int: [ImageStampAnnotation]] = [:]
         for i in 0..<doc.pageCount {

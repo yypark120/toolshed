@@ -10,7 +10,6 @@ struct ExtractTextTool: View {
     @State private var text = ""
     @State private var running = false
     @State private var error: String?
-    @State private var isTargeted = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -38,7 +37,7 @@ struct ExtractTextTool: View {
                 }
                 if !readable.isEmpty { files = readable }
                 return !readable.isEmpty
-            } isTargeted: { isTargeted = $0 }
+            }
 
             if files.count == 1, let url = files.first { GlassPanel(title: "Preview") { MediaPreview(url: url, height: 260) } }
             if let error { Text(error).foregroundStyle(.red) }
@@ -114,11 +113,11 @@ struct WordCounterTool: View {
         return VStack(spacing: 16) {
             GlassEffectContainer(spacing: 12) {
                 HStack(spacing: 12) {
-                    Stat(value: words, label: "Words")
-                    Stat(value: text.count, label: "Characters")
-                    Stat(value: text.filter { !$0.isWhitespace }.count, label: "No spaces")
-                    Stat(value: sentences, label: "Sentences")
-                    Stat(value: paragraphs, label: "Paragraphs")
+                    Stat(text: words.formatted(), label: "Words")
+                    Stat(text: text.count.formatted(), label: "Characters")
+                    Stat(text: text.filter { !$0.isWhitespace }.count.formatted(), label: "No spaces")
+                    Stat(text: sentences.formatted(), label: "Sentences")
+                    Stat(text: paragraphs.formatted(), label: "Paragraphs")
                     Stat(text: minutes < 1 ? "<1 min" : "\(Int(minutes.rounded())) min", label: "Reading time")
                 }
             }
@@ -127,12 +126,11 @@ struct WordCounterTool: View {
     }
 
     struct Stat: View {
-        var value: Int? = nil
-        var text: String? = nil
+        let text: String
         let label: String
         var body: some View {
             VStack(spacing: 4) {
-                Text(text ?? value!.formatted()).font(.title2.weight(.semibold)).monospacedDigit()
+                Text(text).font(.title2.weight(.semibold)).monospacedDigit()
                 Text(label).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)

@@ -35,11 +35,7 @@ struct FileBatchView<Options: View>: View {
     /// The file shown as "Original": the one clicked in the list, or the first.
     private var shownInput: URL? { selectedInput.flatMap { files.contains($0) ? $0 : nil } ?? files.first }
     /// The result shown: the one clicked in Results, or the first successful one.
-    private var shownOutput: URL? {
-        if let selectedOutput { return selectedOutput }
-        for o in outputs { if case .success(let u) = o.result { return u } }
-        return nil
-    }
+    private var shownOutput: URL? { selectedOutput ?? successes.first }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -226,10 +222,7 @@ struct FileBatchView<Options: View>: View {
         return false
     }
 
-    private func outputFor(_ input: URL) -> URL? {
-        for o in outputs where o.input == input { if case .success(let u) = o.result { return u } }
-        return nil
-    }
+    private func outputFor(_ input: URL) -> URL? { outputs.first { $0.input == input }.flatMap { try? $0.result.get() } }
 
     private func add(_ urls: [URL]) {
         guard !running else { return }
@@ -290,7 +283,6 @@ struct FileBatchView<Options: View>: View {
             JobActivity.end(tool: toolName, saved: successes, failed: failed - (stopped ? 1 : 0),
                             cancelled: stopped || Task.isCancelled, started: started)
         }
-        let cancelled = FileOutcome.cancelled
         /// Runs one unit and moves its result to the chosen folder.
         func produce(_ input: URL, _ work: () async throws -> URL) async throws -> URL {
             let out = try await tracked(work)
@@ -299,14 +291,14 @@ struct FileBatchView<Options: View>: View {
         switch mode {
         case .combine:
             do { outputs = [FileOutcome(input: first, result: .success(try await produce(first) { try await combine(inputs) }))] }
-            catch is CancellationError { stopped = true; outputs = [FileOutcome(input: first, result: .failure(cancelled))] }
+            catch is CancellationError { stopped = true; outputs = [FileOutcome(input: first, result: .failure(FileOutcome.cancelled))] }
             catch { outputs = [FileOutcome(input: first, result: .failure(error))] }
         case .each:
             for (i, url) in inputs.enumerated() {
                 current = i
                 if Task.isCancelled { break }
                 do { outputs.append(FileOutcome(input: url, result: .success(try await produce(url) { try await process(url) }))) }
-                catch is CancellationError { stopped = true; outputs.append(FileOutcome(input: url, result: .failure(cancelled))); break }
+                catch is CancellationError { stopped = true; outputs.append(FileOutcome(input: url, result: .failure(FileOutcome.cancelled))); break }
                 catch { outputs.append(FileOutcome(input: url, result: .failure(error))) }
             }
         }
@@ -431,9 +423,8 @@ enum OutputPath {
     }
 
     static func folder(beside input: URL, suffix: String) throws -> URL {
-        var url = input.deletingPathExtension().appendingPathExtension("")
-        url = URL(fileURLWithPath: url.path.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + suffix,
-                  isDirectory: true)
+        let url = URL(fileURLWithPath: input.deletingPathExtension().path.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + suffix,
+                      isDirectory: true)
         var candidate = url, n = 2
         while FileManager.default.fileExists(atPath: candidate.path) {
             candidate = URL(fileURLWithPath: url.path + " \(n)", isDirectory: true); n += 1

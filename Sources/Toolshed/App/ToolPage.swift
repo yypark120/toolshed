@@ -65,10 +65,6 @@ struct NotBuiltView: View {
                 .font(.headline)
             Text("This tool is in the catalog and search already finds it. Its implementation comes in a later batch.")
                 .foregroundStyle(.secondary)
-            if let dep = ToolRegistry.dependency(for: tool.id) {
-                Text("It will need a free Homebrew package: `brew install \(dep)`")
-                    .font(.callout)
-            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)

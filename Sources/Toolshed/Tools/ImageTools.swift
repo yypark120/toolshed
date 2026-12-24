@@ -329,7 +329,6 @@ struct BlurFacesTool: View {
             try? await Task.sleep(for: .seconds(0.7))
             withAnimation(.easeInOut(duration: 0.6)) { phase = found.isEmpty ? .found : .applied }
         }
-        // Real-time updates while adjusting.
         .task(id: "\(style.rawValue)|\(strength)|\(feather)") {
             guard phase == .applied || phase == .found else { return }
             rendered = await renderPreview()

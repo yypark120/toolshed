@@ -123,9 +123,7 @@ struct Requires<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        if let path, FileManager.default.fileExists(atPath: path) {
-            content
-        } else if path == nil, Brew.path(tool) != nil {
+        if path.map(FileManager.default.fileExists(atPath:)) ?? (Brew.path(tool) != nil) {
             content
         } else {
             let command = "brew install \(package ?? tool)"

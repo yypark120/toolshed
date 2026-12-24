@@ -1,6 +1,5 @@
 import SwiftUI
 import CryptoKit
-import UniformTypeIdentifiers
 
 // MARK: - JSON formatter
 
@@ -368,7 +367,7 @@ struct LoremTool: View {
     }
 
     static func generate(paragraphs: Int, seed: Int) -> String {
-        var rng = SplitMix(seed: UInt64(seed))
+        var rng = SeededRandom(seed: UInt64(seed) &+ 0x9E3779B97F4A7C15)
         return (0..<paragraphs).map { p in
             (0..<Int.random(in: 4...7, using: &rng)).map { s in
                 var w = (0..<Int.random(in: 7...14, using: &rng)).map { _ in words.randomElement(using: &rng)! }
@@ -376,18 +375,6 @@ struct LoremTool: View {
                 return w.joined(separator: " ").prefix(1).uppercased() + w.joined(separator: " ").dropFirst() + "."
             }.joined(separator: " ")
         }.joined(separator: "\n\n")
-    }
-
-    struct SplitMix: RandomNumberGenerator {
-        var state: UInt64
-        init(seed: UInt64) { state = seed &+ 0x9E3779B97F4A7C15 }
-        mutating func next() -> UInt64 {
-            state &+= 0x9E3779B97F4A7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-            return z ^ (z >> 31)
-        }
     }
 }
 
@@ -501,9 +488,7 @@ struct CSVJSONTool: View {
             }
             return obj
         }
-        guard let data = try? JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else {
-            return ("Couldn't convert.", true)
-        }
+        let data = try! JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return (String(decoding: data, as: UTF8.self), false)
     }
 
@@ -518,8 +503,7 @@ struct CSVJSONTool: View {
             var str: String
             if let n = v as? NSNumber { str = n.stringValue }
             else if let s = v as? String { str = s }
-            else if let d = try? JSONSerialization.data(withJSONObject: v) { str = String(decoding: d, as: UTF8.self) }
-            else { str = "\(v)" }
+            else { str = String(decoding: try! JSONSerialization.data(withJSONObject: v), as: UTF8.self) }
             if str.contains(where: { ",\"\n\r".contains($0) }) { str = "\"" + str.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
             return str
         }

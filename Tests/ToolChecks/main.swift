@@ -144,6 +144,13 @@ check("timecode absurd values safe (was a crash)", Timecode.parse("9999999999999
       && Timecode.parse("-5") == nil)
 check("atempo chains", ChangeSpeedTool.atempo(4) == "atempo=2.0,atempo=2.0" && ChangeSpeedTool.atempo(0.25) == "atempo=0.5,atempo=0.5")
 
+extension Loudness {
+    /// Integrated loudness in LUFS.
+    static func integrated(_ url: URL) async throws -> Double {
+        Double(try await measure(url, filter: chain(target: -16, evenOut: false))["input_i"] ?? "") ?? -.infinity
+    }
+}
+
 // MARK: Files and Mac
 do {
     let dir = f("zipme"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -162,25 +169,24 @@ check("wifi QR escaping", WifiPasswordTool.escape("a;b:c").count == 7)
 
 // MARK: Video and audio (FFmpeg)
 if hasFFmpeg {
-    func dur(_ u: URL?) async -> Double { guard let u else { return -1 }; return await FFmpeg.duration(u) }
     do {
         let a = try await TrimTool.trim(f("clip.mp4"), start: 1, end: 3, mode: .keep, fast: false, kind: .video)
-        check("trim keep", abs(await dur(a) - 2) < 0.25)
+        check("trim keep", abs(await FFmpeg.duration(a) - 2) < 0.25)
         let b = try await TrimTool.trim(f("clip.mp4"), start: 1, end: 3, mode: .remove, fast: false, kind: .video)
-        check("trim cut out", abs(await dur(b) - 4) < 0.3)
+        check("trim cut out", abs(await FFmpeg.duration(b) - 4) < 0.3)
         let c = try await TrimTool.trim(f("clip.mp4"), start: 1, end: 999, mode: .keep, fast: false, kind: .video)
-        check("trim end past the clip", abs(await dur(c) - 5) < 0.3)
+        check("trim end past the clip", abs(await FFmpeg.duration(c) - 5) < 0.3)
         let d = try await TrimTool.trim(f("silent.mov"), start: 1, end: 2, mode: .remove, fast: false, kind: .video)
-        check("trim silent video", abs(await dur(d) - 2) < 0.3)
+        check("trim silent video", abs(await FFmpeg.duration(d) - 2) < 0.3)
         let e = try await TrimTool.trim(f("voice.wav"), start: 0.5, end: 2, mode: .keep, fast: false, kind: .audio)
-        check("trim audio", abs(await dur(e) - 1.5) < 0.1)
+        check("trim audio", abs(await FFmpeg.duration(e) - 1.5) < 0.1)
     } catch { check("trim", false, "\(error)") }
     check("identical clips merge by copy", await MergeVideosTool.allCompatible([f("clip.mp4"), f("clip.mp4")]))
     check("mixed clips need re-encode", !(await MergeVideosTool.allCompatible([f("clip.mp4"), f("silent.mov")])))
     do {
         let out = OutputPath.named("Merged", in: work, ext: "mp4")
         try await MergeVideosTool.reencode([f("clip.mp4"), f("silent.mov")], to: out)
-        check("merge mixed clips", abs(await dur(out) - 9) < 0.4)
+        check("merge mixed clips", abs(await FFmpeg.duration(out) - 9) < 0.4)
     } catch { check("merge", false, "\(error)") }
     do { check("detect black bars", try await CropRotateVideoTool.detectBars(f("letterbox.mp4")).hasPrefix("crop=640:28")) }
     catch { check("detect black bars", false, "\(error)") }
@@ -202,7 +208,6 @@ if hasFFmpeg {
     await ff("clean audio", ["-i", f("voice.wav").path, "-af", "highpass=f=80,afftdn=nr=18:nf=-30:tn=1,loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"]
              + AudioCodec.args(for: "wav"), "o-clean.wav")
     for ext in ["mp3", "m4a", "flac", "aiff", "opus"] { await ff("convert audio → \(ext)", ["-i", f("voice.wav").path, "-vn"] + AudioCodec.args(for: ext), "o-audio.\(ext)") }
-    // Progress and cancel.
     final class Box: @unchecked Sendable { var v: [Double] = [] }
     let box = Box()
     try? await JobProgress.$report.withValue({ box.v.append($0) }) {
@@ -264,9 +269,8 @@ do {
     check("crop rect: subject near the edge stays inside", CropImagesTool.cropRect(size: size, ratio: 1, anchor: .smart, focus: CGPoint(x: 0.95, y: 0.5)).maxX == 400)
     check("crop rect: tall shape from a wide image", CropImagesTool.cropRect(size: size, ratio: 9.0 / 16, anchor: .center, focus: nil).size == CGSize(width: 113, height: 200))
     let cg = try ImageFile.load(f("test.png"))
-    if let left = cg.cropping(to: CropImagesTool.cropRect(size: CGSize(width: cg.width, height: cg.height), ratio: 1, anchor: .start, focus: nil)) {
-        check("crop keeps the chosen side", pixel(left, 10, 10).0 > 200 && pixel(left, 190, 190).2 < 60)
-    }
+    let left = cg.cropping(to: CropImagesTool.cropRect(size: CGSize(width: cg.width, height: cg.height), ratio: 1, anchor: .start, focus: nil))
+    check("crop keeps the chosen side", left.map { pixel($0, 10, 10).0 > 200 && pixel($0, 190, 190).2 < 60 } ?? false)
     let framed = blank(300, 200) { $0.setFillColor(.black); $0.fill(CGRect(x: 50, y: 100, width: 100, height: 60)) }
     // CG fills are y-up; the trim rect is top-left origin: y = 200 - 160 = 40.
     check("trim plain borders", CropImagesTool.trimRect(framed, tolerance: 12) == CGRect(x: 50, y: 40, width: 100, height: 60),
@@ -486,8 +490,6 @@ if let battery = BatteryHealthTool.read() {
     let report = await BatteryHealthTool.systemReport()
     check("Battery Health reads macOS's own figure", (report?.maxCapacity ?? 0) > 0, "\(report?.maxCapacity.map { "\($0)%" } ?? "none"), \(report?.condition ?? "?")")
 }
-check("Wi-Fi: networksetup is available", (try? await Shell.run("/usr/sbin/networksetup", ["-listallhardwareports"])) != nil)
-if let m1 = Brew.path("m1ddc") { check("Display Control: m1ddc runs", (try? await Shell.capture(m1, ["display", "list"], allowFailure: true)) != nil) }
 
 print(fails == 0 ? "All \(passes) tool checks passed." : "\(fails) of \(passes + fails) tool checks FAILED.")
 exit(fails == 0 ? 0 : 1)

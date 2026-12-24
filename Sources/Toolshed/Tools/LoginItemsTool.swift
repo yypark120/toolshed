@@ -1,4 +1,5 @@
 import SwiftUI
+import ServiceManagement
 import AppKit
 
 // MARK: - Login items and background agents
@@ -18,7 +19,6 @@ struct LaunchItem: Identifiable, Hashable, Sendable {
     let label: String
     let plist: URL
     let scope: Scope
-    let program: String
     let runAtLoad: Bool
     let keepAlive: Bool
     /// Disabled in the plist itself (`Disabled` key) or by launchctl's override list.
@@ -41,7 +41,7 @@ struct LaunchItem: Identifiable, Hashable, Sendable {
               let label = dict["Label"] as? String else { return nil }
         let program = (dict["Program"] as? String) ?? ((dict["ProgramArguments"] as? [String])?.first) ?? ""
         let keepAlive = (dict["KeepAlive"] as? Bool) ?? (dict["KeepAlive"] is [String: Any])
-        return LaunchItem(label: label, plist: url, scope: scope, program: program,
+        return LaunchItem(label: label, plist: url, scope: scope,
                           runAtLoad: dict["RunAtLoad"] as? Bool ?? false, keepAlive: keepAlive,
                           disabled: dict["Disabled"] as? Bool ?? false, pid: nil, app: owningApp(program: program, label: label))
     }
@@ -181,7 +181,7 @@ struct LoginItemsTool: View {
                 HStack {
                     Button(loginApps == nil ? "Show Login Apps" : "Refresh") { Task { await loadLoginApps() } }.buttonStyle(.glass)
                     Button("Open Login Items Settings") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!)
+                        SMAppService.openSystemSettingsLoginItems()
                     }.buttonStyle(.glass)
                 }
             }

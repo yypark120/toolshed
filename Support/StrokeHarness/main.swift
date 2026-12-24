@@ -40,19 +40,9 @@ let padding: CGFloat = 0.05, pixels: CGFloat = 240, side: CGFloat = 94
 }
 
 @MainActor func strokes(_ name: String) -> [SymbolStroke] {
-    let r = ImageRenderer(content: SymbolGlyph(name: name).foregroundStyle(.black)
-        .frame(width: side, height: side).padding(side * padding).background(.white))
-    r.scale = pixels / side
-    guard let image = r.cgImage else { return [] }
-    let w = image.width, h = image.height
-    let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
-                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
-    ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-    let data = ctx.data!.assumingMemoryBound(to: UInt8.self)
-    let ink = (0..<(w * h)).map { data[$0] < 128 }
-    let s = CGFloat(w) / (1 + padding * 2)
+    guard let b = bitmap(name) else { return [] }
     let t0 = Date()
-    let out = StrokeExtractor.strokes(ink: ink, width: w, height: h, origin: CGPoint(x: s * padding, y: s * padding), side: s, name: name)
+    let out = StrokeExtractor.strokes(ink: b.ink, width: b.w, height: b.h, origin: CGPoint(x: b.s * padding, y: b.s * padding), side: b.s, name: name)
     let ms = Date().timeIntervalSince(t0) * 1000
     if ProcessInfo.processInfo.environment["SDEBUG"] != nil {
         for t in out { print(String(format: "  %.3f-%.3f w%.3f%@ %@", t.start, t.end, t.width, t.square ? "s" : "", t.region.isEmpty ? "" : "flood"), t.points.map { String(format: "%.0f,%.0f", $0.x * 240, $0.y * 240) }.joined(separator: " ")) }

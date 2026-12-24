@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import ApplicationServices
-import CoreImage.CIFilterBuiltins
 import UniformTypeIdentifiers
 
 // MARK: - Clipboard history (runs while Toolshed is open)
@@ -451,11 +450,9 @@ struct AccessibilityNotice: View {
 
 enum InputBlocker {
     nonisolated(unsafe) static var tap: CFMachPort?
-    nonisolated(unsafe) static var blockPointer = false
 
     static func start(blockPointer: Bool) -> Bool {
         stop()
-        Self.blockPointer = blockPointer
         var mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
             | (1 << 14) // NX_SYSDEFINED: media and brightness keys
         if blockPointer {

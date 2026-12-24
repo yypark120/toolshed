@@ -18,7 +18,6 @@ struct MediaPreview: View {
     @State private var player: AVPlayer?
     @State private var image: NSImage?
     @State private var thumbnails: [NSImage] = []
-    @State private var folderCount = 0
     @State private var detail = ""
 
     static func kind(of url: URL) -> Kind {
@@ -127,7 +126,6 @@ struct MediaPreview: View {
             let items = ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,
                                                                       options: [.skipsHiddenFiles])) ?? [])
                 .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            folderCount = items.count
             detail = "\(items.count) item\(items.count == 1 ? "" : "s")"
             var thumbs: [NSImage] = []
             for item in items.prefix(8) {
