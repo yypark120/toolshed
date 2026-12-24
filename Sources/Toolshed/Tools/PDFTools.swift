@@ -66,19 +66,23 @@ struct ImagesToPDFTool: View {
 
     var body: some View {
         FileBatchView(accepted: [.image], mode: .combine, actionTitle: "Make PDF", files: $files, combine: { urls in
-            try await MainActor.run {
+            // Not `offMain`: its detached task never sees Cancel, so pass that on by hand.
+            let job = Task.detached(priority: .userInitiated) {
                 let doc = PDFDocument()
                 for url in urls {
+                    try Task.checkCancellation()
                     let cg = try ImageFile.load(url)
                     let image = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
                     guard let page = PDFPage(image: image) else { throw ToolError("Couldn't add \(url.lastPathComponent).") }
                     doc.insert(page, at: doc.pageCount)
                 }
+                try Task.checkCancellation()
                 let name = urls.count == 1 ? urls[0].deletingPathExtension().lastPathComponent : "Images"
                 let out = OutputPath.named(name, in: urls[0].deletingLastPathComponent(), ext: "pdf")
                 try PDFFile.save(doc, to: out)
                 return out
             }
+            return try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
         })
     }
 }
