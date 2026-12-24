@@ -608,20 +608,136 @@ struct CompressPDFTool: View {
 enum LibreOffice {
     static let path = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
 
+    static func arguments(_ inputs: [URL], to format: String, outdir: URL) -> [String] {
+        // A private profile lets conversions run even while LibreOffice itself is open.
+        let profile = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-lo-profile").absoluteString
+        return ["-env:UserInstallation=\(profile)", "--headless", "--norestore",
+                "--convert-to", format, "--outdir", outdir.path] + inputs.map(\.path)
+    }
+
     static func convert(_ url: URL, to format: String, ext: String) async throws -> URL {
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-lo-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: work) }
-        // A private profile lets conversions run even while LibreOffice itself is open.
-        let profile = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-lo-profile").absoluteString
-        try await Shell.run(path, ["-env:UserInstallation=\(profile)", "--headless", "--norestore",
-                                   "--convert-to", format, "--outdir", work.path, url.path])
+        try await Shell.run(path, arguments([url], to: format, outdir: work), killAfter: 5)
         guard let produced = try FileManager.default.contentsOfDirectory(at: work, includingPropertiesForKeys: nil).first else {
             throw ToolError("LibreOffice couldn't convert this file.")
         }
         let out = OutputPath.beside(url, suffix: "", ext: ext)
         try FileManager.default.moveItem(at: produced, to: out)
         return out
+    }
+}
+
+/// One run over many files. Starting LibreOffice costs far more than converting a document, so a
+/// group of files shares one process. FileBatchView still asks for them one at a time, and each is
+/// handed over as soon as LibreOffice has moved on to a later one.
+@MainActor
+final class LibreOfficeRun {
+    private final class Batch {
+        let inputs: [URL], work: URL
+        /// Nil while LibreOffice runs, then whether it exited cleanly.
+        var exitedCleanly: Bool?
+        var job: Task<Void, Never>?
+
+        init(inputs: [URL], work: URL) { self.inputs = inputs; self.work = work }
+
+        deinit {
+            job?.cancel()
+            Task { [job, work] in
+                await job?.value
+                try? FileManager.default.removeItem(at: work)
+            }
+        }
+    }
+
+    private let inputs: [URL], format: String, ext: String
+    private var batch: Batch?
+
+    private init(inputs: [URL], format: String, ext: String) {
+        // HTML can come with picture files beside it, so it stays one file per process.
+        self.inputs = ext == "html" ? [] : inputs
+        self.format = format
+        self.ext = ext
+    }
+
+    static func converter(for inputs: [URL], to format: String, ext: String) -> (URL) async throws -> URL {
+        let run = LibreOfficeRun(inputs: inputs, format: format, ext: ext)
+        return { try await run.convert($0) }
+    }
+
+    private func convert(_ url: URL) async throws -> URL {
+        if batch?.inputs.contains(url) != true { batch = try start(at: url) }
+        if let batch, let produced = try await result(for: url, in: batch) {
+            let out = OutputPath.beside(url, suffix: "", ext: ext)
+            try FileManager.default.moveItem(at: produced, to: out)
+            return out
+        }
+        // Alone, or the batch didn't deliver it: convert by itself, which also gets its own error.
+        return try await LibreOffice.convert(url, to: format, ext: ext)
+    }
+
+    /// Takes files from `url` on while their names differ, because LibreOffice names each result
+    /// after its input and they share one output folder.
+    private func start(at url: URL) throws -> Batch? {
+        guard let first = inputs.firstIndex(of: url) else { return nil }
+        var names = Set<String>(), members: [URL] = []
+        for input in inputs[first...].prefix(50) {
+            let name = input.deletingPathExtension().lastPathComponent
+            guard names.insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted else { break }
+            members.append(input)
+        }
+        guard members.count > 1 else { return nil }
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-lo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let batch = Batch(inputs: members, work: work)
+        let args = LibreOffice.arguments(members, to: format, outdir: work)
+        batch.job = Task { [weak batch] in
+            let clean = (try? await Shell.run(LibreOffice.path, args, killAfter: 5)) != nil
+            batch?.exitedCleanly = clean
+        }
+        return batch
+    }
+
+    /// Waits for one member's result. Nil means it has to be converted by itself, and is only
+    /// returned once the batch's process has exited, so two never share the profile.
+    private func result(for url: URL, in batch: Batch) async throws -> URL? {
+        func output(_ input: URL) -> URL {
+            batch.work.appendingPathComponent(input.deletingPathExtension().lastPathComponent + "." + ext)
+        }
+        func exists(_ input: URL) -> Bool { FileManager.default.fileExists(atPath: output(input).path) }
+        let later = batch.inputs.drop { $0 != url }.dropFirst()
+        var quietSince: Date?
+        do {
+            while true {
+                try Task.checkCancellation()
+                // A later result on disk means LibreOffice is done with this one.
+                let movedOn = later.contains(where: exists)
+                if let clean = batch.exitedCleanly {
+                    return exists(url) && (clean || movedOn) ? output(url) : nil
+                }
+                if exists(url) {
+                    if movedOn { return output(url) }
+                    // Written, but the next file is taking long (or hanging): stop the batch and
+                    // redo this one, so it's saved even if the next never finishes.
+                    if let quietSince, -quietSince.timeIntervalSinceNow > 10 { break }
+                    quietSince = quietSince ?? Date()
+                }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        } catch {
+            await stop()
+            throw error
+        }
+        await stop()
+        return nil
+    }
+
+    /// Returns once the process is gone.
+    private func stop() async {
+        batch?.job?.cancel()
+        await batch?.job?.value
+        batch = nil
     }
 }
 
@@ -641,9 +757,8 @@ struct OfficeToPDFTool: View {
 
     var body: some View {
         Requires(tool: "LibreOffice", package: "--cask libreoffice", path: LibreOffice.path) {
-            FileBatchView(accepted: accepted, actionTitle: "Convert to PDF", files: $files) { url in
-                try await LibreOffice.convert(url, to: "pdf", ext: "pdf")
-            }
+            FileBatchView(accepted: accepted, actionTitle: "Convert to PDF", files: $files,
+                          perRun: { LibreOfficeRun.converter(for: $0, to: "pdf", ext: "pdf") })
         }
     }
 }
@@ -660,9 +775,9 @@ struct ConvertDocumentsTool: View {
                     Text("Word (.docx)").tag("docx"); Text("OpenDocument (.odt)").tag("odt"); Text("Rich Text (.rtf)").tag("rtf")
                     Text("Plain text (.txt)").tag("txt"); Text("Web page (.html)").tag("html"); Text("EPUB").tag("epub")
                 }
-            } process: { [format] url in
+            } perRun: { [format] inputs in
                 let filter = format == "txt" ? "txt:Text (encoded):UTF8" : format
-                return try await LibreOffice.convert(url, to: filter, ext: format)
+                return LibreOfficeRun.converter(for: inputs, to: filter, ext: format)
             }
         }
     }
