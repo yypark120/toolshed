@@ -184,6 +184,29 @@ if hasFFmpeg {
     try? await Task.sleep(for: .seconds(1)); job.cancel()
     if case .failure(let e) = await job.result { check("cancel stops FFmpeg and removes partial file", e is CancellationError && !exists(f("o-cancel.mp4"))) }
     else { check("cancel", false, "job finished instead of cancelling") }
+
+    // Extract Frames seeks to sparse frames; the files must match a full decode byte for byte.
+    try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30000/1001:duration=40", "-c:v", "libx264", "-g", "30",
+                          "-pix_fmt", "yuv420p", f("sparse.mp4").path])
+    try await FFmpeg.run(["-i", f("sparse.mp4").path, "-c", "copy", "-output_ts_offset", "7.5", f("sparse.mkv").path])
+    for (name, rate) in [("sparse.mp4", "fps=\(5.0 / 40.04)"), ("sparse.mkv", "fps=1/9.7")] {
+        let full = try OutputPath.folder(beside: f(name), suffix: " full"), sought = try OutputPath.folder(beside: f(name), suffix: " seek")
+        try await FFmpeg.run(["-i", f(name).path, "-vf", rate, full.appendingPathComponent("frame %04d.png").path])
+        let used = try await FrameSeek.extract(f(name), into: sought, rate: rate, ext: "png", quality: [])
+        let names = try FileManager.default.contentsOfDirectory(atPath: full.path)
+        let count = try FileManager.default.contentsOfDirectory(atPath: sought.path).count
+        check("sparse frames from \(name) are sought and match a full decode",
+              used && names.count > 3 && names.count == count
+              && names.allSatisfy { FileManager.default.contentsEqual(atPath: full.appendingPathComponent($0).path, andPath: sought.appendingPathComponent($0).path) })
+    }
+    let dense = await FrameSeek.plan(f("sparse.mp4"), rate: "fps=1/0.5")
+    check("dense frames use a full decode", dense == nil)
+    for (name, size) in [("small.ts", "320x240"), ("large.ts", "640x360")] {
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc2=size=\(size):rate=30:duration=20", "-c:v", "libx264", "-pix_fmt", "yuv420p", f(name).path])
+    }
+    try await FFmpeg.run(["-i", "concat:\(f("small.ts").path)|\(f("large.ts").path)", "-c", "copy", f("resized.mp4").path])
+    let resized = await FrameSeek.plan(f("resized.mp4"), rate: "fps=1/9.7", always: true)
+    check("a video that changes size partway uses a full decode", resized == nil)
 } else { print("(FFmpeg not installed: video/audio checks skipped)") }
 
 if let gs = Brew.path("gs") {
