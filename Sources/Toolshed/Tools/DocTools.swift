@@ -529,24 +529,77 @@ struct OCRPDFTool: View {
         }
     }
 
+    /// The page is redrawn with CoreGraphics to add the text, so links, bookmarks and crop are written
+    /// back by hand (rewriting with PDFKit instead loses in-document links). Rotated pages come out
+    /// upright; form fields and comments stay visible but are no longer editable.
     nonisolated static func makeSearchable(_ url: URL) throws -> URL {
         let doc = try PDFFile.open(url)
         let out = OutputPath.beside(url, suffix: " searchable")
+        let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
+        let needsText = pages.map { ($0.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count <= 20 }
+        if !needsText.contains(true) { // nothing to add, so keep the file exactly as it is
+            try FileManager.default.copyItem(at: url, to: out)
+            return out
+        }
+        // Page space → the upright page that gets written. Unrotated pages keep their own coordinates.
+        let turns = pages.map { page -> CGAffineTransform in
+            let box = page.bounds(for: .mediaBox)
+            let turn: CGAffineTransform
+            switch page.rotation % 360 {
+            case 90: turn = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: box.width)
+            case 180: turn = CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: box.width, ty: box.height)
+            case 270: turn = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: box.height, ty: 0)
+            default: return .identity
+            }
+            return CGAffineTransform(translationX: -box.minX, y: -box.minY).concatenating(turn)
+        }
+        // In-document links become named destinations, each declared on the page it points to.
+        var targets: [[(name: String, point: CGPoint)]] = pages.map { _ in [] }
+        var links: [[(rect: CGRect, name: String?, url: URL?)]] = pages.map { _ in [] }
+        for (i, page) in pages.enumerated() {
+            for (n, note) in page.annotations.enumerated() where note.type == "Link" {
+                let rect = note.bounds.applying(turns[i])
+                if let destination = (note.action as? PDFActionGoTo)?.destination ?? note.destination, let target = destination.page {
+                    let j = doc.index(for: target), box = target.bounds(for: .mediaBox)
+                    var point = destination.point
+                    if point.x == kPDFDestinationUnspecifiedValue { point.x = box.minX }
+                    if point.y == kPDFDestinationUnspecifiedValue { point.y = box.maxY }
+                    let name = "link-\(i)-\(n)"
+                    targets[j].append((name, point.applying(turns[j])))
+                    links[i].append((rect, name, nil))
+                } else if let link = note.url {
+                    links[i].append((rect, nil, link))
+                }
+            }
+        }
         var firstBox = doc.page(at: 0)?.bounds(for: .mediaBox) ?? .zero
-        guard let ctx = CGContext(out as CFURL, mediaBox: &firstBox, nil) else { throw ToolError("Couldn't create the PDF.") }
-        for i in 0..<doc.pageCount {
-            guard let page = doc.page(at: i), let ref = page.pageRef else { continue }
-            var box = page.bounds(for: .mediaBox)
-            let info = [kCGPDFContextMediaBox as String: Data(bytes: &box, count: MemoryLayout<CGRect>.size)] as CFDictionary
-            ctx.beginPDFPage(info)
+        let info = [kCGPDFContextTitle: doc.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String,
+                    kCGPDFContextAuthor: doc.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String]
+            .compactMapValues { $0 } as CFDictionary
+        guard let ctx = CGContext(out as CFURL, mediaBox: &firstBox, info) else { throw ToolError("Couldn't create the PDF.") }
+        for (i, page) in pages.enumerated() {
+            guard let ref = page.pageRef else { continue }
+            let turn = turns[i]
+            var box = page.bounds(for: .mediaBox).applying(turn), crop = page.bounds(for: .cropBox).applying(turn)
+            ctx.beginPDFPage([kCGPDFContextMediaBox: Data(bytes: &box, count: MemoryLayout<CGRect>.size),
+                              kCGPDFContextCropBox: Data(bytes: &crop, count: MemoryLayout<CGRect>.size)] as CFDictionary)
+            ctx.saveGState()
+            ctx.concatenate(turn)
             ctx.drawPDFPage(ref)
-            let hasText = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count > 20
-            if !hasText {
+            ctx.restoreGState()
+            for note in page.annotations where note.type != "Link" && note.type != "Popup" && note.shouldDisplay {
+                ctx.saveGState()
+                ctx.translateBy(x: box.minX, y: box.minY) // `draw` applies the page's rotation itself
+                note.draw(with: .mediaBox, in: ctx)
+                ctx.restoreGState()
+            }
+            if needsText[i] {
                 let image = try PDFToImagesTool.render(page, dpi: 220)
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel = .accurate
                 request.usesLanguageCorrection = true
                 try VNImageRequestHandler(cgImage: image).perform([request])
+                ctx.saveGState()
                 ctx.setTextDrawingMode(.invisible)
                 for obs in request.results ?? [] {
                     guard let text = obs.topCandidates(1).first?.string else { continue }
@@ -563,8 +616,28 @@ struct OCRPDFTool: View {
                     CTLineDraw(line, ctx)
                     ctx.restoreGState()
                 }
+                ctx.restoreGState()
+            }
+            for target in targets[i] { ctx.addDestination(target.name as CFString, at: target.point) }
+            for link in links[i] {
+                if let name = link.name { ctx.setDestination(name as CFString, for: link.rect) }
+                else if let address = link.url { ctx.setURL(address as CFURL, for: link.rect) }
             }
             ctx.endPDFPage()
+        }
+        func entry(_ item: PDFOutline) -> [CFString: Any] {
+            var result: [CFString: Any] = [kCGPDFOutlineTitle: item.label ?? ""]
+            if let target = item.destination?.page ?? (item.action as? PDFActionGoTo)?.destination.page {
+                result[kCGPDFOutlineDestination] = doc.index(for: target) + 1
+            } else if let address = (item.action as? PDFActionURL)?.url {
+                result[kCGPDFOutlineDestination] = address
+            }
+            let children = (0..<item.numberOfChildren).compactMap { item.child(at: $0) }
+            if !children.isEmpty { result[kCGPDFOutlineChildren] = children.map(entry) }
+            return result
+        }
+        if let children = doc.outlineRoot.flatMap({ entry($0)[kCGPDFOutlineChildren] }) {
+            CGPDFContextSetOutline(ctx, [kCGPDFOutlineChildren: children] as CFDictionary)
         }
         ctx.closePDF()
         return out

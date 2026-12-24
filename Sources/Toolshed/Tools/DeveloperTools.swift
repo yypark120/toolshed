@@ -409,7 +409,7 @@ struct PasswordTool: View {
                         .textSelection(.enabled).lineLimit(2)
                     Spacer()
                     Button("New", systemImage: "arrow.clockwise") { generate() }.buttonStyle(.glass)
-                    CopyButton(text: password)
+                    CopyButton(text: password, secret: true)
                 }
             }
             GlassPanel(title: "Options") {

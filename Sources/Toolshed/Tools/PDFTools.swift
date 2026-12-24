@@ -118,7 +118,9 @@ struct PDFToImagesTool: View {
     nonisolated static func render(_ page: PDFPage, dpi: Double) throws -> CGImage {
         let bounds = page.bounds(for: .mediaBox)
         let scale = dpi / 72
-        let w = Int(bounds.width * scale), h = Int(bounds.height * scale)
+        // `draw` turns the page by its rotation, so a sideways page needs a sideways canvas.
+        let turned = page.rotation % 180 != 0
+        let w = Int((turned ? bounds.height : bounds.width) * scale), h = Int((turned ? bounds.width : bounds.height) * scale)
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw ToolError("Out of memory.") }

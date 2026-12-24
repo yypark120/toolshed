@@ -87,6 +87,36 @@ do {
     check("pdf → image", try PDFToImagesTool.render(opened.page(at: 0)!, dpi: 144).width == 800)
     let searchable = try OCRPDFTool.makeSearchable(f("three.pdf"))
     check("make PDF searchable", (PDFDocument(url: searchable)?.string ?? "").contains("Toolshed"))
+    // A scan stored sideways, with a crop, a link to page 2 and nested bookmarks, built by CoreGraphics.
+    var letter = CGRect(x: 0, y: 0, width: 612, height: 792), cropped = CGRect(x: 10, y: 20, width: 590, height: 700)
+    let page = try PDFToImagesTool.render(opened.page(at: 0)!, dpi: 144)
+    let scan = CGContext(f("flat.pdf") as CFURL, mediaBox: &letter, nil)!
+    for i in 0..<2 {
+        scan.beginPDFPage([kCGPDFContextCropBox: Data(bytes: &cropped, count: MemoryLayout<CGRect>.size)] as CFDictionary)
+        scan.translateBy(x: 612, y: 0); scan.rotate(by: .pi / 2)
+        scan.draw(page, in: CGRect(x: 0, y: 0, width: 792, height: 612))
+        if i == 0 { scan.setDestination("two" as CFString, for: CGRect(x: 50, y: 50, width: 100, height: 30)) }
+        else { scan.addDestination("two" as CFString, at: CGPoint(x: 0, y: 700)) }
+        scan.endPDFPage()
+    }
+    CGPDFContextSetOutline(scan, [kCGPDFOutlineChildren: [[kCGPDFOutlineTitle: "Second", kCGPDFOutlineDestination: 2]]] as CFDictionary)
+    scan.closePDF()
+    // /Rotate is added by patching the page dictionaries, since rewriting with PDFKit would drop the link.
+    var raw = try String(contentsOf: f("flat.pdf"), encoding: .isoLatin1)
+    raw = raw.replacingOccurrences(of: "/Type /Page ", with: "/Type /Page /Rotate 90 ")
+    try raw.write(to: f("sideways.pdf"), atomically: true, encoding: .isoLatin1)
+    let marked = PDFDocument(url: f("sideways.pdf"))!
+    check("sideways fixture is rotated", marked.page(at: 0)!.rotation == 90)
+    let kept = PDFDocument(url: try OCRPDFTool.makeSearchable(f("sideways.pdf")))!
+    let keptPage = kept.page(at: 0)!
+    check("searchable keeps the page as displayed", keptPage.rotation == 0 && keptPage.bounds(for: .mediaBox).size == CGSize(width: 792, height: 612))
+    check("searchable keeps the crop", keptPage.bounds(for: .cropBox) == CGRect(x: 20, y: 612 - 600, width: 700, height: 590), "\(keptPage.bounds(for: .cropBox))")
+    let goTo = keptPage.annotations.first?.action as? PDFActionGoTo
+    check("searchable keeps links", goTo?.destination.page.map(kept.index(for:)) == 1)
+    check("searchable keeps bookmarks", kept.outlineRoot?.child(at: 0)?.destination?.page.map(kept.index(for:)) == 1,
+          "in: \(marked.outlineRoot?.numberOfChildren ?? 0) out: \(kept.outlineRoot?.numberOfChildren ?? 0)")
+    let hit = kept.findString("Toolshed", withOptions: .caseInsensitive).first
+    check("searchable reads sideways pages", hit != nil)
     check("crop finds content", CropPDFTool.contentBounds(opened.page(at: 0)!) != nil)
 } catch { check("pdf tools", false, "\(error)") }
 

@@ -14,6 +14,8 @@ struct FileBatchView<Options: View>: View {
     @Binding var files: [URL]
     /// Before/After preview of the selected file (`.resultOnly` when the tool shows its own input).
     var preview: PreviewMode = .full
+    /// The results are the inputs themselves under new names, so there is nothing extra to throw away.
+    var movesInputs = false
     @ViewBuilder var options: Options
     var process: (URL) async throws -> URL = { $0 }
     var combine: ([URL]) async throws -> URL = { $0[0] }
@@ -191,7 +193,8 @@ struct FileBatchView<Options: View>: View {
 
     /// Results that are new files (never an original a tool changed in place), with their inputs.
     private var trashablePairs: [(input: URL, saved: URL)] {
-        outputs.compactMap { if case .success(let u) = $0.result, u != $0.input { ($0.input, u) } else { nil } }
+        if movesInputs { return [] }
+        return outputs.compactMap { if case .success(let u) = $0.result, u != $0.input { ($0.input, u) } else { nil } }
     }
     private var trashable: [URL] { trashablePairs.map(\.saved) }
 

@@ -209,7 +209,7 @@ struct WifiPasswordTool: View {
                         }
                         VStack(alignment: .leading, spacing: 10) {
                             ValueRow(label: "Network", value: selected)
-                            ValueRow(label: "Password", value: password)
+                            ValueRow(label: "Password", value: password, secret: true)
                             Text("Guests can scan the code with their phone camera to join.").foregroundStyle(.secondary)
                         }
                     }

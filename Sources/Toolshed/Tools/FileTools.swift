@@ -46,7 +46,7 @@ struct BatchRenameTool: View {
     var body: some View {
         let plan = makePlan()
         VStack(spacing: 16) {
-            FileBatchView(accepted: [.item], actionTitle: "Rename", files: $files) {
+            FileBatchView(accepted: [.item], actionTitle: "Rename", files: $files, movesInputs: true) {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow { Text("Find"); TextField("text to find", text: $find); Text("Replace with"); TextField("", text: $replace) }
                     GridRow { Text("Prefix"); TextField("", text: $prefix); Text("Suffix"); TextField("", text: $suffix) }
