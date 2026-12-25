@@ -37,6 +37,7 @@ enum Subtitles {
     /// Reads SRT or WebVTT. Styling tags are dropped; cues without text are skipped.
     static func parse(_ content: String) -> [Cue] {
         let text = content.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "(?m)^[ \t]+$", with: "", options: .regularExpression) // "blank" lines holding spaces
         var cues: [Cue] = []
         for block in text.components(separatedBy: "\n\n") {
             let lines = block.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
@@ -121,7 +122,8 @@ enum Subtitles {
         try srt(cues).write(to: srtFile, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: srtFile) }
         try await FFmpeg.run(["-i", url.path, "-i", srtFile.path, "-map", "0:v", "-map", "0:a?", "-map", "1:0",
-                              "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text", "-metadata:s:s:0", "title=Subtitles",
+                              "-c:v", "copy", "-c:a", "copy", "-c:s", out.pathExtension.lowercased() == "webm" ? "webvtt" : "mov_text",
+                              "-metadata:s:s:0", "title=Subtitles",
                               "-disposition:s:0", "default", out.path])
     }
 }
@@ -196,7 +198,9 @@ struct AddSubtitlesTool: View {
                 return out
             case .soft:
                 guard FFmpeg.path != nil else { throw ToolError("Switchable subtitles need FFmpeg: brew install ffmpeg") }
-                let out = OutputPath.beside(url, suffix: " subtitled", ext: url.pathExtension.lowercased() == "mov" ? "mov" : "mp4")
+                // The video is copied as it is, and WebM's VP8 can't go into .mp4.
+                let ext = url.pathExtension.lowercased()
+                let out = OutputPath.beside(url, suffix: " subtitled", ext: ["mov", "webm"].contains(ext) ? ext : "mp4")
                 try await Subtitles.embed(cues, into: url, to: out)
                 return out
             }
@@ -230,7 +234,8 @@ enum Loudness {
         guard let i = m["input_i"], let tp = m["input_tp"], let lra = m["input_lra"], let th = m["input_thresh"],
               let offset = m["target_offset"], Double(i)?.isFinite == true else { throw ToolError("There's no sound to level.") }
         let filter = base + ":measured_I=\(i):measured_TP=\(tp):measured_LRA=\(lra):measured_thresh=\(th):offset=\(offset):linear=true"
-        let codec = isVideo ? ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k"] : AudioCodec.args(for: out.pathExtension.lowercased())
+        let sound = out.pathExtension.lowercased() == "webm" ? "libopus" : "aac"
+        let codec = isVideo ? ["-c:v", "copy", "-c:a", sound, "-b:a", "192k"] : AudioCodec.args(for: out.pathExtension.lowercased())
         try await FFmpeg.run(["-i", url.path, "-af", filter, "-ar", "48000"] + codec + [out.path])
     }
 }
@@ -262,7 +267,7 @@ struct EvenLoudnessTool: View {
             } process: { [target, evenOut] url in
                 let isVideo = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true
                 let ext = url.pathExtension.lowercased()
-                let outExt = isVideo ? (["mp4", "mov", "m4v"].contains(ext) ? ext : "mp4")
+                let outExt = isVideo ? (["mp4", "mov", "m4v", "webm"].contains(ext) ? ext : "mp4")
                                      : (["mp3", "wav", "aiff", "flac", "m4a", "opus"].contains(ext) ? ext : "m4a")
                 let out = OutputPath.beside(url, suffix: " leveled", ext: outExt)
                 try await Loudness.normalize(url, to: out, target: target.lufs, evenOut: evenOut, isVideo: isVideo)
@@ -331,6 +336,12 @@ extension JobProgress {
 }
 
 extension FFmpeg {
+    static func hasVideo(_ url: URL) async -> Bool {
+        guard let probe, let out = try? await Shell.run(probe, ["-v", "error", "-select_streams", "v", "-show_entries",
+                                                               "stream=index", "-of", "csv=p=0", url.path]) else { return true }
+        return !String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     static func hasFilter(_ name: String) async -> Bool {
         guard let path, let out = try? await Shell.run(path, ["-hide_banner", "-filters"]) else { return false }
         return String(decoding: out, as: UTF8.self).range(of: " \(name) ") != nil
@@ -361,6 +372,8 @@ struct ReverseVideoTool: View {
 
     /// Reverses in short pieces (FFmpeg's reverse filter holds a whole clip in memory), then joins them
     /// back to front.
+    private static let evenSize = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
+
     static func reverse(_ url: URL, to out: URL, keepAudio: Bool, boomerang: Bool = false, chunk: Double = 10) async throws {
         let duration = await FFmpeg.duration(url)
         guard duration > 0 else { throw ToolError("Couldn't read the video's length.") }
@@ -376,10 +389,13 @@ struct ReverseVideoTool: View {
             let part = "part\(i).mp4"
             let audioArgs = withAudio ? ["-af", "areverse", "-c:a", "aac", "-b:a", "192k"] : ["-an"]
             try await JobProgress.$report.withValue(JobProgress.slice(Double(i) / steps, Double(i + 1) / steps)) {
-                try await FFmpeg.run(["-ss", "\(Double(i) * chunk)", "-t", "\(chunk)", "-i", url.path, "-vf", "reverse"] + audioArgs
+                // H.264 needs even sizes.
+                try await FFmpeg.run(["-ss", "\(Double(i) * chunk)", "-t", "\(chunk)", "-i", url.path, "-vf", "reverse,\(evenSize)"] + audioArgs
                                      + ["-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", dir.appendingPathComponent(part).path])
             }
-            parts.append(part)
+            // Sound can run a moment past the picture, leaving a last piece with no video. Joined first, it
+            // would make the result sound only.
+            if await FFmpeg.hasVideo(dir.appendingPathComponent(part)) { parts.append(part) }
         }
         let list = dir.appendingPathComponent("list.txt")
         try parts.reversed().map { "file '\($0)'" }.joined(separator: "\n").write(to: list, atomically: true, encoding: .utf8)
@@ -388,7 +404,7 @@ struct ReverseVideoTool: View {
         if boomerang {
             try await JobProgress.$report.withValue(JobProgress.slice(Double(pieces) / steps, 1)) {
                 try await FFmpeg.run(["-i", url.path, "-i", reversed.path, "-filter_complex",
-                                      "[0:v]format=yuv420p,setsar=1[a];[1:v]format=yuv420p,setsar=1[b];[a][b]concat=n=2:v=1:a=0[v]",
+                                      "[0:v]\(evenSize),format=yuv420p,setsar=1[a];[1:v]format=yuv420p,setsar=1[b];[a][b]concat=n=2:v=1:a=0[v]",
                                       "-map", "[v]", "-c:v", "libx264", "-crf", "18", "-movflags", "+faststart", out.path])
             }
         }

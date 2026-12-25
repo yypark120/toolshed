@@ -4,7 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 XCODE_DEV="/Applications/Xcode.app/Contents/Developer"
-[[ -d "$XCODE_DEV" ]] && export DEVELOPER_DIR="$XCODE_DEV"
+# As in build.sh: only use Xcode once its license has been accepted.
+if [[ -d "$XCODE_DEV" ]] && DEVELOPER_DIR="$XCODE_DEV" /usr/bin/xcrun xcodebuild -license check >/dev/null 2>&1; then
+  export DEVELOPER_DIR="$XCODE_DEV"
+fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 # No optimizer and one compile job per core: these are pass/fail checks, so compile time is what counts.

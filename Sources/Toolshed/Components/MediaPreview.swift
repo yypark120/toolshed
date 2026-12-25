@@ -98,18 +98,21 @@ struct MediaPreview: View {
             let asset = AVURLAsset(url: url)
             player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
             var parts = [size]
+            // A slow load for a file that's no longer shown is cancelled; it mustn't write over the newer one.
             if let d = try? await asset.load(.duration), d.seconds.isFinite { parts.insert(Timecode.format(d.seconds), at: 0) }
             if kind == .video, let track = try? await asset.loadTracks(withMediaType: .video).first,
                let (natural, transform) = try? await track.load(.naturalSize, .preferredTransform) {
                 let s = natural.applying(transform)
                 parts.insert("\(Int(abs(s.width)))×\(Int(abs(s.height)))", at: 0)
             }
+            guard !Task.isCancelled else { return }
             detail = parts.joined(separator: " · ")
         case .image, .gif:
             let u = url
-            if let cg = try? await offMain({ try ImageFile.load(u, maxPixel: 1400) }) {
-                image = NSImage(cgImage: cg, size: .zero)
-            }
+            let cg = try? await offMain({ try ImageFile.load(u, maxPixel: 1400) })
+            guard !Task.isCancelled else { return }
+            image = cg.map { NSImage(cgImage: $0, size: .zero) }
+                ?? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Can't read this image")
             if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
                let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
                let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int {
@@ -131,9 +134,12 @@ struct MediaPreview: View {
             for item in items.prefix(8) {
                 if let t = await Self.thumbnail(item, side: 220) { thumbs.append(t) }
             }
+            guard !Task.isCancelled else { return }
             thumbnails = thumbs
         case .other:
-            image = await Self.thumbnail(url, side: 600) ?? NSWorkspace.shared.icon(forFile: url.path)
+            let thumb = await Self.thumbnail(url, side: 600)
+            guard !Task.isCancelled else { return }
+            image = thumb ?? NSWorkspace.shared.icon(forFile: url.path)
         }
     }
 

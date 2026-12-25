@@ -123,7 +123,8 @@ struct Requires<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        if path.map(FileManager.default.fileExists(atPath:)) ?? (Brew.path(tool) != nil) {
+        // FFmpeg may only be installed as the keg-only ffmpeg-full, which `FFmpeg.path` also looks for.
+        if path.map(FileManager.default.fileExists(atPath:)) ?? ((tool == "ffmpeg" ? FFmpeg.path : Brew.path(tool)) != nil) {
             content
         } else {
             let command = "brew install \(package ?? tool)"
@@ -155,6 +156,13 @@ enum FFmpeg {
     static func run(_ args: [String], in directory: URL? = nil) async throws {
         guard let path else { throw ToolError("FFmpeg isn't installed: brew install ffmpeg") }
         let base = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+        // A numbered output pattern ("frame %04d.png") reads every "%" in the path, so ones in folder names are doubled.
+        var args = args
+        if let out = args.last.map(URL.init(fileURLWithPath:)), args.last?.hasPrefix("/") == true,
+           out.lastPathComponent.range(of: #"%0\d+d"#, options: .regularExpression) != nil {
+            args[args.count - 1] = out.deletingLastPathComponent().path.replacingOccurrences(of: "%", with: "%%")
+                + "/" + out.lastPathComponent
+        }
         let report = JobProgress.report
         let total = report == nil ? 0 : await expectedOutputSeconds(args)
         do {

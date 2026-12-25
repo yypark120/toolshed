@@ -32,10 +32,19 @@ struct FileBatchView<Options: View>: View {
     /// Results moved to the Trash, with where each one went, so Put Back can return them.
     @State private var trashed: [(input: URL, saved: URL, inTrash: URL)] = []
 
-    /// The file shown as "Original": the one clicked in the list, or the first.
-    private var shownInput: URL? { selectedInput.flatMap { files.contains($0) ? $0 : nil } ?? files.first }
-    /// The result shown: the one clicked in Results, or the first successful one.
-    private var shownOutput: URL? { selectedOutput ?? successes.first }
+    /// The file shown as "Original": the one clicked in the list, else the first with a result, else the first.
+    private var shownInput: URL? {
+        selectedInput.flatMap { files.contains($0) ? $0 : nil } ?? files.first { outputFor($0) != nil } ?? files.first
+    }
+    /// The result shown: with one result per file, the shown original's own (none if it failed); for a combined
+    /// result, the one clicked in Results or the first.
+    private var shownOutput: URL? {
+        if mode == .each { return shownInput.flatMap(outputFor) }
+        return selectedOutput.flatMap { successes.contains($0) ? $0 : nil } ?? successes.first
+    }
+    /// Tools that change the files themselves: there is no new result, so nothing to ask where to save.
+    /// (The tools that take apps, Reset Permissions and Remove Quarantine, work on the app where it is.)
+    private var changesInPlace: Bool { movesInputs || accepted == [.applicationBundle] }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -205,7 +214,7 @@ struct FileBatchView<Options: View>: View {
         let gone = Set(moved.map(\.saved))
         outputs.removeAll { if case .success(let u) = $0.result { gone.contains(u) } else { false } }
         selectedOutput = nil
-        trashed = moved
+        trashed += moved // keeps Put Back for anything an earlier press moved
     }
 
     private func putBack() {
@@ -230,6 +239,7 @@ struct FileBatchView<Options: View>: View {
             guard let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
             return accepted.isEmpty || accepted.contains { type.conforms(to: $0) }
         }
+        guard !ok.isEmpty else { return } // an unsupported drop leaves what's loaded alone
         files = allowsMultiple ? files + ok.filter { !files.contains($0) } : Array(ok.prefix(1))
         outputs = []
     }
@@ -262,7 +272,7 @@ struct FileBatchView<Options: View>: View {
         let inputs = files
         guard let first = inputs.first else { return }
         let destination: SaveLocation.Choice
-        if asking {
+        if asking, !changesInPlace {
             guard let picked = await SaveLocation.choose(for: inputs) else { job = nil; return }
             destination = picked
         } else {
@@ -301,6 +311,13 @@ struct FileBatchView<Options: View>: View {
                 catch is CancellationError { stopped = true; outputs.append(FileOutcome(input: url, result: .failure(FileOutcome.cancelled))); break }
                 catch { outputs.append(FileOutcome(input: url, result: .failure(error))) }
             }
+        }
+        if movesInputs {
+            // The files now go by their new names, in the list and in the results.
+            let renamed = Dictionary(outputs.compactMap { o in (try? o.result.get()).map { (o.input, $0) } },
+                                     uniquingKeysWith: { first, _ in first })
+            files = files.map { renamed[$0] ?? $0 }
+            outputs = outputs.map { o in (try? o.result.get()).map { FileOutcome(input: $0, result: .success($0)) } ?? o }
         }
     }
 }
@@ -435,10 +452,14 @@ enum OutputPath {
 
     static func unique(_ url: URL) -> URL {
         var candidate = url, n = 2
-        let base = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
+        // A plain folder's dot is part of its name ("site v1.2"), so the number goes at the end.
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        let folder = values?.isDirectory == true && values?.isPackage != true
+        let base = folder ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
+        let ext = folder ? "" : url.pathExtension
         while FileManager.default.fileExists(atPath: candidate.path) {
-            candidate = url.deletingLastPathComponent()
-                .appendingPathComponent("\(base) \(n)").appendingPathExtension(ext)
+            candidate = url.deletingLastPathComponent().appendingPathComponent("\(base) \(n)")
+            if !ext.isEmpty { candidate.appendPathExtension(ext) }
             n += 1
         }
         return candidate

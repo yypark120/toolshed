@@ -262,8 +262,8 @@ struct WatermarkTool: View {
             Slider(value: $size, in: 0.05...0.9) { Text("Size \(Int(size * 100))% of the width") }
             Slider(value: $opacity, in: 0.05...1) { Text("Opacity \(Int(opacity * 100))%") }
         } process: { [kind, text, logoPath, position, size, opacity, dark] url in
-            let logo: CGImage? = kind == .logo ? try ImageFile.load(URL(fileURLWithPath: logoPath)) : nil
             if kind == .logo, logoPath.isEmpty { throw ToolError("Choose a logo image first.") }
+            let logo: CGImage? = kind == .logo ? try ImageFile.load(URL(fileURLWithPath: logoPath)) : nil
             if kind == .text, text.trimmingCharacters(in: .whitespaces).isEmpty { throw ToolError("Type the watermark text first.") }
             let spec = WatermarkSpec(text: text, logo: logo, position: position, size: size, opacity: opacity, dark: dark)
             return try await offMain { try Self.watermark(url, spec: spec) }
@@ -295,39 +295,74 @@ enum PageOverlay {
     /// PDFKit's "burn in annotations" doesn't run custom drawing code, so the pages are rebuilt: original
     /// content first, then the overlay. Rotation, links, form fields and bookmarks are carried over.
     static func render(_ doc: PDFDocument, pages: Set<Int>? = nil, to out: URL, draw: Draw) throws {
+        let all = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
+        try write(all, outlines: [doc], attributes: doc.documentAttributes, to: out) { ctx, page, i in
+            guard pages?.contains(i) ?? true else { return }
+            let toVisible = page.transform(for: .cropBox)
+            let visible = page.bounds(for: .cropBox).applying(toVisible).standardized
+            ctx.saveGState()
+            ctx.concatenate(toVisible.inverted())
+            ctx.translateBy(x: visible.minX, y: visible.minY)
+            draw(ctx, visible.size, i, all.count)
+            ctx.restoreGState()
+        }
+    }
+
+    /// Redraws `pages`, in order, into a new PDF. Links and bookmarks are written by CoreGraphics (see
+    /// `PDFNavigation`); form fields, comments and other annotations are then copied back with PDFKit.
+    /// - rotations: each page's rotation in the output, if not its own.
+    /// - replacing: pages whose content is drawn from something else, without their annotations.
+    /// - outlines: documents whose bookmarks to carry.
+    /// - linksFrom: where to read links, when `pages` must stay safe to save with PDFKit.
+    /// - overlay: drawn on top of each page, in page space.
+    static func write(_ pages: [PDFPage], rotations: [Int]? = nil, replacing: [Int: CGPDFPage] = [:],
+                      outlines: [PDFDocument] = [], attributes: [AnyHashable: Any]? = nil, linksFrom: [PDFPage]? = nil,
+                      keepLink: (Int, CGRect, URL?) -> Bool = { _, _, _ in true },
+                      copyingAnnotations: Bool = true, to out: URL,
+                      overlay: (CGContext, PDFPage, Int) -> Void = { _, _, _ in }) throws {
         let data = NSMutableData()
-        var first = doc.page(at: 0)?.bounds(for: .mediaBox) ?? CGRect(x: 0, y: 0, width: 612, height: 792)
+        var first = pages.first?.bounds(for: .mediaBox) ?? CGRect(x: 0, y: 0, width: 612, height: 792)
         guard let consumer = CGDataConsumer(data: data as CFMutableData),
               let ctx = CGContext(consumer: consumer, mediaBox: &first, nil) else { throw ToolError("Couldn't create the PDF.") }
-        for i in 0..<doc.pageCount {
-            guard let page = doc.page(at: i), let ref = page.pageRef else { continue }
+        let navigation = PDFNavigation(pages: linksFrom ?? pages, keep: keepLink)
+        for (i, page) in pages.enumerated() {
+            guard let ref = replacing[i] ?? page.pageRef else { throw ToolError("Couldn't rebuild the PDF.") }
             var media = page.bounds(for: .mediaBox), crop = page.bounds(for: .cropBox)
             let info: [String: Any] = [kCGPDFContextMediaBox as String: Data(bytes: &media, count: MemoryLayout<CGRect>.size),
                                        kCGPDFContextCropBox as String: Data(bytes: &crop, count: MemoryLayout<CGRect>.size)]
             ctx.beginPDFPage(info as CFDictionary)
+            ctx.saveGState()
             ctx.drawPDFPage(ref)
-            if pages?.contains(i) ?? true {
-                let toVisible = page.transform(for: .cropBox)
-                let visible = crop.applying(toVisible).standardized
-                ctx.saveGState()
-                ctx.concatenate(toVisible.inverted())
-                ctx.translateBy(x: visible.minX, y: visible.minY)
-                draw(ctx, visible.size, i, doc.pageCount)
-                ctx.restoreGState()
-            }
+            ctx.restoreGState()
+            overlay(ctx, page, i)
+            navigation.write(page: i, into: ctx)
             ctx.endPDFPage()
         }
+        if let outline = navigation.outline(of: outlines) { CGPDFContextSetOutline(ctx, outline) }
         ctx.closePDF()
-        guard let rebuilt = PDFDocument(data: data as Data), rebuilt.pageCount == doc.pageCount else {
+        guard let rebuilt = PDFDocument(data: data as Data), rebuilt.pageCount == pages.count else {
             throw ToolError("Couldn't rebuild the PDF.")
         }
-        for i in 0..<doc.pageCount {
-            guard let old = doc.page(at: i), let new = rebuilt.page(at: i) else { continue }
-            new.rotation = old.rotation
-            for a in old.annotations { if let copy = a.copy() as? PDFAnnotation { new.addAnnotation(copy) } }
+        for (i, old) in pages.enumerated() {
+            guard let new = rebuilt.page(at: i) else { continue }
+            new.rotation = rotations?[i] ?? old.rotation
+            guard copyingAnnotations, replacing[i] == nil else { continue }
+            for a in old.annotations where a.type != "Link" {
+                guard let copy = a.copy() as? PDFAnnotation else { continue }
+                new.addAnnotation(copy)
+                // PDFKit's copy of a form field loses its name and answer unless they're set again.
+                guard a.type == "Widget" else { continue }
+                if let name = a.fieldName { copy.fieldName = name }
+                if a.widgetFieldType == .button {
+                    copy.buttonWidgetStateString = a.buttonWidgetStateString
+                    copy.buttonWidgetState = a.buttonWidgetState
+                } else {
+                    if a.widgetFieldType == .choice { copy.choices = a.choices }
+                    copy.widgetStringValue = a.widgetStringValue
+                }
+            }
         }
-        if let outline = doc.outlineRoot { rebuilt.outlineRoot = outline }
-        if let attributes = doc.documentAttributes { rebuilt.documentAttributes = attributes }
+        if let attributes { rebuilt.documentAttributes = attributes }
         try PDFFile.save(rebuilt, to: out)
     }
 }

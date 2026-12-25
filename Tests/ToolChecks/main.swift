@@ -77,12 +77,13 @@ do {
     check("page ranges", try PDFFile.parseRanges("1, 3", pageCount: 3) == [0, 2] && PDFFile.parseRanges("2-", pageCount: 3) == [1, 2])
     check("bad page ranges rejected", (try? PDFFile.parseRanges("5", pageCount: 3)) == nil && (try? PDFFile.parseRanges("3-1", pageCount: 3)) == nil
           && (try? PDFFile.parseRanges("99999999999999999999", pageCount: 3)) == nil)
-    check("extract pages", PDFFile.copy(pages: [0, 2], of: opened).pageCount == 2)
+    try PDFFile.write([opened.page(at: 0)!, opened.page(at: 2)!], of: [opened], to: f("extracted.pdf"))
+    check("extract pages", PDFDocument(url: f("extracted.pdf"))?.pageCount == 2)
     try PDFFile.save(opened, to: f("locked.pdf"), options: [.userPasswordOption: "pw", .ownerPasswordOption: "pw"])
     check("add password", PDFDocument(url: f("locked.pdf"))!.isLocked)
     check("wrong password rejected", (try? PDFFile.open(f("locked.pdf"), password: "no")) == nil)
     let unlocked = try PDFFile.open(f("locked.pdf"), password: "pw")
-    try PDFFile.save(PDFFile.copy(pages: Array(0..<unlocked.pageCount), of: unlocked), to: f("unlocked.pdf"))
+    try PDFFile.write((0..<unlocked.pageCount).compactMap { unlocked.page(at: $0) }, of: [unlocked], to: f("unlocked.pdf"))
     check("remove password", !PDFDocument(url: f("unlocked.pdf"))!.isEncrypted)
     check("pdf → image", try PDFToImagesTool.render(opened.page(at: 0)!, dpi: 144).width == 800)
     let searchable = try OCRPDFTool.makeSearchable(f("three.pdf"))
@@ -466,10 +467,14 @@ if hasFFmpeg {
 // MARK: Tools that talk to macOS
 await MainActor.run { KeepAwake.shared.start(for: 60) }
 let assertions = String(decoding: (try? await Shell.run("/usr/bin/pmset", ["-g", "assertions"])) ?? Data(), as: UTF8.self)
-check("Keep Awake registers with macOS", assertions.contains("Toolshed Keep Awake"))
+// Only this process's assertion counts: the installed app may be holding its own.
+func keepsAwake(_ list: String) -> Bool {
+    list.split(separator: "\n").contains { $0.contains("pid \(getpid())(") && $0.contains("Toolshed Keep Awake") }
+}
+check("Keep Awake registers with macOS", keepsAwake(assertions))
 await MainActor.run { KeepAwake.shared.stop() }
 let after = String(decoding: (try? await Shell.run("/usr/bin/pmset", ["-g", "assertions"])) ?? Data(), as: UTF8.self)
-check("Keep Awake releases when stopped", !after.contains("Toolshed Keep Awake"))
+check("Keep Awake releases when stopped", !keepsAwake(after))
 do {
     let (data, _) = try await WebPDFRenderer().render(html: Markdown.html("# Report\n\n" + String(repeating: "Line of text.\n\n", count: 200), title: "R", style: "Clean"),
                                                       baseURL: nil, paginate: true)
@@ -489,6 +494,206 @@ if let battery = BatteryHealthTool.read() {
     check("Battery Health finds capacities (was 0%)", design > 0 && full > 0, "design \(design), full \(full)")
     let report = await BatteryHealthTool.systemReport()
     check("Battery Health reads macOS's own figure", (report?.maxCapacity ?? 0) > 0, "\(report?.maxCapacity.map { "\($0)%" } ?? "none"), \(report?.condition ?? "?")")
+}
+
+// MARK: Audit fixes: PDF links and bookmarks, files, Markdown, media
+import UniformTypeIdentifiers
+do {
+    /// Three pages: page 1 links to page 2 and to the web; page 2 holds the secret email; bookmarks name it too.
+    func linkedPDF(_ url: URL) {
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let ctx = CGContext(url as CFURL, mediaBox: &box, [kCGPDFContextTitle: "Linked"] as CFDictionary)!
+        for (i, text) in ["Contents", "jane.doe@example.com", "Appendix"].enumerated() {
+            ctx.beginPDFPage(nil)
+            ctx.textPosition = CGPoint(x: 72, y: 700)
+            CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 18)])), ctx)
+            if i == 0 {
+                ctx.setDestination("two" as CFString, for: CGRect(x: 72, y: 500, width: 100, height: 30))
+                ctx.setURL(URL(string: "mailto:jane.doe@example.com")! as CFURL, for: CGRect(x: 72, y: 450, width: 100, height: 30))
+                ctx.setURL(URL(string: "https://ok.test/page")! as CFURL, for: CGRect(x: 72, y: 400, width: 100, height: 30))
+            }
+            if i == 1 { ctx.addDestination("two" as CFString, at: CGPoint(x: 0, y: 700)) }
+            ctx.endPDFPage()
+        }
+        CGPDFContextSetOutline(ctx, [kCGPDFOutlineChildren: [[kCGPDFOutlineTitle: "jane.doe@example.com", kCGPDFOutlineDestination: 2],
+                                                             [kCGPDFOutlineTitle: "Appendix", kCGPDFOutlineDestination: 3]]] as CFDictionary)
+        ctx.closePDF()
+    }
+    // Targets are read from a fresh copy each time: reading one spoils a document for saving with PDFKit.
+    func linkTargets(_ url: URL, page: Int = 0) -> [Int?] {
+        let doc = PDFDocument(url: url)!
+        return doc.page(at: page)!.annotations.filter { $0.type == "Link" && $0.url == nil }
+            .map { (($0.action as? PDFActionGoTo)?.destination.page ?? $0.destination?.page).map(doc.index(for:)) }
+    }
+    func marks(_ url: URL) -> [Int?] {
+        let doc = PDFDocument(url: url)!
+        guard let root = doc.outlineRoot else { return [] }
+        return (0..<root.numberOfChildren).map { root.child(at: $0)?.destination?.page.map(doc.index(for:)) }
+    }
+    linkedPDF(f("linked.pdf"))
+    check("linked fixture", linkTargets(f("linked.pdf")) == [1] && marks(f("linked.pdf")) == [1, 2])
+
+    let merged = try MergePDFsTool.merge([f("linked.pdf"), f("linked.pdf")])
+    check("merge keeps links and bookmarks in both halves", linkTargets(merged) == [1] && linkTargets(merged, page: 3) == [4]
+          && marks(merged) == [1, 2, 4, 5], "\(linkTargets(merged)) \(linkTargets(merged, page: 3)) \(marks(merged))")
+    let source = try PDFFile.open(f("linked.pdf"))
+    try PDFFile.write([source.page(at: 2)!, source.page(at: 0)!, source.page(at: 1)!], turning: [90, 0, 0], of: [source], to: f("reordered.pdf"))
+    check("reorder keeps links, bookmarks, rotation and title", linkTargets(f("reordered.pdf"), page: 1) == [2] && marks(f("reordered.pdf")) == [2, 0]
+          && PDFDocument(url: f("reordered.pdf"))?.page(at: 0)?.rotation == 90
+          && PDFDocument(url: f("reordered.pdf"))?.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == "Linked",
+          "\(linkTargets(f("reordered.pdf"), page: 1)) \(marks(f("reordered.pdf")))")
+    let part = try PDFFile.open(f("linked.pdf"))
+    try PDFFile.write([part.page(at: 0)!], of: [part], to: f("first.pdf"))
+    check("extract drops links and bookmarks to removed pages", linkTargets(f("first.pdf")).isEmpty && marks(f("first.pdf")).isEmpty
+          && !(PDFDocument(url: f("first.pdf"))?.string ?? "").contains("jane"))
+    // Bookmarks alone: the pages are copied as they are, and the bookmarks and title still come along.
+    let plainSource = try PDFFile.open(f("linked.pdf"))
+    try PDFFile.write([plainSource.page(at: 1)!, plainSource.page(at: 2)!], of: [plainSource], to: f("tail.pdf"))
+    check("extract keeps bookmarks and title", marks(f("tail.pdf")) == [0, 1]
+          && PDFDocument(url: f("tail.pdf"))?.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == "Linked", "\(marks(f("tail.pdf")))")
+
+    try PDFFile.save(PDFFile.open(f("linked.pdf")), to: f("linked-locked.pdf"), options: [.userPasswordOption: "pw", .ownerPasswordOption: "pw"])
+    let opened = try PDFFile.open(f("linked-locked.pdf"), password: "pw")
+    try PDFFile.write((0..<3).map { opened.page(at: $0)! }, of: [opened], to: f("linked-unlocked.pdf"))
+    let free = PDFDocument(url: f("linked-unlocked.pdf"))!
+    check("remove password keeps text, links and bookmarks", !free.isEncrypted && (free.string ?? "").contains("Appendix")
+          && linkTargets(f("linked-unlocked.pdf")) == [1] && marks(f("linked-unlocked.pdf")) == [1, 2],
+          "\(linkTargets(f("linked-unlocked.pdf"))) \(marks(f("linked-unlocked.pdf")))")
+
+    let stamped = try PageNumbersTool.apply(f("linked.pdf"), spec: .init(style: .pageOf))
+    check("page numbers keep links and bookmarks", linkTargets(stamped) == [1] && marks(stamped) == [1, 2]
+          && PDFDocument(url: stamped)?.page(at: 0)?.annotations.filter { $0.url != nil }.count == 2, "\(linkTargets(stamped)) \(marks(stamped))")
+
+    // A form field survives being redrawn alongside links, and flattening keeps the links.
+    let formDoc = try PDFFile.open(f("linked.pdf"))
+    let field = PDFAnnotation(bounds: CGRect(x: 72, y: 200, width: 200, height: 30), forType: .widget, withProperties: nil)
+    field.widgetFieldType = .text
+    field.fieldName = "name"
+    field.widgetStringValue = "FILLEDVALUE"
+    formDoc.page(at: 0)!.addAnnotation(field)
+    let box = PDFAnnotation(bounds: CGRect(x: 72, y: 150, width: 20, height: 20), forType: .widget, withProperties: nil)
+    box.widgetFieldType = .button
+    box.widgetControlType = .checkBoxControl
+    box.fieldName = "agree"
+    box.buttonWidgetState = .onState
+    formDoc.page(at: 0)!.addAnnotation(box)
+    try PDFFile.save(formDoc, to: f("form.pdf"))
+    let formSource = try PDFFile.open(f("form.pdf"))
+    try PDFFile.write((0..<3).map { formSource.page(at: $0)! }, of: [formSource], to: f("form-copy.pdf"))
+    let widget = PDFDocument(url: f("form-copy.pdf"))?.page(at: 0)?.annotations.first { $0.type == "Widget" }
+    let tick = PDFDocument(url: f("form-copy.pdf"))?.page(at: 0)?.annotations.first { $0.fieldName == "agree" }
+    check("redrawn pages keep form fields", widget?.widgetStringValue == "FILLEDVALUE" && widget?.fieldName == "name"
+          && tick?.buttonWidgetState == .onState && linkTargets(f("form-copy.pdf")) == [1],
+          "\(widget?.fieldName ?? "-")=\(widget?.widgetStringValue ?? "-") \(tick?.buttonWidgetState.rawValue ?? -9)")
+    let live = try PDFFile.open(f("form.pdf"))
+    try FillFormsTool.flatten(live, source: f("form.pdf"), to: f("flattened.pdf"))
+    let flat = PDFDocument(url: f("flattened.pdf"))!
+    let flatImage = try PDFToImagesTool.render(flat.page(at: 0)!, dpi: 72)
+    check("flatten bakes the answer and keeps links", !flat.page(at: 0)!.annotations.contains { $0.type == "Widget" }
+          && linkTargets(f("flattened.pdf")) == [1] && darkPixels(flatImage, rows: (792 - 230)..<(792 - 200)) > 20)
+    try PDFFile.save(live, to: f("after-flatten.pdf"))
+    check("saving after flattening still keeps links", linkTargets(f("after-flatten.pdf")) == [1])
+
+    // Redact the email on page 2: nothing that repeats it may survive anywhere in the file.
+    let find = RedactPDFTool.find(in: PDFDocument(url: f("linked.pdf"))!, terms: [], presets: [.emails])
+    let clean = try RedactPDFTool.redact(f("linked.pdf"), marks: find, keepSearchable: false)
+    let raw = String(decoding: try Data(contentsOf: clean), as: UTF8.self)
+    let urls = PDFDocument(url: clean)!.page(at: 0)!.annotations.compactMap(\.url?.absoluteString)
+    check("redact leaves nothing in links or bookmarks", !raw.contains("jane") && marks(clean).isEmpty && urls == ["https://ok.test/page"], "\(urls)")
+    check("redact keeps links to the redacted page", linkTargets(clean) == [1])
+
+    // Filled fields and stamps on a redacted page show in the picture; the box still wins.
+    let marked = PDFDocument(url: f("linked.pdf"))!
+    let square = PDFAnnotation(bounds: CGRect(x: 300, y: 100, width: 100, height: 100), forType: .square, withProperties: nil)
+    square.color = .black
+    square.interiorColor = .black
+    marked.page(at: 2)!.addAnnotation(square)
+    try PDFFile.save(marked, to: f("stamped.pdf"))
+    let kept = try RedactPDFTool.redact(f("stamped.pdf"), marks: [.init(page: 2, rect: CGRect(x: 60, y: 690, width: 200, height: 30))], keepSearchable: false)
+    let shot = try PDFToImagesTool.render(PDFDocument(url: kept)!.page(at: 2)!, dpi: 72)
+    check("redact keeps stamps on a marked page", pixel(shot, 350, 792 - 150).0 < 60)
+
+    // Crop: blank pages keep their size; nothing to crop is an error.
+    textPDF([], to: f("blank.pdf"))
+    let blankDoc = try PDFFile.open(f("blank.pdf"))
+    check("crop: a blank page isn't cut by the hidden fixed margin",
+          (try? CropPDFTool.crop(blankDoc, url: f("blank.pdf"), mode: .auto, padding: 12, margin: 36)) == nil
+          && blankDoc.page(at: 0)!.bounds(for: .cropBox).size == CGSize(width: 612, height: 792))
+    check("crop: margins bigger than the page are reported",
+          (try? CropPDFTool.crop(blankDoc, url: f("blank.pdf"), mode: .fixed, padding: 12, margin: 400)) == nil)
+} catch { check("PDF links and bookmarks", false, "\(error)") }
+
+do {
+    let dir = f("audit"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let folder = dir.appendingPathComponent("site v1.2")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    check("folder collision numbers the whole name", OutputPath.unique(folder).lastPathComponent == "site v1.2 2")
+    let photo = dir.appendingPathComponent("Photo.JPG"), lower = dir.appendingPathComponent("photo.JPG")
+    try Data("x".utf8).write(to: photo)
+    try BatchRenameTool.rename(photo, to: lower)
+    check("case-only rename", try FileManager.default.contentsOfDirectory(atPath: dir.path).contains("photo.JPG"))
+    try Data("y".utf8).write(to: dir.appendingPathComponent("other.JPG"))
+    check("rename never overwrites", (try? BatchRenameTool.rename(dir.appendingPathComponent("other.JPG"), to: lower)) == nil)
+} catch { check("audit file fixes", false, "\(error)") }
+check("organize: source code and JSON are Code", ["swift", "py", "json", "yaml"].allSatisfy { OrganizeDownloadsTool.kind(UTType(filenameExtension: $0)) == "Code" }
+      && OrganizeDownloadsTool.kind(.plainText) == "Documents")
+check("markdown table without a separator keeps every row",
+      Markdown.html("| a | b |\n| 1 | 2 |\n| 3 | 4 |", title: "T", style: "Clean").contains("<td>2</td>"))
+check("markdown leaves code and link addresses alone",
+      Markdown.inline("`__init__` [x](https://a.com/_foo_/bar) __b__")
+      == "<code>__init__</code> <a href=\"https://a.com/_foo_/bar\">x</a> <strong>b</strong>", Markdown.inline("`__init__` [x](https://a.com/_foo_/bar) __b__"))
+check("opus bitrate above 192 is honoured", AudioCodec.args(for: "opus", kbps: 256).last == "256k")
+check("SRT separator lines with spaces", Subtitles.parse("1\n00:00:01,000 --> 00:00:02,000\nA\n \n2\n00:00:03,000 --> 00:00:04,000\nB").map(\.text) == ["A", "B"])
+do {
+    let gray = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+    check("hide faces works on grayscale", BlurFacesTool.render(gray.makeImage()!, faces: [CGRect(x: 0.3, y: 0.3, width: 0.3, height: 0.3)],
+                                                                style: .blur, strength: 0.5, feather: 0.5) != nil)
+}
+if hasFFmpeg, let probe = FFmpeg.probe {
+    func streams(_ url: URL, _ entries: String) async -> String {
+        String(decoding: (try? await Shell.run(probe, ["-v", "error", "-show_entries", entries, "-of", "csv=p=0", url.path])) ?? Data(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    func source(_ name: String, _ size: String, _ args: [String], seconds: String = "2") async throws -> URL {
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc=size=\(size):rate=24:duration=\(seconds)"] + args + [f(name).path])
+        return f(name)
+    }
+    do {
+        let prores = try await source("prores.mov", "320x240", ["-c:v", "prores_ks"])
+        let fast = try await TrimTool.trim(prores, start: 0, end: 1, mode: .keep, fast: true, kind: .video)
+        check("fast trim of ProRes", fast.pathExtension == "mov" && exists(fast))
+
+        let flat = try await source("flat-phone.mp4", "320x240", ["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        try await FFmpeg.run(["-display_rotation", "90", "-i", flat.path, "-c", "copy", f("phone.mp4").path])
+        try await MergeVideosTool.reencode([f("phone.mp4"), f("silent.mov")], to: f("portrait.mp4"))
+        let portrait = await streams(f("portrait.mp4"), "stream=width,height")
+        check("merge follows the first clip's rotation", portrait.hasPrefix("240,320"), portrait)
+        check("rotation makes clips incompatible for stream copy", !(await MergeVideosTool.allCompatible([flat, f("phone.mp4")])))
+
+        let odd = try await source("odd.mp4", "321x241", ["-c:v", "libx264", "-pix_fmt", "yuv444p"])
+        try await MergeVideosTool.reencode([odd, f("silent.mov")], to: f("odd-merged.mp4"))
+        check("merge with an odd-sized first clip", exists(f("odd-merged.mp4")))
+        try await ReverseVideoTool.reverse(odd, to: f("odd-rev.mp4"), keepAudio: false, boomerang: true)
+        check("reverse an odd-sized video", exists(f("odd-rev.mp4")))
+
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc=size=320x240:rate=24:duration=2", "-f", "lavfi", "-i", "sine=duration=2.1",
+                              "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", f("tail.mp4").path])
+        try await ReverseVideoTool.reverse(f("tail.mp4"), to: f("tail-rev.mp4"), keepAudio: true, chunk: 2)
+        let tail = await streams(f("tail-rev.mp4"), "stream=codec_type")
+        check("reverse keeps the picture when sound runs long", tail.contains("video"), tail)
+
+        let webm = try await source("vp8.webm", "320x240", ["-c:v", "libvpx"])
+        try await FFmpeg.run(["-i", webm.path, "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "copy", "-c:a", "libopus", "-shortest", f("av.webm").path])
+        try await Loudness.normalize(f("av.webm"), to: f("leveled.webm"), target: -16, evenOut: false, isVideo: true)
+        try await Subtitles.embed([.init(start: 0, end: 1, text: "Hi")], into: f("av.webm"), to: f("subbed.webm"))
+        check("WebM: loudness and switchable subtitles", exists(f("leveled.webm")) && exists(f("subbed.webm")))
+
+        let percent = f("50% off"); try FileManager.default.createDirectory(at: percent, withIntermediateDirectories: true)
+        try await FFmpeg.run(["-i", flat.path, "-vf", "fps=1", percent.appendingPathComponent("frame %04d.png").path])
+        check("frames into a folder with % in its name", exists(percent.appendingPathComponent("frame 0002.png")))
+        try await FFmpeg.run(["-i", flat.path, "-frames:v", "1", percent.appendingPathComponent("50% 0-00.png").path])
+        check("single frame with % in its name", exists(percent.appendingPathComponent("50% 0-00.png")))
+    } catch { check("audit media fixes", false, "\(error)") }
 }
 
 print(fails == 0 ? "All \(passes) tool checks passed." : "\(fails) of \(passes + fails) tool checks FAILED.")

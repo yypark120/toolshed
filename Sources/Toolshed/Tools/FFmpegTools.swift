@@ -273,7 +273,10 @@ struct TrimTool: View {
         let length = await FFmpeg.duration(url)
         let stop = min(end ?? length, length)
         guard stop > start else { throw ToolError("The end must come after the start.") }
-        let ext = kind == .video ? "mp4" : (["mp3", "m4a", "wav", "flac", "aiff"].contains(url.pathExtension.lowercased()) ? url.pathExtension.lowercased() : "m4a")
+        let source = url.pathExtension.lowercased()
+        // A fast trim copies the streams, so it keeps the container: ProRes or VP9 can't always go into .mp4.
+        let ext = kind == .video ? (fast && mode == .keep && ["mp4", "m4v", "mov", "mkv", "webm"].contains(source) ? source : "mp4")
+                                 : (["mp3", "m4a", "wav", "flac", "aiff"].contains(source) ? source : "m4a")
         let out = OutputPath.beside(url, suffix: " trimmed", ext: ext)
         let audioCodec = AudioCodec.args(for: ext)
 
@@ -317,7 +320,7 @@ enum AudioCodec {
         case "wav": ["-c:a", "pcm_s16le"]
         case "aiff": ["-c:a", "pcm_s16be"]
         case "flac": ["-c:a", "flac"]
-        case "opus": ["-c:a", "libopus", "-b:a", "\(min(kbps, 192))k"]
+        case "opus": ["-c:a", "libopus", "-b:a", "\(min(kbps, 256))k"] // libopus tops out at 256 for mono
         default: ["-c:a", "aac", "-b:a", "\(kbps)k"]
         }
     }
@@ -363,7 +366,8 @@ struct MergeVideosTool: View {
         var signatures = Set<String>()
         for url in urls {
             let video = (try? await Shell.run(probe, ["-v", "error", "-select_streams", "v:0", "-show_entries",
-                                                      "stream=codec_name,width,height,r_frame_rate,pix_fmt", "-of", "csv=p=0", url.path]))
+                                                      "stream=codec_name,width,height,r_frame_rate,pix_fmt:stream_side_data=rotation",
+                                                      "-of", "csv=p=0", url.path]))
                 .map { String(decoding: $0, as: UTF8.self) } ?? "?"
             let audio = (try? await Shell.run(probe, ["-v", "error", "-select_streams", "a:0", "-show_entries",
                                                       "stream=codec_name,sample_rate,channels", "-of", "csv=p=0", url.path]))
@@ -373,18 +377,26 @@ struct MergeVideosTool: View {
         return signatures.count == 1
     }
 
+    /// The size a clip plays at (FFmpeg turns sideways phone video upright), rounded down to even for H.264.
+    static func frameSize(_ url: URL, probe: String) async throws -> (Int, Int) {
+        let out = try await Shell.run(probe, ["-v", "error", "-select_streams", "v:0", "-show_entries",
+                                              "stream=width,height:stream_side_data=rotation", "-of", "json", url.path])
+        guard let json = try JSONSerialization.jsonObject(with: out) as? [String: Any],
+              let stream = (json["streams"] as? [[String: Any]])?.first,
+              var w = stream["width"] as? Int, var h = stream["height"] as? Int else { throw ToolError("Couldn't read the first clip's size.") }
+        let turns = (stream["side_data_list"] as? [[String: Any]])?.compactMap { $0["rotation"] as? Int }.first ?? 0
+        if abs(turns) % 180 == 90 { swap(&w, &h) }
+        return (w / 2 * 2, h / 2 * 2)
+    }
+
     /// Scales every clip to the first clip's frame (letterboxing as needed) and concatenates.
     static func reencode(_ urls: [URL], to out: URL) async throws {
         guard let probe = FFmpeg.probe else { throw ToolError("ffprobe missing.") }
-        let dims = String(decoding: try await Shell.run(probe, ["-v", "error", "-select_streams", "v:0", "-show_entries",
-                                                                "stream=width,height", "-of", "csv=p=0", urls[0].path]), as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ",")
-        guard dims.count == 2 else { throw ToolError("Couldn't read the first clip's size.") }
-        let (w, h) = (dims[0], dims[1])
+        let (w, h) = try await frameSize(urls[0], probe: probe)
         var inputs: [String] = [], graph = "", concatInputs = ""
         for (i, url) in urls.enumerated() {
             inputs += ["-i", url.path]
-            graph += "[\(i):v]scale=\(w):\(h):force_original_aspect_ratio=decrease,pad=\(w):\(h):(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v\(i)];"
+            graph += "[\(i):v]scale=\(w):\(h):force_original_aspect_ratio=decrease:force_divisible_by=2,pad=\(w):\(h):(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v\(i)];"
             if await FFmpeg.hasAudio(url) {
                 graph += "[\(i):a]aresample=48000[a\(i)];"
             } else {
@@ -548,6 +560,10 @@ struct ExtractFramesTool: View {
                     let t = Timecode.parse(at) ?? 0
                     let out = OutputPath.beside(url, suffix: " \(Timecode.format(t).replacingOccurrences(of: ":", with: "-"))", ext: ext)
                     try await FFmpeg.run(["-ss", String(t), "-i", url.path, "-frames:v", "1"] + quality + [out.path])
+                    // Past the end FFmpeg writes nothing and still reports success.
+                    guard FileManager.default.fileExists(atPath: out.path) else {
+                        throw ToolError("There's no frame at \(Timecode.format(t)); the video is shorter than that.")
+                    }
                     return out
                 }
                 let folder = try OutputPath.folder(beside: url, suffix: " frames")
@@ -579,8 +595,9 @@ struct ConvertAudioTool: View {
                     ForEach(["mp3", "m4a", "wav", "flac", "aiff", "opus"], id: \.self) { Text($0.uppercased()).tag($0) }
                 }.pickerStyle(.segmented)
                 if ["mp3", "m4a", "opus"].contains(format) {
-                    Picker("Quality", selection: $kbps) {
-                        ForEach([128, 192, 256, 320], id: \.self) { Text("\($0) kbps").tag($0) }
+                    // Opus stops at 256, so 320 isn't offered for it.
+                    Picker("Quality", selection: Binding(get: { format == "opus" ? min(kbps, 256) : kbps }, set: { kbps = $0 })) {
+                        ForEach(format == "opus" ? [128, 192, 256] : [128, 192, 256, 320], id: \.self) { Text("\($0) kbps").tag($0) }
                     }.pickerStyle(.segmented)
                 }
             } process: { [format, kbps] url in
@@ -619,11 +636,12 @@ struct CleanAudioTool: View {
                 let isVideo = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true
                 // Videos keep their container (ProRes can't go into .mp4); audio keeps common formats.
                 let inExt = url.pathExtension.lowercased()
-                let ext = isVideo ? (["mov", "mp4", "m4v", "mkv"].contains(inExt) ? inExt : "mov")
+                let ext = isVideo ? (["mov", "mp4", "m4v", "mkv", "webm"].contains(inExt) ? inExt : "mov")
                                   : (["mp3", "wav", "flac", "aiff"].contains(inExt) ? inExt : "m4a")
                 let out = OutputPath.beside(url, suffix: " clean", ext: ext)
                 var args = ["-i", url.path, "-af", chain.joined(separator: ",")]
-                args += isVideo ? ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k"] : AudioCodec.args(for: ext, kbps: 192)
+                // WebM only takes Opus or Vorbis sound.
+                args += isVideo ? ["-c:v", "copy", "-c:a", ext == "webm" ? "libopus" : "aac", "-b:a", "192k"] : AudioCodec.args(for: ext, kbps: 192)
                 if normalize { args += ["-ar", "48000"] }
                 try await FFmpeg.run(args + [out.path])
                 return out
@@ -680,10 +698,12 @@ struct DownloadVideoTool: View {
     }
 
     private func download() async {
-        guard let ytdlp = Brew.path("yt-dlp"),
-              let choice = await SaveLocation.choose(for: [], home: SaveLocation.downloads) else { return }
-        running = true; error = nil
+        // Return in the field also lands here, so a running download must block a second one.
+        guard !running, let ytdlp = Brew.path("yt-dlp") else { return }
+        running = true
         defer { running = false }
+        guard let choice = await SaveLocation.choose(for: [], home: SaveLocation.downloads) else { return }
+        error = nil
         let folder = SaveLocation.folder(for: choice, home: SaveLocation.downloads)
         var args = ["--newline", "--no-progress", "-o", folder.appendingPathComponent("%(title).150B [%(id)s].%(ext)s").path,
                     "--print", "after_move:filepath", playlist ? "--yes-playlist" : "--no-playlist"]
@@ -697,8 +717,9 @@ struct DownloadVideoTool: View {
         do {
             let out = try await Shell.run(ytdlp, args + ["--", link])
             let paths = String(decoding: out, as: UTF8.self).split(separator: "\n").map { URL(fileURLWithPath: String($0)) }
-            saved = paths.filter { FileManager.default.fileExists(atPath: $0.path) } + saved
-            if paths.isEmpty { error = "Nothing was downloaded." }
+            let found = paths.filter { FileManager.default.fileExists(atPath: $0.path) }
+            saved = found + saved
+            if found.isEmpty { error = "Nothing was downloaded." }
         } catch { self.error = error.localizedDescription }
     }
 }
