@@ -21,6 +21,8 @@ struct FileBatchView<Options: View>: View {
     @ViewBuilder var options: Options
     var process: (URL) async throws -> URL = { $0 }
     var combine: ([URL]) async throws -> URL = { $0[0] }
+    /// Makes `process` afresh for one run, for tools that share work between the files.
+    var perRun: (@MainActor ([URL]) -> (URL) async throws -> URL)? = nil
 
     @State private var running = false
     @State private var job: Task<Void, Never>?
@@ -309,6 +311,7 @@ struct FileBatchView<Options: View>: View {
             catch is CancellationError { stopped = true; outputs = [FileOutcome(input: first, result: .failure(FileOutcome.cancelled))] }
             catch { outputs = [FileOutcome(input: first, result: .failure(error))] }
         case .each:
+            let process = perRun?(inputs) ?? self.process
             for (i, url) in inputs.enumerated() {
                 current = i
                 if Task.isCancelled { break }
@@ -331,9 +334,10 @@ extension FileBatchView where Options == EmptyView {
     init(accepted: [UTType], mode: Mode = .each, actionTitle: String = "Run", allowsMultiple: Bool = true,
          files: Binding<[URL]>, preview: PreviewMode = .full,
          process: @escaping (URL) async throws -> URL = { $0 },
-         combine: @escaping ([URL]) async throws -> URL = { $0[0] }) {
+         combine: @escaping ([URL]) async throws -> URL = { $0[0] },
+         perRun: (@MainActor ([URL]) -> (URL) async throws -> URL)? = nil) {
         self.init(accepted: accepted, mode: mode, actionTitle: actionTitle, allowsMultiple: allowsMultiple,
-                  files: files, preview: preview, options: { EmptyView() }, process: process, combine: combine)
+                  files: files, preview: preview, options: { EmptyView() }, process: process, combine: combine, perRun: perRun)
     }
 }
 

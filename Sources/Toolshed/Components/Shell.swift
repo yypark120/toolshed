@@ -6,14 +6,15 @@ enum Shell {
 
     /// Runs a command-line tool directly (no shell, so no quoting problems) and returns stdout.
     @discardableResult
-    static func run(_ path: String, _ args: [String], in directory: URL? = nil) async throws -> Data {
-        try await capture(path, args, in: directory).stdout
+    static func run(_ path: String, _ args: [String], in directory: URL? = nil, killAfter: TimeInterval? = nil) async throws -> Data {
+        try await capture(path, args, in: directory, killAfter: killAfter).stdout
     }
 
     /// Like `run`, but also returns stderr (FFmpeg reports analysis results there).
     /// `onLine` receives stdout line by line as it arrives. Cancelling the calling task stops the process.
+    /// `killAfter` force-quits one that's still running that long after being told to stop.
     static func capture(_ path: String, _ args: [String], in directory: URL? = nil, allowFailure: Bool = false,
-                        onLine: (@Sendable (String) -> Void)? = nil) async throws -> Output {
+                        killAfter: TimeInterval? = nil, onLine: (@Sendable (String) -> Void)? = nil) async throws -> Output {
         let handle = ProcessHandle()
         let process = handle.process
         process.executableURL = URL(fileURLWithPath: path)
@@ -67,7 +68,7 @@ enum Shell {
                 return Output(stdout: outData, stderr: errText)
             }
         } onCancel: {
-            handle.cancel()
+            handle.cancel(killAfter: killAfter)
         }
     }
 
@@ -94,10 +95,16 @@ final class ProcessHandle: @unchecked Sendable {
         try process.run()
     }
 
-    func cancel() {
+    func cancel(killAfter: TimeInterval? = nil) {
         lock.lock(); defer { lock.unlock() }
         cancelled = true
-        if process.isRunning { process.terminate() }
+        guard process.isRunning else { return }
+        process.terminate()
+        if let killAfter {
+            DispatchQueue.global().asyncAfter(deadline: .now() + killAfter) { [process] in
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
+        }
     }
 
     var wasCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
