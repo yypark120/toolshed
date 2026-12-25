@@ -1,10 +1,12 @@
 #!/bin/zsh
 # Builds Toolshed.app into ./build. Usage: ./build.sh [debug|release] [--open|--install]
+#   With no config, --install builds release and anything else builds debug, which rebuilds
+#   after an edit several times faster.
 #   --install  copies the app to /Applications (where macOS indexes app actions for Spotlight) and opens it
 set -euo pipefail
 cd "$(dirname "$0")"
 
-CONFIG=release
+CONFIG=""
 ACTION=""
 for arg in "$@"; do
   case "$arg" in
@@ -12,6 +14,9 @@ for arg in "$@"; do
     *) CONFIG="$arg" ;;
   esac
 done
+if [[ -z "$CONFIG" ]]; then
+  [[ "$ACTION" == "--install" ]] && CONFIG=release || CONFIG=debug
+fi
 APP="build/Toolshed.app"
 
 # Prefer full Xcode when it's installed and its license has been accepted.
