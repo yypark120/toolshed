@@ -574,10 +574,242 @@ struct ExtractFramesTool: View {
                     guard d > 0 else { throw ToolError("Couldn't read the video's length.") }
                     rate = "fps=\(Double(count) / d)"
                 }
-                try await FFmpeg.run(["-i", url.path, "-vf", rate] + quality + [folder.appendingPathComponent("frame %04d.\(ext)").path])
+                try await Self.extract(url, into: folder, rate: rate, ext: ext, quality: quality)
                 return folder
             }
         }
+    }
+
+    /// Saves the frames `-vf fps=…` picks. Seeks to them when they're sparse, otherwise decodes the whole video.
+    static func extract(_ url: URL, into folder: URL, rate: String, ext: String, quality: [String]) async throws {
+        // If seeking gives up partway, the full decode carries the progress bar on from there instead of restarting it.
+        let progress = RisingProgress(JobProgress.report)
+        try await JobProgress.$report.withValue(progress.report) {
+            if try await FrameSeek.extract(url, into: folder, rate: rate, ext: ext, quality: quality) { return }
+            progress.startOver()
+            try await FFmpeg.run(["-i", url.path, "-vf", rate] + quality + [folder.appendingPathComponent("frame %04d.\(ext)").path])
+        }
+    }
+}
+
+/// Progress that never goes backwards: a second attempt fills what's left of the bar.
+final class RisingProgress: @unchecked Sendable {
+    let report: (@Sendable (Double) -> Void)?
+    private let state: State
+
+    private final class State: @unchecked Sendable {
+        let lock = NSLock()
+        var floor = 0.0, shown = 0.0
+    }
+
+    init(_ target: (@Sendable (Double) -> Void)?) {
+        let state = State()
+        self.state = state
+        report = target.map { target in
+            { value in
+                state.lock.lock(); defer { state.lock.unlock() }
+                state.shown = max(state.shown, state.floor + (1 - state.floor) * value)
+                target(state.shown)
+            }
+        }
+    }
+
+    func startOver() {
+        state.lock.lock(); defer { state.lock.unlock() }
+        state.floor = state.shown
+    }
+}
+
+/// Gets the same files as `-vf fps=…` by seeking to each picked frame, so the frames in between aren't decoded.
+/// Anything it can't predict or confirm returns false, and the caller decodes the whole video instead.
+enum FrameSeek {
+    struct Frame: Equatable {
+        let time: String?  // -ss value; nil for the first frame
+        let expected: Double  // the frame's timestamp after that seek
+        let tolerance: Double
+        let decoded: Int  // frames this seek has to decode
+    }
+
+    /// `always` skips the is-it-faster test, so checks can compare both ways on short clips.
+    static func extract(_ url: URL, into folder: URL, rate: String, ext: String, quality: [String],
+                        always: Bool = false) async throws -> Bool {
+        // A "%" in the path would be read as a numbering pattern.
+        guard let ffmpeg = FFmpeg.path, !folder.path.contains("%"),
+              let frames = await plan(url, rate: rate, always: always) else {
+            try Task.checkCancellation()
+            return false
+        }
+        let report = JobProgress.report
+        let files = frames.indices.map { folder.appendingPathComponent(String(format: "frame %04d.", $0 + 1) + ext) }
+        @Sendable func save(_ i: Int) async throws {
+            let frame = frames[i]
+            let args = ["-hide_banner", "-loglevel", "level+info", "-nostats", "-nostdin", "-y", "-threads", "2"]
+                + (frame.time.map { ["-ss", $0] } ?? [])
+                + ["-i", url.path, "-vf", "showinfo", "-frames:v", "1"] + quality + [files[i].path]
+            let log = try await Shell.capture(ffmpeg, args).stderr
+            // Decoding from mid-file can differ from a full decode (damaged data, open GOPs, intra refresh).
+            // Those show up as decoder errors or as landing on a different frame.
+            guard !["[error]", "[fatal]", "conceal"].contains(where: log.contains) else { throw ToolError("Seek unclean.") }
+            guard let line = log.split(separator: "\n").first(where: { $0.contains("Parsed_showinfo") && $0.contains("pts_time:") }),
+                  let value = line.components(separatedBy: "pts_time:").last?.split(separator: " ").first,
+                  let got = Double(value), abs(got - frame.expected) <= frame.tolerance,
+                  FileManager.default.fileExists(atPath: files[i].path) else { throw ToolError("Seek missed.") }
+        }
+        // The last frame first, then the longest decodes: a file that can't be sought tends to show it there,
+        // before much work is spent.
+        let order = [frames.count - 1] + frames.indices.dropLast().sorted { frames[$0].decoded > frames[$1].decoded }
+        do {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                let width = max(1, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
+                var next = 0, done = 0
+                while next < min(width, order.count) { let i = order[next]; group.addTask { try await save(i) }; next += 1 }
+                while try await group.next() != nil {
+                    done += 1
+                    report?(Double(done) / Double(frames.count))
+                    if next < order.count { let i = order[next]; group.addTask { try await save(i) }; next += 1 }
+                }
+            }
+            try Task.checkCancellation()
+            return true
+        } catch {
+            try Task.checkCancellation()
+            for file in files { try? FileManager.default.removeItem(at: file) }
+            return false
+        }
+    }
+
+    /// Which frames to seek to, or nil when a full decode is safer or faster.
+    static func plan(_ url: URL, rate: String, always: Bool = false) async -> [Frame]? {
+        guard let probe = FFmpeg.probe, rate.hasPrefix("fps="),
+              let info = try? await Shell.run(probe, ["-v", "error", "-select_streams", "v", "-show_entries",
+                  "stream=codec_name,time_base,nb_frames,field_order:format=format_name,start_time", "-of", "json", url.path]),
+              let json = try? JSONSerialization.jsonObject(with: info) as? [String: Any],
+              let streams = json["streams"] as? [[String: Any]], streams.count == 1,
+              let format = json["format"] as? [String: Any],
+              let container = format["format_name"] as? String,
+              container.hasPrefix("mov,") || container.hasPrefix("matroska,"),
+              let codec = streams[0]["codec_name"] as? String, ["h264", "hevc"].contains(codec),
+              // Interlaced video isn't covered.
+              ["progressive", "unknown", nil].contains(streams[0]["field_order"] as? String),
+              let base = (streams[0]["time_base"] as? String)?.split(separator: "/").compactMap({ Int($0) }),
+              base.count == 2, base[0] > 0, base[1] > 0,
+              let start = (format["start_time"] as? String).flatMap(Double.init), abs(start) < 1e8 else { return nil }
+        let expression = rate.dropFirst(4)
+        let value = expression.hasPrefix("1/") ? Double(expression.dropFirst(2)).map { 1 / $0 } : Double(expression)
+        guard let value, value > 0, value <= 1000, let fps = rational(value),
+              // Reading packet timestamps doesn't decode anything.
+              let list = try? await Shell.run(probe, ["-v", "error", "-select_streams", "v", "-show_entries",
+                  "packet=pts,duration,flags", "-of", "csv=p=0", url.path]) else { return nil }
+
+        var packets: [(pts: Int, duration: Int, key: Bool)] = []  // in file (decode) order
+        for line in String(decoding: list, as: UTF8.self).split(separator: "\n") {
+            let fields = line.split(separator: ",", omittingEmptySubsequences: false)
+            // Missing timestamps, or packets that are trimmed (D) or corrupt (C): not predictable.
+            guard fields.count >= 3, let pts = Int(fields[0]), let duration = Int(fields[1]),
+                  !fields[2].contains("D"), !fields[2].contains("C") else { return nil }
+            packets.append((pts, duration, fields[2].hasPrefix("K")))
+        }
+        // Open GOP: a frame stored after a keyframe but shown before it leans on the previous group.
+        var newestKey = Int.min
+        for packet in packets {
+            if packet.key { newestKey = packet.pts } else if packet.pts < newestKey { return nil }
+        }
+        // A cut-off file lists fewer packets than its header promises.
+        if let promised = (streams[0]["nb_frames"] as? String).flatMap(Int.init), promised != packets.count { return nil }
+        packets.sort { $0.pts < $1.pts }
+        guard packets.count > 1, let last = packets.last, last.duration > 0 else { return nil }
+
+        // FFmpeg shifts timestamps so the file starts at zero, then the fps filter rounds them to output frames.
+        let shift = Int((start * Double(base[1]) / Double(base[0])).rounded())
+        let pts = packets.map { $0.pts - shift }
+        guard pts[0] >= 0, pts[pts.count - 1] < 1 << 50, zip(pts, pts.dropFirst()).allSatisfy({ $0 < $1 }) else { return nil }
+        func slot(_ t: Int) -> Int {
+            let n = Int128(t) * Int128(base[0]) * Int128(fps.num), d = Int128(base[1]) * Int128(fps.den)
+            return Int((2 * n + d) / (2 * d))
+        }
+        let first = slot(pts[0]), end = slot(pts[pts.count - 1] + last.duration)
+        guard end > first, end - first <= 2000 else { return nil }
+
+        let seconds = Double(base[0]) / Double(base[1])
+        var frames: [Frame] = [], i = 0, key = 0, scanned = 0, cost = 0
+        for n in first..<end {
+            while i + 1 < pts.count, slot(pts[i + 1]) <= n { i += 1 }
+            while scanned <= i { if packets[scanned].key { key = scanned }; scanned += 1 }
+            // Frames a seek decodes, plus about 30 frames' worth of time to start FFmpeg.
+            cost += i - key + 30
+            if i == 0 {
+                frames.append(Frame(time: nil, expected: Double(pts[0]) * seconds, tolerance: Double(pts[1] - pts[0]) * seconds / 4, decoded: 1))
+            } else {
+                // Aim halfway after the previous frame, so this is the first one at or past the seek point.
+                let micros = (Double(pts[i - 1] + pts[i]) / 2 * seconds * 1_000_000).rounded()
+                let gap = Double(pts[i] - pts[i - 1]) * seconds
+                frames.append(Frame(time: String(format: "%.6f", micros / 1_000_000),
+                                    expected: Double(pts[i]) * seconds - micros / 1_000_000, tolerance: gap / 4,
+                                    decoded: i - key + 1))
+            }
+        }
+        // Only worth it when seeking decodes at most a quarter of the video. That also caps what a late
+        // fallback adds to the full decode at about a quarter.
+        let keys = packets.filter(\.key).count
+        guard always || cost * 4 <= pts.count else { return nil }
+        if codec == "h264" { guard await startsOnlyAtIDR(url, keys: keys) else { return nil } }
+        guard await keepsOneFormat(url, probe: probe, keys: keys) else { return nil }
+        return frames
+    }
+
+    /// H.264 can also be entered at "recovery points" (intra refresh, some open GOPs), where decoding isn't exact.
+    /// Only an IDR picture is a clean start, so every keyframe has to be one. Copies packets; decodes nothing.
+    private static func startsOnlyAtIDR(_ url: URL, keys: Int) async -> Bool {
+        guard let ffmpeg = FFmpeg.path,
+              let out = try? await Shell.run(ffmpeg, ["-v", "error", "-nostdin", "-i", url.path, "-map", "0:v:0", "-c", "copy",
+                  "-bsf:v", "filter_units=pass_types=5", "-f", "framecrc", "-"]) else { return false }
+        return String(decoding: out, as: UTF8.self).split(separator: "\n").filter { !$0.hasPrefix("#") }.count == keys
+    }
+
+    /// A full decode restarts the fps filter when the picture's size or format changes partway, which seeking can't
+    /// copy. These codecs only change at keyframes, so decoding just those finds it.
+    private static func keepsOneFormat(_ url: URL, probe: String, keys count: Int) async -> Bool {
+        let keys = "width,height,pix_fmt,sample_aspect_ratio,color_range,color_space,color_primaries,color_transfer"
+        guard let result = try? await Shell.capture(probe, ["-v", "error", "-skip_frame", "nokey", "-select_streams", "v",
+                  "-show_entries", "frame=interlaced_frame,\(keys)", "-of", "compact=p=0", url.path]),
+              result.stderr.isEmpty else { return false }
+        // Frames with side data get extra fields, so compare only the ones asked for.
+        let wanted = Set(("interlaced_frame," + keys).split(separator: ",").map(String.init))
+        let formats = String(decoding: result.stdout, as: UTF8.self).split(separator: "\n").compactMap { line -> String? in
+            let fields = line.split(separator: "|").filter { wanted.contains(String($0.prefix { $0 != "=" })) }
+            return fields.isEmpty ? nil : fields.joined(separator: "|")
+        }
+        // Every keyframe has to decode, progressive and in one format.
+        return formats.count == count && Set(formats).count == 1 && formats[0].contains("interlaced_frame=0")
+    }
+
+    /// The fraction FFmpeg turns a decimal frame rate into (av_d2q with a limit of 1001000).
+    static func rational(_ value: Double) -> (num: Int, den: Int)? {
+        guard value > 0, value.isFinite, value < 1e9 else { return nil }
+        let scale = Int128(1) << (61 - max(Int(value.exponent), 0))
+        var num = Int128((value * Double(scale) + 0.5).rounded(.down)), den = scale
+        let limit: Int128 = 1_001_000
+        var a = num, b = den
+        while b != 0 { (a, b) = (b, a % b) }
+        guard a > 0 else { return nil }
+        num /= a; den /= a
+        var p0: Int128 = 0, q0: Int128 = 1, p1: Int128 = 1, q1: Int128 = 0
+        if num <= limit, den <= limit { p1 = num; q1 = den; den = 0 }
+        while den != 0 {
+            var x = num / den
+            let rest = num - den * x
+            let p2 = x * p1 + p0, q2 = x * q1 + q0
+            if p2 > limit || q2 > limit {
+                if p1 != 0 { x = (limit - p0) / p1 }
+                if q1 != 0 { x = min(x, (limit - q0) / q1) }
+                if den * (2 * x * q1 + q0) > num * q1 { p1 = x * p1 + p0; q1 = x * q1 + q0 }
+                break
+            }
+            p0 = p1; q0 = q1; p1 = p2; q1 = q2
+            num = den; den = rest
+        }
+        guard p1 > 0, q1 > 0 else { return nil }
+        return (Int(p1), Int(q1))
     }
 }
 
