@@ -93,7 +93,8 @@ struct LargeTextView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let view = scroll.documentView as! NSTextView
-        guard view.string != text else { return }
+        // Compared literally: != treats composed and decomposed characters as equal.
+        guard !(view.string as NSString).isEqual(to: text) else { return }
         // Matches SwiftUI's Text, which hyphenates words too long for one line.
         let paragraph = NSMutableParagraphStyle()
         paragraph.hyphenationFactor = 1
