@@ -97,6 +97,9 @@ struct TranscribeTool: View {
     @AppStorage("TranscribeTool.localeID") private var localeID = Locale.current.identifier
     @State private var text = ""
     @State private var segments: [SFTranscriptionSegment] = []
+    /// The transcript as recognized, and the file it came from (a newer drop replaces `files`).
+    @State private var recognized = ""
+    @State private var source: URL?
     @State private var running = false
     @State private var error: String?
 
@@ -123,7 +126,7 @@ struct TranscribeTool: View {
                         Spacer()
                         CopyButton(text: text)
                         Button("Save .txt") { save(text, ext: "txt") }.buttonStyle(.glass)
-                        Button("Save Subtitles (.srt)") { save(Self.srt(segments), ext: "srt") }.buttonStyle(.glassProminent)
+                        Button("Save Subtitles (.srt)") { save(srt(), ext: "srt") }.buttonStyle(.glassProminent)
                             .disabled(segments.isEmpty)
                     }
                     CodeEditor(text: $text).frame(minHeight: 260)
@@ -138,11 +141,13 @@ struct TranscribeTool: View {
         let transcription = try await Speech.transcribe(url, localeID: localeID)
         text = transcription.formattedString
         segments = transcription.segments
+        recognized = text
+        source = url
         files = [url]
     }
 
     private func save(_ content: String, ext: String) {
-        guard let url = files.first else { return }
+        guard let url = source else { return }
         Task {
             guard let choice = await SaveLocation.choose(for: [url]) else { return }
             let out = OutputPath.beside(url, suffix: "", ext: ext)
@@ -153,8 +158,42 @@ struct TranscribeTool: View {
         }
     }
 
-    static func srt(_ segments: [SFTranscriptionSegment]) -> String {
-        Subtitles.srt(Subtitles.cues(segments.map { ($0.timestamp, $0.duration, $0.substring) }))
+    private func srt() -> String {
+        var words = segments.map { ($0.timestamp, $0.duration, $0.substring) }
+        if text != recognized { words = Self.retimed(words, to: text) }
+        return Subtitles.srt(Subtitles.cues(words))
+    }
+
+    /// Gives the edited transcript the original timings. Characters are matched rather than words,
+    /// so it works for languages written without spaces; new text takes the timing of what it replaced.
+    static func retimed(_ words: [(Double, Double, String)], to edited: String) -> [(Double, Double, String)] {
+        guard !words.isEmpty else { return [] }
+        let old = words.enumerated().flatMap { i, w in w.2.filter { !$0.isWhitespace }.map { (c: $0, word: i) } }
+        let new = Array(edited)
+        var removed = Set<Int>(), inserted = Set<Int>()
+        for change in new.difference(from: old.map(\.c)) {
+            switch change {
+            case .remove(let i, _, _): removed.insert(i)
+            case .insert(let j, _, _): inserted.insert(j)
+            }
+        }
+        var texts = [String](repeating: "", count: words.count)
+        var i = 0, j = 0, word = 0
+        while i < old.count || j < new.count {
+            var gone: [Int] = [], added: [Character] = []
+            while removed.contains(i) || inserted.contains(j) {
+                if removed.contains(i) { gone.append(old[i].word); i += 1 } else { added.append(new[j]); j += 1 }
+            }
+            for (k, c) in added.enumerated() { texts[gone.isEmpty ? word : gone[k * gone.count / added.count]].append(c) }
+            guard i < old.count, j < new.count else { continue }
+            word = old[i].word
+            texts[word].append(new[j])
+            i += 1; j += 1
+        }
+        return zip(words, texts).compactMap { w, t in
+            let t = t.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return t.isEmpty ? nil : (w.0, w.1, t)
+        }
     }
 }
 
@@ -356,6 +395,18 @@ struct TextToSpeechTool: View {
         speaker.synth.speak(u)
     }
 
+    /// `say` lists a name shared between languages as "Eddy (German (Germany))", and given just
+    /// "Eddy" picks one of them itself. `listing` is the output of `say -v ?`.
+    static func sayName(_ name: String, language: String, in listing: String) -> String {
+        let locale = language.replacingOccurrences(of: "-", with: "_")
+        let names = listing.split(separator: "\n").compactMap { line -> String? in
+            let fields = line.prefix { $0 != "#" }.split(separator: " ")
+            guard fields.count > 1, fields.last.map(String.init) == locale else { return nil }
+            return fields.dropLast().joined(separator: " ")
+        }
+        return names.first { $0 == name } ?? names.first { $0.hasPrefix(name + " (") } ?? name
+    }
+
     /// Uses macOS's `say` to render the same voice to an .m4a file.
     private func export() async {
         let panel = NSSavePanel()
@@ -366,7 +417,9 @@ struct TextToSpeechTool: View {
         defer { try? FileManager.default.removeItem(at: input) }
         do {
             try text.write(to: input, atomically: true, encoding: .utf8)
-            let name = AVSpeechSynthesisVoice(identifier: voiceID)?.name ?? "Samantha"
+            let voice = AVSpeechSynthesisVoice(identifier: voiceID)
+            let listing = try await Shell.run("/usr/bin/say", ["-v", "?"])
+            let name = voice.map { Self.sayName($0.name, language: $0.language, in: String(decoding: listing, as: UTF8.self)) } ?? "Samantha"
             let wpm = Int(90 + rate * 300)   // AVSpeech 0.5 ≈ 240 wpm
             try await Shell.run("/usr/bin/say", ["-v", name, "-r", "\(wpm)", "-o", out.path, "--data-format=aac", "-f", input.path])
             message = "Saved"
@@ -460,7 +513,7 @@ struct RecordAudioTool: View {
 // MARK: - Record screen (ScreenCaptureKit)
 
 @MainActor @Observable
-final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
+final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate, SCStreamDelegate {
     enum Source: String, CaseIterable { case display = "Whole display", window = "One window" }
     var source: Source = .display
     var displays: [SCDisplay] = []
@@ -487,7 +540,7 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
                     && w.owningApplication != nil
             }.sorted { ($0.owningApplication?.applicationName ?? "") < ($1.owningApplication?.applicationName ?? "") }
             if !windows.contains(where: { $0.windowID == windowID }) { windowID = windows.first?.windowID ?? 0 }
-            if displayID == 0 { displayID = displays.first?.displayID ?? 0 }
+            if !displays.contains(where: { $0.displayID == displayID }) { displayID = displays.first?.displayID ?? 0 }
             error = nil
         } catch {
             self.error = "Allow Screen Recording for Toolshed in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen Toolshed."
@@ -498,7 +551,11 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
         let window = windows.first { $0.windowID == windowID }
         let display = displays.first { $0.displayID == displayID }
         if source == .window, window == nil { error = "Choose a window to record."; return }
-        if source == .display, display == nil { await load(); return }
+        if source == .display, display == nil {
+            await load()
+            if error == nil { error = "That display isn't connected any more. Choose a display, then start again." }
+            return
+        }
         do {
             let me = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
                 .applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
@@ -526,7 +583,7 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
             outConfig.outputURL = url
             outConfig.outputFileType = .mov
             let output = SCRecordingOutput(configuration: outConfig, delegate: self)
-            let s = SCStream(filter: filter, configuration: config, delegate: nil)
+            let s = SCStream(filter: filter, configuration: config, delegate: self)
             try s.addRecordingOutput(output)
             try await s.startCapture()
             stream = s; lastFile = url; recording = true; started = .now; error = nil
@@ -536,6 +593,22 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate {
     func stop() async {
         try? await stream?.stopCapture()
         stream = nil; recording = false; started = nil
+    }
+
+    nonisolated func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
+        let message = error.localizedDescription
+        Task { @MainActor in await failed(message) }
+    }
+
+    nonisolated func stream(_ stream: SCStream, didStopWithError error: any Error) {
+        let message = error.localizedDescription
+        Task { @MainActor in await failed(message) }
+    }
+
+    private func failed(_ message: String) async {
+        guard recording else { return }
+        await stop()
+        error = "Recording stopped: \(message)"
     }
 }
 
@@ -589,5 +662,7 @@ struct RecordScreenTool: View {
             }
         }
         .task { await model.load() }
+        // Nothing could stop it once this page is gone.
+        .onDisappear { Task { await model.stop() } }
     }
 }

@@ -120,7 +120,10 @@ struct RGBA: Equatable {
     private var bytes: (Int, Int, Int, Int) {
         (Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()), Int((a * 255).rounded()))
     }
-    private func fmt(_ v: Double, _ digits: Int = 3) -> String { v.formatted(.number.precision(.fractionLength(0...digits))) }
+    /// Always a decimal point: these strings are code and CSS, whatever the Mac's region.
+    private func fmt(_ v: Double, _ digits: Int = 3) -> String {
+        v.formatted(.number.precision(.fractionLength(0...digits)).locale(Locale(identifier: "en_US_POSIX")))
+    }
 
     var hex: String {
         let (r, g, b, a) = bytes
@@ -269,7 +272,7 @@ struct URLCodingTool: View {
                      : "Turns %20 and friends back into text.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            let parts = Self.parts(mode == .decode ? (result ?? input) : input)
+            let parts = Self.parts(of: input, mode: mode, plusIsSpace: plusIsSpace)
             if !parts.isEmpty {
                 GlassPanel(title: "URL parts") { ForEach(parts, id: \.0) { ValueRow(label: $0.0, value: $0.1) } }
             }
@@ -285,11 +288,21 @@ struct URLCodingTool: View {
         case .encodeURL:
             // Leave existing %XX escapes and URL punctuation alone.
             let allowed = unreserved.union(CharacterSet(charactersIn: ":/?#[]@!$&'()*+,;=%"))
-            return s.addingPercentEncoding(withAllowedCharacters: allowed)
+            // A "%" that doesn't start an escape is just a percent sign.
+            return s.replacingOccurrences(of: "%(?![0-9A-Fa-f]{2})", with: "%25", options: .regularExpression)
+                .addingPercentEncoding(withAllowedCharacters: allowed)
         case .decode:
             let t = plusIsSpace ? s.replacingOccurrences(of: "+", with: " ") : s
             return t.removingPercentEncoding ?? (t.contains("%") ? nil : t)
         }
+    }
+
+    /// The parts of what was typed. They're read before decoding, so an encoded "&" or "=" stays inside
+    /// its value; a URL that was encoded as a whole is decoded first.
+    static func parts(of input: String, mode: Mode, plusIsSpace: Bool) -> [(String, String)] {
+        guard mode == .decode else { return parts(input) }
+        let raw = parts(plusIsSpace ? input.replacingOccurrences(of: "+", with: "%20") : input)
+        return raw.isEmpty ? parts(convert(input, mode: .decode, plusIsSpace: plusIsSpace) ?? "") : raw
     }
 
     /// Scheme, host, path, each query parameter (decoded) and fragment, for anything that looks like a URL.

@@ -230,12 +230,20 @@ struct LoginItemsTool: View {
 
     private func loadLoginApps() async {
         do {
-            let out = try await Shell.run("/usr/bin/osascript", ["-e", "tell application \"System Events\" to get the name of every login item"])
-            let text = String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            loginApps = text.isEmpty ? [] : text.components(separatedBy: ", ")
+            let names = "tell application \"System Events\" to get the name of every login item"
+            loginApps = try await Self.lines(of: names)
         } catch {
             message = "Allow Toolshed to control System Events in System Settings → Privacy & Security → Automation."
         }
+    }
+
+    /// Runs an AppleScript that gives a list, one item per line. (osascript's own output joins them
+    /// with ", ", which names can contain.)
+    static func lines(of script: String) async throws -> [String] {
+        let out = try await Shell.run("/usr/bin/osascript", ["-e", "set theList to {}", "-e", script, "-e", "set theList to result",
+                                                             "-e", "set AppleScript's text item delimiters to linefeed",
+                                                             "-e", "theList as text"])
+        return String(decoding: out, as: UTF8.self).split(separator: "\n").map(String.init)
     }
 
     private func removeLoginApp(_ name: String) async {

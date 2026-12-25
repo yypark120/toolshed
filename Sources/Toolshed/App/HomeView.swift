@@ -332,7 +332,9 @@ struct ToolIndex: View {
     /// Up and down walk a column; left and right jump between columns.
     private func handle(_ key: KeyEquivalent) -> KeyPress.Result {
         guard !tools.isEmpty else { return .ignored }
-        let i = hovered ?? 0, rows = rows
+        // A filter chip can shrink the list under the highlight.
+        let i = min(hovered ?? 0, tools.count - 1), rows = rows
+        hovered = i
         switch key {
         case .return, .space:
             model.open(tools[i]); return .handled

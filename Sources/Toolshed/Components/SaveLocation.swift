@@ -89,7 +89,8 @@ enum SaveLocation {
     }
 
     /// Where tools that can't stop to ask (recordings) save: the default folder, or their usual `home`.
-    static func folderWithoutAsking(home: URL) -> URL { defaultFolder ?? home }
+    /// `home` is only worked out if it's needed, since doing so can create the folder.
+    static func folderWithoutAsking(home: @autoclosure () -> URL) -> URL { defaultFolder ?? home() }
 
     /// Moves a file a tool already wrote into the chosen folder (no-op for "next to the originals").
     static func move(_ output: URL, to choice: Choice) throws -> URL {

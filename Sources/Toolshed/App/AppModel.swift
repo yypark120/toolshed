@@ -28,7 +28,10 @@ final class AppModel {
     var query = ""
     var highlighted = 0
     /// Files dropped on the search bar: they steer suggestions and are handed to the chosen tool.
-    var droppedFiles: [URL] = []
+    var droppedFiles: [URL] = [] {
+        // Fewer files can mean fewer results than the highlighted row.
+        didSet { highlighted = 0 }
+    }
     /// Files waiting to be picked up by a tool page when it appears.
     var pendingFiles: [String: [URL]] = [:]
     /// Changes on every open so a tool page reloads even when it's already showing.

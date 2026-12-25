@@ -44,7 +44,7 @@ struct SetupView: View {
                    isGranted: { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }),
         Permission(id: "speech", name: "Speech Recognition", usedBy: "Transcribe, Add Subtitles", pane: "Privacy_SpeechRecognition",
                    isGranted: { SFSpeechRecognizer.authorizationStatus() == .authorized }),
-        Permission(id: "ax", name: "Accessibility", usedBy: "Clean Keyboard, Mouse Fixes", pane: "Privacy_Accessibility",
+        Permission(id: "ax", name: Accessibility.paneName, usedBy: "Clean Keyboard, Mouse Fixes", pane: "Privacy_Accessibility",
                    isGranted: { AXIsProcessTrusted() }),
     ]
 
@@ -78,7 +78,9 @@ struct SetupView: View {
                     }
                 } label: {
                     Text("Default location")
-                    Text(saveFolder.isEmpty ? "Next to the original files" : FileManager.default.displayName(atPath: saveFolder))
+                    Text(saveFolder.isEmpty ? "Next to the original files"
+                         : SaveLocation.defaultFolder != nil ? FileManager.default.displayName(atPath: saveFolder)
+                         : "“\(FileManager.default.displayName(atPath: saveFolder))” can't be found, so results go next to the original files")
                 }
                 Toggle(isOn: $notifyWhenDone) {
                     Text("Notify me when a long job finishes")
@@ -157,7 +159,7 @@ struct SetupView: View {
                     Button("Show Search Log") { SearchLog.revealInFinder() }
                 } label: {
                     Text("Missed searches")
-                    Text("Searches that found nothing are logged on this Mac, so the phrase list can be improved.")
+                    Text("Searches that found nothing, or where you chose a result below the first, are logged on this Mac, so the phrase list can be improved.")
                 }
             }
 

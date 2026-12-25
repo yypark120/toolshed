@@ -103,7 +103,7 @@ macOS asks the first time a tool needs one:
 - **Screen Recording:** Record Screen, Capture Text.
 - **Microphone:** Record Audio, Record Screen (if the mic is on).
 - **Speech Recognition:** Transcribe.
-- **Accessibility:** Clean Keyboard, Mouse Fixes.
+- **Accessibility** (called System & App Protection Override on macOS 27): Clean Keyboard, Mouse Fixes.
 
 ## Notes
 

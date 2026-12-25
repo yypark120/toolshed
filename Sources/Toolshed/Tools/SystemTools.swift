@@ -149,8 +149,11 @@ struct StorageExplorerTool: View {
     private func scan() async {
         guard let folder else { return }
         scanning = true; entries = []
-        defer { scanning = false }
-        entries = await offMainNoThrow { Self.measure(folder) }
+        let measured = await offMainNoThrow { Self.measure(folder) }
+        // Another folder was opened meanwhile: its own scan owns the list and the spinner.
+        guard !Task.isCancelled else { return }
+        entries = measured
+        scanning = false
     }
 
     nonisolated static func measure(_ folder: URL) -> [Entry] {
@@ -385,16 +388,19 @@ struct UninstallAppTool: View {
             leftovers = []
             guard let app else { return }
             // Measuring leftover folders can take a while; keep the window responsive.
-            leftovers = await offMainNoThrow { Self.findLeftovers(app) }
+            let found = await offMainNoThrow { Self.findLeftovers(app) }
+            // A different app may have been dropped while this one was being measured.
+            if !Task.isCancelled { leftovers = found }
         }
     }
 
-    nonisolated static func findLeftovers(_ app: URL) -> [Leftover] {
+    nonisolated static func findLeftovers(_ app: URL, library: URL? = nil,
+                                          installed: (String) -> URL? = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }) -> [Leftover] {
         let bundle = Bundle(url: app)
         let id = bundle?.bundleIdentifier ?? ""
         let name = app.deletingPathExtension().lastPathComponent
         guard !app.path.hasPrefix("/System"), !id.hasPrefix("com.apple.") else { return [] }
-        let lib = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
+        let lib = library ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
         let dirs = ["Application Support", "Caches", "Preferences", "Containers", "Group Containers", "Logs", "Saved Application State",
                     "HTTPStorages", "WebKit", "LaunchAgents", "Application Scripts", "Cookies"]
         var found: [Leftover] = []
@@ -403,12 +409,32 @@ struct UninstallAppTool: View {
             guard let items = try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) else { continue }
             for item in items {
                 let n = item.lastPathComponent
-                let matches = (!id.isEmpty && n.localizedCaseInsensitiveContains(id)) || n.caseInsensitiveCompare(name) == .orderedSame
-                    || n.caseInsensitiveCompare(name + ".plist") == .orderedSame
-                if matches { found.append(Leftover(url: item, size: StorageExplorerTool.size(of: item) + StorageExplorerTool.fileSize(item))) }
+                var match = id.isEmpty ? nil : idMatch(n, id: id, app: app, installed: installed)
+                if n.caseInsensitiveCompare(name) == .orderedSame || n.caseInsensitiveCompare(name + ".plist") == .orderedSame { match = true }
+                if let selected = match {
+                    found.append(Leftover(url: item, size: StorageExplorerTool.size(of: item) + StorageExplorerTool.fileSize(item), selected: selected))
+                }
             }
         }
         return found
+    }
+
+    /// Whether a Library item named after a bundle id is this app's: true if it is, false if it only
+    /// might be (a longer id, listed but not ticked), nil if it isn't.
+    nonisolated static func idMatch(_ file: String, id: String, app: URL, installed: (String) -> URL?) -> Bool? {
+        var stem = file.lowercased()
+        for ext in [".plist", ".savedstate", ".binarycookies"] where stem.hasSuffix(ext) { stem.removeLast(ext.count) }
+        let id = id.lowercased()
+        // The id itself, maybe behind a "group." or team prefix.
+        if stem == id || stem.hasSuffix("." + id) { return true }
+        guard let r = stem.range(of: id + "."), r.lowerBound == stem.startIndex || stem[..<r.lowerBound].hasSuffix(".") else { return nil }
+        // "com.x.app.canary" may be another app that's still installed.
+        var longer = id
+        for part in stem[r.upperBound...].split(separator: ".") {
+            longer += "." + part
+            if let other = installed(longer), !other.standardizedFileURL.path.hasPrefix(app.standardizedFileURL.path) { return nil }
+        }
+        return false
     }
 
     private func uninstall() {
@@ -416,10 +442,13 @@ struct UninstallAppTool: View {
         if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: app)?.bundleIdentifier ?? "-").isEmpty == false {
             message = "Quit the app first."; return
         }
+        // After a partial failure, some are already in the Trash.
+        func exists(_ url: URL) -> Bool { (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil }
         var failures = 0
-        for url in [app] + leftovers.filter(\.selected).map(\.url) {
+        for url in [app] + leftovers.filter(\.selected).map(\.url) where exists(url) {
             if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) == nil { failures += 1 }
         }
+        leftovers.removeAll { !exists($0.url) }
         message = failures == 0 ? "Done. Everything is in the Trash." : "\(failures) items couldn't be moved (they may need admin rights)."
         if failures == 0 { self.app = nil }
     }
@@ -428,6 +457,10 @@ struct UninstallAppTool: View {
 // MARK: - Event taps (Clean Keyboard, Mouse Fixes)
 
 enum Accessibility {
+    /// What System Settings → Privacy & Security calls this list (renamed in macOS 27).
+    static var paneName: String {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 ? "System & App Protection Override" : "Accessibility"
+    }
     static var isTrusted: Bool { AXIsProcessTrusted() }
     static func prompt() {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
@@ -439,8 +472,8 @@ struct AccessibilityNotice: View {
     var body: some View {
         if !Accessibility.isTrusted {
             GlassPanel {
-                Label("Needs Accessibility permission", systemImage: "hand.raised").font(.headline)
-                Text("Turn on Toolshed in System Settings → Privacy & Security → Accessibility, then reopen this tool.")
+                Label("Needs \(Accessibility.paneName) permission", systemImage: "hand.raised").font(.headline)
+                Text("Turn on Toolshed in System Settings → Privacy & Security → \(Accessibility.paneName), then reopen this tool.")
                     .foregroundStyle(.secondary)
                 Button("Open Settings") { Accessibility.prompt() }.buttonStyle(.glassProminent)
             }
@@ -577,7 +610,8 @@ struct MouseFixesTool: View {
             }
             GlassPanel(title: "Pointer") {
                 HStack {
-                    Toggle("Turn off mouse acceleration", isOn: $accelOff)
+                    // Written on a click only, not when the stored value is first read.
+                    Toggle("Turn off mouse acceleration", isOn: Binding(get: { accelOff }, set: { setAcceleration(off: $0) }))
                     Spacer()
                     if let message { Text(message).foregroundStyle(.secondary) }
                 }
@@ -593,12 +627,14 @@ struct MouseFixesTool: View {
             let out = (try? await Shell.run("/usr/bin/defaults", ["read", "-g", "com.apple.mouse.scaling"])).map { String(decoding: $0, as: UTF8.self) }
             accelOff = out?.trimmingCharacters(in: .whitespacesAndNewlines) == "-1"
         }
-        .onChange(of: accelOff) {
-            Task {
-                if accelOff { _ = try? await Shell.run("/usr/bin/defaults", ["write", "-g", "com.apple.mouse.scaling", "-1"]) }
-                else { _ = try? await Shell.run("/usr/bin/defaults", ["delete", "-g", "com.apple.mouse.scaling"]) }
-                message = "Log out to apply"
-            }
+    }
+
+    private func setAcceleration(off: Bool) {
+        accelOff = off
+        Task {
+            if off { _ = try? await Shell.run("/usr/bin/defaults", ["write", "-g", "com.apple.mouse.scaling", "-1"]) }
+            else { _ = try? await Shell.run("/usr/bin/defaults", ["delete", "-g", "com.apple.mouse.scaling"]) }
+            message = "Log out to apply"
         }
     }
 }
@@ -661,7 +697,8 @@ struct EjectDisksTool: View {
         var failed: [String] = []
         for v in list {
             do { try NSWorkspace.shared.unmountAndEjectDevice(at: v) }
-            catch { failed.append(FileManager.default.displayName(atPath: v.path)) }
+            // Ejecting one partition ejects its whole disk, so a sibling can already be gone.
+            catch { if FileManager.default.fileExists(atPath: v.path) { failed.append(FileManager.default.displayName(atPath: v.path)) } }
         }
         message = failed.isEmpty ? "Ejected. Safe to unplug." : "Couldn't eject \(failed.joined(separator: ", ")). A file on it may be open."
         load()

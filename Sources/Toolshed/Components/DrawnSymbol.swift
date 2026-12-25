@@ -101,8 +101,7 @@ enum SymbolOutline {
     }
 
     private static func restore() {
-        guard cache.withLock({ $0.isEmpty }),
-              let data = try? Data(contentsOf: diskURL),
+        guard let data = try? Data(contentsOf: diskURL),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Data]
         else { return }
         let restored = plist.compactMapValues { decode($0).map(Traced.init(map:)) }
@@ -224,6 +223,8 @@ struct DrawnSymbol: View {
         guard !playing, !nativeCopy, !active else { return }
         if SymbolOutline.nativeDraw.contains(name) { return await playNative(fromBlank: fromBlank) }
         traced = await SymbolOutline.load(name, side: side)
+        // Another play may have started while the strokes were loading.
+        guard !playing, !active else { return }
         guard traced != nil else {
             withAnimation(.easeOut(duration: 0.3)) { symbol = 1 }
             return

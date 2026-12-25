@@ -4,7 +4,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-CONFIG="${1:-release}"
+CONFIG=release
+ACTION=""
+for arg in "$@"; do
+  case "$arg" in
+    --open|--install) ACTION="$arg" ;;
+    *) CONFIG="$arg" ;;
+  esac
+done
 APP="build/Toolshed.app"
 
 # Prefer full Xcode when it's installed and its license has been accepted.
@@ -81,8 +88,8 @@ IDENTITY="$(security find-identity -v -p codesigning | awk -F'"' '/Apple Develop
 codesign --force --deep --sign "${IDENTITY:--}" "$APP" >/dev/null
 echo "Built $APP (signed: ${IDENTITY:-ad-hoc})"
 
-if [[ "${2:-}" == "--open" ]]; then open "$APP"; fi
-if [[ "${2:-}" == "--install" ]]; then
+if [[ "$ACTION" == "--open" ]]; then open "$APP"; fi
+if [[ "$ACTION" == "--install" ]]; then
   pkill -x Toolshed 2>/dev/null && sleep 1 || true
   rm -rf /Applications/Toolshed.app
   cp -R "$APP" /Applications/Toolshed.app

@@ -464,6 +464,87 @@ if hasFFmpeg {
     } catch { check("reverse", false, "\(error)") }
 }
 
+// MARK: Audit fixes
+check("color: code strings use a decimal point", RGBA.parse("rgba(10, 132, 255, 0.5)")!.swiftUI == "Color(red: 0.039, green: 0.518, blue: 1, opacity: 0.5)",
+      RGBA.parse("rgba(10, 132, 255, 0.5)")!.swiftUI)
+let encodedParts = URLCodingTool.parts(of: "https://x.com/?q=a%26b%3Dc+d", mode: .decode, plusIsSpace: true)
+check("url parts keep encoded & and = in their value", encodedParts.contains { $0 == ("1. q", "a&b=c d") })
+check("url parts of a wholly encoded URL", URLCodingTool.parts(of: "https%3A%2F%2Fx.com%2Fp", mode: .decode, plusIsSpace: false).contains { $0 == ("Host", "x.com") })
+check("url encode a literal percent sign", URLCodingTool.convert("https://x.com/100% free%20", mode: .encodeURL, plusIsSpace: false) == "https://x.com/100%25%20free%20")
+check("JSON keeps decimals as written", JSONFormatterTool.format("{\"a\":0.1,\"b\":[2.5,-3]}", mode: .minify, sortKeys: true).0 == "{\"a\":0.1,\"b\":[2.5,-3]}",
+      JSONFormatterTool.format("{\"a\":0.1,\"b\":[2.5,-3]}", mode: .minify, sortKeys: true).0)
+let typed = CSVJSONTool.csvToJSON("zip,phone,id,n,x\n02134,007,12345678901234567,-5,0.1").0
+check("CSV → JSON keeps leading zeros and long IDs", typed.contains("\"02134\"") && typed.contains("\"007\"") && typed.contains("\"12345678901234567\"")
+      && typed.contains("\"n\" : -5") && typed.contains("\"x\" : 0.1,"), typed)
+check("JSON → CSV keeps booleans", CSVJSONTool.jsonToCSV("[{\"a\":true,\"b\":false,\"c\":1}]").0 == "a,b,c\ntrue,false,1")
+check("clean links keeps encoded values", CleanLinksTool.clean("https://x.com/?q=a%2Bb&utm_source=z") == "https://x.com/?q=a%2Bb",
+      CleanLinksTool.clean("https://x.com/?q=a%2Bb&utm_source=z"))
+check("clean links leaves emails and bare domains", CleanLinksTool.clean("ada@example.com, example.com and example.com/?utm_source=z&a=1")
+      == "ada@example.com, example.com and example.com/?a=1", CleanLinksTool.clean("ada@example.com, example.com and example.com/?utm_source=z&a=1"))
+check("passphrase words are plentiful and distinct", PassphraseWords.all.count > 2000 && Set(PassphraseWords.all).count == PassphraseWords.all.count)
+check("case: title on all caps", ChangeCaseTool.convert("THE LORD OF THE RINGS", to: .title) == "The Lord of the Rings" && ChangeCaseTool.convert("NASA", to: .title) == "NASA")
+let sentences = ChangeCaseTool.convert("it costs 3.5 dollars. open file.txt, i.e. this one! ok", to: .sentence)
+check("case: sentence ignores dots inside words", sentences == "It costs 3.5 dollars. Open file.txt, i.e. this one! Ok", sentences)
+do {
+    let dir = f("audit-replace"); let locked = dir.appendingPathComponent("z-locked")
+    try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+    let first = dir.appendingPathComponent("a.md"), second = locked.appendingPathComponent("b.md")
+    try "- one\n- two".write(to: first, atomically: true, encoding: .utf8)
+    try "- three".write(to: second, atomically: true, encoding: .utf8)
+    let q = FindReplace.Query(find: "^- ", replace: "* ", regex: true)
+    let found = try FindReplace.scan([first, second], q)
+    check("find & replace: ^ matches every line", found.first?.count == 2)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+    let backup = f("audit-backup")
+    var changed = -1
+    do { _ = try FindReplace.apply(found, q, backup: backup) } catch { changed = (error as? FindReplace.PartialReplace)?.changed ?? -1 }
+    let undone = try FindReplace.undo(backup)
+    check("find & replace: a partial failure can be undone", try changed == 1 && undone == 1
+          && (try String(contentsOf: first, encoding: .utf8)) == "- one\n- two", "changed \(changed), undone \(undone)")
+} catch { check("audit find & replace", false, "\(error)") }
+do {
+    let app = f("Stub.app")
+    try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+    try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.stub"], format: .xml, options: 0)
+        .write(to: app.appendingPathComponent("Contents/Info.plist"))
+    let library = f("Library"), caches = library.appendingPathComponent("Caches")
+    for n in ["com.example.stub", "com.example.stub.plist", "TEAM.com.example.stub", "com.example.stub.helper", "com.example.stub.canary",
+              "com.example.stubborn", "xcom.example.stub"] {
+        try FileManager.default.createDirectory(at: caches.appendingPathComponent(n), withIntermediateDirectories: true)
+    }
+    let found = UninstallAppTool.findLeftovers(app, library: library) { $0 == "com.example.stub.canary" ? URL(fileURLWithPath: "/Applications/Canary.app") : nil }
+    let names = Dictionary(uniqueKeysWithValues: found.map { ($0.url.lastPathComponent, $0.selected) })
+    check("uninstaller leaves sibling apps' data", names == ["com.example.stub": true, "com.example.stub.plist": true, "TEAM.com.example.stub": true,
+                                                             "com.example.stub.helper": false], "\(names)")
+} catch { check("audit uninstaller", false, "\(error)") }
+let spoken: [(Double, Double, String)] = [(0, 1, "the"), (1, 1, "cat"), (2, 1, "sat")]
+func retimed(_ s: String) -> String { TranscribeTool.retimed(spoken, to: s).map { "\($0.0):\($0.2)" }.joined(separator: " ") }
+check("edited transcript keeps timings", retimed("The dog sat.") == "0.0:The 1.0:dog 2.0:sat." && retimed("the sat") == "0.0:the 2.0:sat"
+      && retimed("") == "", retimed("The dog sat."))
+let voices = "Anna                de_DE    # Hallo!\nEddy (German (Germany)) de_DE    # Hallo!\nEddy (English (UK)) en_GB    # Hello!"
+check("speech is saved in the picked voice", TextToSpeechTool.sayName("Eddy", language: "de-DE", in: voices) == "Eddy (German (Germany))"
+      && TextToSpeechTool.sayName("Anna", language: "de-DE", in: voices) == "Anna")
+do {
+    let names = try await LoginItemsTool.lines(of: "{\"Acme, Inc. Helper\", \"Other\"}")
+    check("login item names with commas stay whole", names == ["Acme, Inc. Helper", "Other"], "\(names)")
+    let none = try await LoginItemsTool.lines(of: "{}")
+    check("no login items", none.isEmpty, "\(none)")
+} catch { check("login item names", false, "\(error)") }
+if hasFFmpeg {
+    let odd = f("50% off.mp4")
+    let job = Task { try await FFmpeg.run(["-stream_loop", "20", "-i", f("clip.mp4").path, "-c:v", "libx264", "-preset", "veryslow", odd.path]) }
+    try? await Task.sleep(for: .seconds(1)); job.cancel()
+    _ = await job.result
+    check("cancel removes a partial file with % in its name", !exists(odd))
+    final class Seen: @unchecked Sendable { var v: [Double] = [] }
+    let seen = Seen()
+    try? await JobProgress.$report.withValue({ seen.v.append($0) }) {
+        try await MergeVideosTool.reencode([f("clip.mp4"), f("clip.mp4"), f("clip.mp4")], to: f("o-join.mp4"))
+    }
+    check("join progress covers all inputs", seen.v.last.map { $0 > 0.9 } == true && seen.v.filter { $0 >= 0.999 }.count <= 2, "\(seen.v)")
+}
+
 // MARK: Tools that talk to macOS
 await MainActor.run { KeepAwake.shared.start(for: 60) }
 let assertions = String(decoding: (try? await Shell.run("/usr/bin/pmset", ["-g", "assertions"])) ?? Data(), as: UTF8.self)

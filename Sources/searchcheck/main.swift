@@ -176,6 +176,12 @@ let cases: [(String, String, Int)] = [
     // Partial typing.
     ("remove backg", "remove-background", 1),
     ("compress vid", "compress-video", 1),
+    // Excluded words and direction must not sink a tool's own phrases.
+    ("clip part of a song", "trim-audio", 1),
+    ("blur strangers in the background of a photo", "blur-faces", 1),
+    ("make a pdf from photos", "images-to-pdf", 1),
+    ("make an image from a pdf page", "pdf-to-images", 1),
+    ("add numbers to pdf", "page-numbers", 1),
 ]
 
 var failures = 0

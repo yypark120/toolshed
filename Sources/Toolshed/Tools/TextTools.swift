@@ -53,13 +53,18 @@ struct ExtractTextTool: View {
         .task(id: files) {
             guard !files.isEmpty else { return }
             running = true
-            defer { running = false }
             do {
                 var parts: [String] = []
                 for url in files { parts.append(try await OCR.text(in: url)) }
+                // Newer files replaced these while they were being read.
+                guard !Task.isCancelled else { return }
                 text = parts.joined(separator: "\n\n")
                 error = nil
-            } catch { self.error = error.localizedDescription }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription
+            }
+            running = false
         }
     }
 }

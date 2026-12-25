@@ -177,8 +177,8 @@ enum FFmpeg {
                 try await Shell.run(path, base + args, in: directory)
             }
         } catch {
-            // Don't leave a half-written file behind.
-            if let out = args.last, out.hasPrefix("/"), !out.contains("%") { try? FileManager.default.removeItem(atPath: out) }
+            // Don't leave a half-written file behind. (A frame pattern like %04d names no real file.)
+            if let out = args.last, out.hasPrefix("/") { try? FileManager.default.removeItem(atPath: out) }
             throw error
         }
     }
@@ -193,6 +193,12 @@ enum FFmpeg {
         else if let to = value(after: "-to") { seconds = to - (value(after: "-ss") ?? 0) }
         else if let i = args.firstIndex(of: "-i"), i + 1 < args.count {
             seconds = await duration(URL(fileURLWithPath: args[i + 1])) - (value(after: "-ss") ?? 0)
+            // A join plays its inputs one after another.
+            if args.contains(where: { $0.contains("concat=n=") }) {
+                for j in args.indices.dropFirst(i + 1) where args[j] == "-i" && j + 1 < args.count {
+                    seconds += await duration(URL(fileURLWithPath: args[j + 1]))
+                }
+            }
         } else { return 0 }
         // Speed changes shrink or stretch the output.
         if let f = args.first(where: { $0.hasPrefix("setpts=PTS/") }), let speed = Double(f.dropFirst(11)), speed > 0 {

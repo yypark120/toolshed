@@ -114,15 +114,18 @@ public final class IntentSearch: @unchecked Sendable {
             }
 
             var score = 0.55 * coverage + 0.45 * min(phrase, 1)
-            if q == e.nameStems { score += 0.3 }
-            if !qSet.isDisjoint(with: e.objects) { score += 0.05 }
-            if !qSet.isDisjoint(with: e.excludes) { score *= 0.35 }
             // "pdf to jpg" must not pick "jpg to pdf".
-            if let qDir, !e.directions.isEmpty {
-                let same = e.directions.contains { !$0.from.isDisjoint(with: qDir.from) && !$0.to.isDisjoint(with: qDir.to) }
-                let reversed = e.directions.contains { !$0.from.isDisjoint(with: qDir.to) && !$0.to.isDisjoint(with: qDir.from) }
-                if same { score += 0.15 } else if reversed { score -= 0.25 }
+            var same = false, reversed = false
+            if let qDir {
+                same = e.directions.contains { !$0.from.isDisjoint(with: qDir.from) && !$0.to.isDisjoint(with: qDir.to) }
+                reversed = e.directions.contains { !$0.from.isDisjoint(with: qDir.to) && !$0.to.isDisjoint(with: qDir.from) }
             }
+            // Name stems drop "to", so a reversed query can spell out the other tool's name.
+            if q == e.nameStems, same || !reversed { score += 0.3 }
+            if !qSet.isDisjoint(with: e.objects) { score += 0.05 }
+            // A tool's own example phrase isn't penalised for containing an excluded word.
+            if !qSet.isDisjoint(with: e.excludes), !e.phrases.contains(where: { Set($0) == qSet }) { score *= 0.35 }
+            if same { score += 0.15 } else if reversed { score -= 0.25 }
             if !fileTypes.isEmpty { score = accepts(e, fileTypes) ? score + 0.15 : score * 0.5 }
 
             if score > 0.2 { results.append(SearchResult(tool: e.tool, score: score)) }

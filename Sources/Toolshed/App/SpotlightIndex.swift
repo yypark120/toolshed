@@ -12,8 +12,11 @@ enum SpotlightIndex {
 
     /// Reindexes only when the catalog changed since last time (cheap check at launch).
     static func updateIfNeeded(_ catalog: Catalog) async {
-        let text = catalog.tools.map { "\($0.id)|\($0.name)|\($0.summary)|\($0.phrases.joined(separator: ";"))|\($0.keywords.joined(separator: ";"))" }
-            .joined(separator: "\n") + "\nformat-v2"
+        // Everything `item(for:)` uses.
+        let text = catalog.tools.map {
+            [$0.id, $0.name, $0.summary, $0.category.title, $0.symbol, $0.phrases.joined(separator: ";"),
+             $0.keywords.joined(separator: ";"), $0.objects.joined(separator: ";")].joined(separator: "|")
+        }.joined(separator: "\n") + "\nformat-v2"
         let signature = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
         let key = "spotlightSignature"
         if UserDefaults.standard.string(forKey: key) == signature { return }
