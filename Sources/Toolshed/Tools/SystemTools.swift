@@ -106,18 +106,22 @@ struct ClipboardHistoryTool: View {
             }
             GlassPanel {
                 if shown.isEmpty { Text("Nothing yet. Copy some text anywhere.").foregroundStyle(.secondary) }
-                ForEach(shown.prefix(150)) { item in
-                    HStack(alignment: .top) {
-                        if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
-                        Text(item.text).lineLimit(3).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(item.date, style: .relative).font(.caption).foregroundStyle(.tertiary)
-                        Button { history.copy(item) } label: { Image(systemName: "doc.on.doc") }.help("Copy")
-                        Button { history.togglePin(item) } label: { Image(systemName: item.pinned ? "pin.slash" : "pin") }.help("Pin")
-                        Button { history.delete(item) } label: { Image(systemName: "xmark") }.help("Delete")
+                // Lazy, so rows are built only as they scroll into view: each row's relative date redraws
+                // itself every second, and 150 built at once used ~15% of a core, even with the window closed.
+                else { LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(shown.prefix(150)) { item in
+                        HStack(alignment: .top) {
+                            if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
+                            Text(item.text).lineLimit(3).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(item.date, style: .relative).font(.caption).foregroundStyle(.tertiary)
+                            Button { history.copy(item) } label: { Image(systemName: "doc.on.doc") }.help("Copy")
+                            Button { history.togglePin(item) } label: { Image(systemName: item.pinned ? "pin.slash" : "pin") }.help("Pin")
+                            Button { history.delete(item) } label: { Image(systemName: "xmark") }.help("Delete")
+                        }
+                        .buttonStyle(.borderless)
+                        Divider()
                     }
-                    .buttonStyle(.borderless)
-                    Divider()
-                }
+                } }
             }
         }
     }
