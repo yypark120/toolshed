@@ -144,7 +144,7 @@ struct FindDuplicatesTool: View {
                     Text("The selected file in each set is kept. Everything moves to the Trash, so you can put it back.")
                         .font(.caption).foregroundStyle(.secondary)
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
+                        LazyVStack(alignment: .leading, spacing: 12) {
                             ForEach(groups) { g in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("\(g.files.count) copies · \(ByteCountFormatter.string(fromByteCount: g.size, countStyle: .file)) each")
