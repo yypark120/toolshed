@@ -16,6 +16,8 @@ struct FileBatchView<Options: View>: View {
     var preview: PreviewMode = .full
     /// The results are the inputs themselves under new names, so there is nothing extra to throw away.
     var movesInputs = false
+    /// The tool only reads the file (its output is on screen), so there is nothing to ask where to save.
+    var savesNothing = false
     @ViewBuilder var options: Options
     var process: (URL) async throws -> URL = { $0 }
     var combine: ([URL]) async throws -> URL = { $0[0] }
@@ -44,7 +46,7 @@ struct FileBatchView<Options: View>: View {
     }
     /// Tools that change the files themselves: there is no new result, so nothing to ask where to save.
     /// (The tools that take apps, Reset Permissions and Remove Quarantine, work on the app where it is.)
-    private var changesInPlace: Bool { movesInputs || accepted == [.applicationBundle] }
+    private var changesInPlace: Bool { movesInputs || savesNothing || accepted == [.applicationBundle] }
 
     var body: some View {
         VStack(spacing: 16) {

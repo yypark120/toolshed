@@ -105,7 +105,7 @@ struct TranscribeTool: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            FileBatchView(accepted: [.audio, .movie], actionTitle: "Transcribe", allowsMultiple: false, files: $files) {
+            FileBatchView(accepted: [.audio, .movie], actionTitle: "Transcribe", allowsMultiple: false, files: $files, savesNothing: true) {
                 Picker("Language", selection: $localeID) {
                     ForEach(SFSpeechRecognizer.supportedLocales().sorted { $0.identifier < $1.identifier }, id: \.identifier) { l in
                         Text(Locale.current.localizedString(forIdentifier: l.identifier) ?? l.identifier).tag(l.identifier)
