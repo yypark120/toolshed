@@ -14,18 +14,46 @@ final class ClipboardHistory {
     var paused = false
     private var lastChange = NSPasteboard.general.changeCount
     private var timer: Timer?
+    private var loaded = false
     private let file = SearchLog.fileURL.deletingLastPathComponent().appendingPathComponent("clipboard.json")
 
     /// Called at launch. Polls the pasteboard's change counter (cheap) twice a second.
     func start() {
         guard timer == nil else { return }
-        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([Item].self, from: data) { items = saved }
+        load()
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             Task { @MainActor in ClipboardHistory.shared.poll() }
         }
     }
 
+    /// The history file can't be read while the screen is locked (complete file protection). Until it has been,
+    /// nothing is saved, so a launch at that moment can't replace the saved history with an empty one.
+    private func load() {
+        do {
+            let data = try Data(contentsOf: file)
+            if let saved = try? JSONDecoder().decode([Item].self, from: data) {
+                // Anything copied while waiting goes on top.
+                let new = Set(items.map(\.text))
+                if items.isEmpty { items = saved } else { trim(items + saved.filter { $0.pinned || !new.contains($0.text) }) }
+            }
+            loaded = true
+        } catch CocoaError.fileReadNoSuchFile {
+            loaded = true
+        } catch {} // Try again on the next tick.
+    }
+
+    /// Pinned items first, then the 300 most recent others.
+    private func trim(_ all: [Item]) {
+        let pinned = all.filter(\.pinned), recent = all.filter { !$0.pinned }.prefix(300)
+        items = pinned + recent
+    }
+
     private func poll() {
+        if !loaded {
+            let waiting = !items.isEmpty
+            load()
+            if waiting { save() }
+        }
         let pb = NSPasteboard.general
         guard pb.changeCount != lastChange else { return }
         lastChange = pb.changeCount
@@ -36,8 +64,7 @@ final class ClipboardHistory {
         guard let text = pb.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         items.removeAll { $0.text == text && !$0.pinned }
         items.insert(Item(text: text, date: .now), at: 0)
-        let pinned = items.filter(\.pinned), recent = items.filter { !$0.pinned }.prefix(300)
-        items = pinned + recent
+        trim(items)
         save()
     }
 
@@ -55,6 +82,7 @@ final class ClipboardHistory {
     func clear() { items.removeAll { !$0.pinned }; save() }
 
     private func save() {
+        guard loaded else { return }
         if let data = try? JSONEncoder().encode(items) { try? data.write(to: file, options: [.atomic, .completeFileProtection]) }
     }
 }
