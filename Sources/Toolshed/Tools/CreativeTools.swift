@@ -355,12 +355,17 @@ struct TextToSpeechTool: View {
     @State private var speaker = Speaker()
     @State private var message: String?
 
-    var voices: [AVSpeechSynthesisVoice] {
+    @State private var voices: [AVSpeechSynthesisVoice] = []
+
+    /// `speechVoices()` isn't cached by the system and takes tens of milliseconds, so it stays out of `body` and off the main thread.
+    private func loadVoices() async {
         let lang = Locale.current.language.languageCode?.identifier ?? "en"
-        return AVSpeechSynthesisVoice.speechVoices().sorted {
-            ($0.language.hasPrefix(lang) ? 0 : 1, $0.quality == .premium ? 0 : $0.quality == .enhanced ? 1 : 2, $0.name)
-                < ($1.language.hasPrefix(lang) ? 0 : 1, $1.quality == .premium ? 0 : $1.quality == .enhanced ? 1 : 2, $1.name)
-        }
+        voices = await Task.detached(priority: .userInitiated) {
+            AVSpeechSynthesisVoice.speechVoices().sorted {
+                ($0.language.hasPrefix(lang) ? 0 : 1, $0.quality == .premium ? 0 : $0.quality == .enhanced ? 1 : 2, $0.name)
+                    < ($1.language.hasPrefix(lang) ? 0 : 1, $1.quality == .premium ? 0 : $1.quality == .enhanced ? 1 : 2, $1.name)
+            }
+        }.value
     }
 
     var body: some View {
@@ -383,6 +388,14 @@ struct TextToSpeechTool: View {
                         .buttonStyle(.glassProminent).controlSize(.large).disabled(text.isEmpty)
                 }
             }
+        }
+        .task { await loadVoices() }
+        // Voices can be added or removed in System Settings while the tool is open.
+        .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification).receive(on: RunLoop.main)) { _ in
+            Task { await loadVoices() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await loadVoices() }
         }
     }
 
