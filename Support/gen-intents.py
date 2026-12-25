@@ -69,5 +69,9 @@ out += ["        default: nil",
         "    }",
         "}", ""]
 dest = os.path.join(root, "Sources", "Toolshed", "App", "ToolIntents.generated.swift")
-open(dest, "w").write("\n".join(out))
+# Only write when the text changed: SwiftPM goes by modification time, so rewriting the same
+# file makes the next `swift build` recompile the app.
+text = "\n".join(out)
+if not os.path.exists(dest) or open(dest).read() != text:
+    open(dest, "w").write(text)
 print(f"Generated {len(tools)} tool intents")
