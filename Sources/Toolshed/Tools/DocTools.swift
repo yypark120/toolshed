@@ -667,7 +667,7 @@ final class LibreOfficeRun {
     }
 
     private func convert(_ url: URL) async throws -> URL {
-        if batch?.inputs.contains(url) != true { batch = try start(at: url) }
+        if batch?.inputs.contains(url) != true { batch = try await start(at: url) }
         if let batch, let produced = try await result(for: url, in: batch) {
             let out = OutputPath.beside(url, suffix: "", ext: ext)
             try FileManager.default.moveItem(at: produced, to: out)
@@ -677,14 +677,34 @@ final class LibreOfficeRun {
         return try await LibreOffice.convert(url, to: format, ext: ext)
     }
 
-    /// Takes files from `url` on while their names differ, because LibreOffice names each result
-    /// after its input and they share one output folder.
-    private func start(at url: URL) throws -> Batch? {
+    /// Fonts embedded in one document stay loaded in LibreOffice and change how later ones render,
+    /// so a file only shares a process if it can be checked and has none. Legacy Office files,
+    /// iWork files and anything unreadable run alone.
+    private static func canShare(_ url: URL) async throws -> Bool {
+        let file = url.resolvingSymlinksInPath()
+        guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
+        let ext = url.pathExtension.lowercased()
+        func mentions(_ words: [String], in data: Data) -> Bool { words.contains { data.range(of: Data($0.utf8)) != nil } }
+        if data.starts(with: Data("PK".utf8)) {
+            guard ["docx", "odt", "pptx", "odp", "xlsx", "ods"].contains(ext) else { return false }
+            // The parts where Word, PowerPoint and OpenDocument declare embedded fonts.
+            let xml = try await Shell.capture("/usr/bin/unzip", ["-p", file.path, "*fontTable*.xml", "*presentation.xml",
+                                                                 "*content.xml", "*styles.xml"], allowFailure: true).stdout
+            return !xml.isEmpty && !mentions(["embedRegular", "embedBold", "embedItalic", "embeddedFont", "font-face-uri"], in: xml)
+        }
+        return ["txt", "md", "csv", "rtf", "html"].contains(ext) && !mentions(["\\fontemb", "\\fontfile", "@font-face"], in: data)
+    }
+
+    /// Takes files from `url` on while they can share a process and their names differ, because
+    /// LibreOffice names each result after its input and they share one output folder.
+    private func start(at url: URL) async throws -> Batch? {
         guard let first = inputs.firstIndex(of: url) else { return nil }
         var names = Set<String>(), members: [URL] = []
         for input in inputs[first...].prefix(50) {
             let name = input.deletingPathExtension().lastPathComponent
-            guard names.insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted else { break }
+            guard names.insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted,
+                  try await Self.canShare(input) else { break }
             members.append(input)
         }
         guard members.count > 1 else { return nil }
@@ -707,30 +727,22 @@ final class LibreOfficeRun {
         }
         func exists(_ input: URL) -> Bool { FileManager.default.fileExists(atPath: output(input).path) }
         let later = batch.inputs.drop { $0 != url }.dropFirst()
-        var quietSince: Date?
+        // LibreOffice holds this lock file while it writes a result.
+        let lock = batch.work.appendingPathComponent(".~lock." + output(url).lastPathComponent + "#")
         do {
             while true {
                 try Task.checkCancellation()
-                // A later result on disk means LibreOffice is done with this one.
-                let movedOn = later.contains(where: exists)
-                if let clean = batch.exitedCleanly {
-                    return exists(url) && (clean || movedOn) ? output(url) : nil
+                // Written and unlocked, or a later result on disk: LibreOffice is done with this one.
+                if exists(url), !FileManager.default.fileExists(atPath: lock.path) || later.contains(where: exists) {
+                    return output(url)
                 }
-                if exists(url) {
-                    if movedOn { return output(url) }
-                    // Written, but the next file is taking long (or hanging): stop the batch and
-                    // redo this one, so it's saved even if the next never finishes.
-                    if let quietSince, -quietSince.timeIntervalSinceNow > 10 { break }
-                    quietSince = quietSince ?? Date()
-                }
+                if let clean = batch.exitedCleanly { return clean && exists(url) ? output(url) : nil }
                 try await Task.sleep(for: .milliseconds(50))
             }
         } catch {
             await stop()
             throw error
         }
-        await stop()
-        return nil
     }
 
     /// Returns once the process is gone.
