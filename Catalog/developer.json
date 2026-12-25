@@ -37,7 +37,6 @@
         "decode base64",
         "convert text to base64",
         "what does this base64 say",
-        "encode an image as base64",
         "base64 url safe",
         "decode a base64 string"
       ]

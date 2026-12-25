@@ -5,12 +5,11 @@ App Intents need one static type per action with literal titles, so this writes 
 "Open <Tool>" intent per tool. Spotlight lists these as actions above files and content.
 Run automatically by build.sh; safe to run by hand.
 """
-import json, glob, os, re
+import json, os, re
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATEGORIES = {"video": "Video", "audio": "Audio", "images": "Images", "docs": "Docs", "text": "Text & Speech",
               "files": "Files", "mac": "Mac", "developer": "Developer"}
-ORDER = list(CATEGORIES)
 # Up to 10 App Shortcuts (Apple's limit): the most common jobs.
 SHORTCUTS = ["compress-video", "remove-background", "convert-images", "compress-images", "merge-pdfs",
              "extract-text", "download-video", "compress-pdf", "transcribe", "clipboard-history"]
@@ -22,10 +21,8 @@ def type_name(tool_id):
     return "Open" + "".join(p[:1].upper() + p[1:] for p in re.split(r"[^a-zA-Z0-9]", tool_id) if p) + "Intent"
 
 tools = []
-for f in sorted(glob.glob(os.path.join(root, "Catalog", "*.json")), key=lambda p: ORDER.index(os.path.basename(p)[:-5]) if os.path.basename(p)[:-5] in ORDER else 99):
-    name = os.path.basename(f)[:-5]
-    if name not in CATEGORIES: continue
-    for t in json.load(open(f))["tools"]:
+for name in CATEGORIES:
+    for t in json.load(open(os.path.join(root, "Catalog", f"{name}.json")))["tools"]:
         t["category"] = name
         tools.append(t)
 
@@ -52,8 +49,7 @@ by_id = {t["id"]: t for t in tools}
 out += ["struct ToolshedShortcuts: AppShortcutsProvider {",
         "    static var appShortcuts: [AppShortcut] {"]
 for sid in SHORTCUTS:
-    t = by_id.get(sid)
-    if not t: continue
+    t = by_id[sid]
     name = t["name"]
     out += [f"        AppShortcut(intent: {type_name(sid)}(), phrases: [",
             f"            \"{name} with \\(.applicationName)\",",

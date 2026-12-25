@@ -123,9 +123,8 @@ struct Requires<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        if let path, FileManager.default.fileExists(atPath: path) {
-            content
-        } else if path == nil, Brew.path(tool) != nil {
+        // FFmpeg may only be installed as the keg-only ffmpeg-full, which `FFmpeg.path` also looks for.
+        if path.map(FileManager.default.fileExists(atPath:)) ?? ((tool == "ffmpeg" ? FFmpeg.path : Brew.path(tool)) != nil) {
             content
         } else {
             let command = "brew install \(package ?? tool)"
@@ -157,6 +156,13 @@ enum FFmpeg {
     static func run(_ args: [String], in directory: URL? = nil) async throws {
         guard let path else { throw ToolError("FFmpeg isn't installed: brew install ffmpeg") }
         let base = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+        // A numbered output pattern ("frame %04d.png") reads every "%" in the path, so ones in folder names are doubled.
+        var args = args
+        if let out = args.last.map(URL.init(fileURLWithPath:)), args.last?.hasPrefix("/") == true,
+           out.lastPathComponent.range(of: #"%0\d+d"#, options: .regularExpression) != nil {
+            args[args.count - 1] = out.deletingLastPathComponent().path.replacingOccurrences(of: "%", with: "%%")
+                + "/" + out.lastPathComponent
+        }
         let report = JobProgress.report
         let total = report == nil ? 0 : await expectedOutputSeconds(args)
         do {
@@ -171,8 +177,8 @@ enum FFmpeg {
                 try await Shell.run(path, base + args, in: directory)
             }
         } catch {
-            // Don't leave a half-written file behind.
-            if let out = args.last, out.hasPrefix("/"), !out.contains("%") { try? FileManager.default.removeItem(atPath: out) }
+            // Don't leave a half-written file behind. (A frame pattern like %04d names no real file.)
+            if let out = args.last, out.hasPrefix("/") { try? FileManager.default.removeItem(atPath: out) }
             throw error
         }
     }
@@ -187,6 +193,12 @@ enum FFmpeg {
         else if let to = value(after: "-to") { seconds = to - (value(after: "-ss") ?? 0) }
         else if let i = args.firstIndex(of: "-i"), i + 1 < args.count {
             seconds = await duration(URL(fileURLWithPath: args[i + 1])) - (value(after: "-ss") ?? 0)
+            // A join plays its inputs one after another.
+            if args.contains(where: { $0.contains("concat=n=") }) {
+                for j in args.indices.dropFirst(i + 1) where args[j] == "-i" && j + 1 < args.count {
+                    seconds += await duration(URL(fileURLWithPath: args[j + 1]))
+                }
+            }
         } else { return 0 }
         // Speed changes shrink or stretch the output.
         if let f = args.first(where: { $0.hasPrefix("setpts=PTS/") }), let speed = Double(f.dropFirst(11)), speed > 0 {

@@ -2,7 +2,6 @@ import SwiftUI
 import CryptoKit
 import UniformTypeIdentifiers
 
-/// Folder chooser used by the folder-based tools.
 struct FolderPicker: View {
     let title: String
     @Binding var folder: URL?
@@ -41,12 +40,11 @@ struct BatchRenameTool: View {
     @State private var start = 1
     @AppStorage("BatchRenameTool.digits") private var digits = 2
     @AppStorage("BatchRenameTool.caseStyle") private var caseStyle = "Keep"
-    @State private var message: String?
 
     var body: some View {
         let plan = makePlan()
         VStack(spacing: 16) {
-            FileBatchView(accepted: [.item], actionTitle: "Rename", files: $files) {
+            FileBatchView(accepted: [.item], actionTitle: "Rename", files: $files, movesInputs: true) {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow { Text("Find"); TextField("text to find", text: $find); Text("Replace with"); TextField("", text: $replace) }
                     GridRow { Text("Prefix"); TextField("", text: $prefix); Text("Suffix"); TextField("", text: $suffix) }
@@ -63,8 +61,7 @@ struct BatchRenameTool: View {
                     .pickerStyle(.segmented)
             } process: { url in
                 guard let target = plan.first(where: { $0.0 == url })?.1, target != url else { return url }
-                guard !FileManager.default.fileExists(atPath: target.path) else { throw ToolError("\(target.lastPathComponent) already exists.") }
-                try FileManager.default.moveItem(at: url, to: target)
+                try Self.rename(url, to: target)
                 return target
             }
             if !plan.isEmpty {
@@ -80,6 +77,15 @@ struct BatchRenameTool: View {
                 }
             }
         }
+    }
+
+    /// Renames without overwriting. On a case-insensitive disk "photo.jpg" already "exists" when it is
+    /// Photo.jpg itself, and that rename is fine.
+    nonisolated static func rename(_ url: URL, to target: URL) throws {
+        func number(_ u: URL) -> Int? { (try? FileManager.default.attributesOfItem(atPath: u.path))?[.systemFileNumber] as? Int }
+        let caseOnly = url.lastPathComponent.lowercased() == target.lastPathComponent.lowercased() && number(url) == number(target)
+        guard caseOnly || !FileManager.default.fileExists(atPath: target.path) else { throw ToolError("\(target.lastPathComponent) already exists.") }
+        try FileManager.default.moveItem(at: url, to: target)
     }
 
     private func makePlan() -> [(URL, URL)] {
@@ -228,17 +234,14 @@ struct ZipUnzipTool: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Drop archives to extract them (zip, rar, 7z, tar.gz, iso…), or drop files and folders to zip them.")
                 .foregroundStyle(.secondary)
-            FileBatchView(accepted: [.item], mode: .combine, actionTitle: "Zip / Extract", files: $files, combine: { urls in
-                let archives = urls.filter { Self.archiveExts.contains($0.pathExtension.lowercased()) }
-                if archives.count == urls.count {
-                    var last = urls[0]
-                    for a in archives { last = try await Self.extract(a) }
-                    return last
-                }
-                return try await Self.zip(urls)
-            })
+            // Archives are extracted one by one, so each gets its own result; anything else is zipped together.
+            FileBatchView(accepted: [.item], mode: files.allSatisfy(Self.isArchive) ? .each : .combine,
+                          actionTitle: "Zip / Extract", files: $files,
+                          process: { try await Self.extract($0) }, combine: { try await Self.zip($0) })
         }
     }
+
+    static func isArchive(_ url: URL) -> Bool { archiveExts.contains(url.pathExtension.lowercased()) }
 
     /// macOS's bsdtar (libarchive) reads zip, rar, 7z, tar, gz, xz, iso and more.
     static func extract(_ archive: URL) async throws -> URL {
@@ -323,6 +326,8 @@ struct OrganizeDownloadsTool: View {
 
     static func kind(_ t: UTType?) -> String {
         guard let t else { return "Other" }
+        // Source code and JSON are also "text", so this has to come before Documents.
+        if t.conforms(to: .sourceCode) || t.conforms(to: .json) || t.conforms(to: .yaml) { return "Code" }
         if t.conforms(to: .image) { return "Images" }
         if t.conforms(to: .movie) { return "Videos" }
         if t.conforms(to: .audio) { return "Audio" }
@@ -331,7 +336,6 @@ struct OrganizeDownloadsTool: View {
         if t.conforms(to: .spreadsheet) || t.conforms(to: .presentation) || t.conforms(to: .text) || t.conforms(to: .rtf)
             || ["org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc"].contains(t.identifier) { return "Documents" }
         if t.conforms(to: .application) || t.conforms(to: .applicationBundle) { return "Apps" }
-        if t.conforms(to: .sourceCode) || t.conforms(to: .json) { return "Code" }
         return "Other"
     }
 
@@ -343,7 +347,7 @@ struct OrganizeDownloadsTool: View {
         var data = Data(count: size)
         let read = data.withUnsafeMutableBytes { getxattr(url.path, name, $0.baseAddress, size, 0, 0) }
         guard read > 0, let list = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String] else { return nil }
-        for s in list { if let host = URL(string: s)?.host() { return host.replacingOccurrences(of: "www.", with: "") } }
+        for s in list { if let host = URL(string: s)?.host() { return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host } }
         return nil
     }
 

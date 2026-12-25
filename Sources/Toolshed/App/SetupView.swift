@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import ApplicationServices
 import Speech
+import ServiceManagement
 
 /// One place to see what's installed and allowed, and fix what isn't.
 struct SetupView: View {
@@ -43,18 +44,17 @@ struct SetupView: View {
                    isGranted: { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }),
         Permission(id: "speech", name: "Speech Recognition", usedBy: "Transcribe, Add Subtitles", pane: "Privacy_SpeechRecognition",
                    isGranted: { SFSpeechRecognizer.authorizationStatus() == .authorized }),
-        Permission(id: "ax", name: "Accessibility", usedBy: "Clean Keyboard, Mouse Fixes", pane: "Privacy_Accessibility",
+        Permission(id: "ax", name: Accessibility.paneName, usedBy: "Clean Keyboard, Mouse Fixes", pane: "Privacy_Accessibility",
                    isGranted: { AXIsProcessTrusted() }),
     ]
 
     var body: some View {
-        // A grouped form, like System Settings.
         Form {
             Section("General") {
                 Toggle("Launch Toolshed at login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
                 if loginItem.needsApproval {
                     LabeledContent {
-                        Button("Open Login Items") { SMAppServiceHelper.openLoginItems() }
+                        Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                     } label: {
                         Text("macOS needs you to allow it in Login Items.").foregroundStyle(.orange)
                     }
@@ -78,7 +78,9 @@ struct SetupView: View {
                     }
                 } label: {
                     Text("Default location")
-                    Text(saveFolder.isEmpty ? "Next to the original files" : FileManager.default.displayName(atPath: saveFolder))
+                    Text(saveFolder.isEmpty ? "Next to the original files"
+                         : SaveLocation.defaultFolder != nil ? FileManager.default.displayName(atPath: saveFolder)
+                         : "“\(FileManager.default.displayName(atPath: saveFolder))” can't be found, so results go next to the original files")
                 }
                 Toggle(isOn: $notifyWhenDone) {
                     Text("Notify me when a long job finishes")
@@ -157,7 +159,7 @@ struct SetupView: View {
                     Button("Show Search Log") { SearchLog.revealInFinder() }
                 } label: {
                     Text("Missed searches")
-                    Text("Searches that found nothing are logged on this Mac, so the phrase list can be improved.")
+                    Text("Searches that found nothing, or where you chose a result below the first, are logged on this Mac, so the phrase list can be improved.")
                 }
             }
 
@@ -218,11 +220,5 @@ struct SetupView: View {
         defer { installing = nil; refresh += 1 }
         do { try await Shell.run(brew, ["install"] + p.formula.split(separator: " ").map(String.init)) }
         catch { installError = "Couldn't install \(p.name): \(error.localizedDescription)" }
-    }
-}
-
-enum SMAppServiceHelper {
-    static func openLoginItems() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!)
     }
 }

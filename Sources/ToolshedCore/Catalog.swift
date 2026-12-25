@@ -51,7 +51,6 @@ public struct Tool: Identifiable, Hashable, Sendable {
 public struct Synonyms: Codable, Sendable {
     public var multiword: [String: String]
     public var words: [String: String]
-    public static let empty = Synonyms(multiword: [:], words: [:])
 }
 
 public struct Catalog: Sendable {
@@ -105,7 +104,7 @@ public struct Catalog: Sendable {
             }
         }
         let synURL = directory.appendingPathComponent("synonyms.json")
-        let synonyms = (try? decoder.decode(Synonyms.self, from: Data(contentsOf: synURL))) ?? .empty
+        let synonyms = try decoder.decode(Synonyms.self, from: Data(contentsOf: synURL))
         return Catalog(tools: tools, synonyms: synonyms)
     }
 

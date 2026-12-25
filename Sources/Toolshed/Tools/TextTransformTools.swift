@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 
 // MARK: - Change case
 
@@ -34,6 +33,9 @@ struct ChangeCaseTool: View {
 
     private static func line(_ line: String, _ style: Style) -> String {
         if style == .title {
+            // A shouted line has no mixed-case words worth keeping.
+            var line = line
+            if line.split(separator: " ").count > 1, !line.contains(where: \.isLowercase) { line = line.lowercased() }
             // Keep spacing and punctuation; change only the letters of each word.
             let parts = line.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
             let lastWord = parts.lastIndex { !$0.isEmpty } ?? 0
@@ -64,14 +66,20 @@ struct ChangeCaseTool: View {
     }
 
     private static func sentence(_ text: String) -> String {
-        var out = "", startOfSentence = true
+        // A sentence ends at .!? only when a space follows, so "3.5" and "file.txt" stay whole.
+        var out = "", startOfSentence = true, ended = false, word = ""
         for ch in text.lowercased() {
+            if ch == "\n" || (ended && ch.isWhitespace) { startOfSentence = true }
+            if ch.isLetter || ch.isNumber { ended = false }
+            if ch == "!" || ch == "?" { ended = true }
+            // Not after "i.e.", "e.g." or "vs.".
+            if ch == "." { ended = !(word.contains(".") || word == "vs") }
+            word = ch.isWhitespace ? "" : word + String(ch)
             if startOfSentence, ch.isLetter { out += ch.uppercased(); startOfSentence = false; continue }
             out.append(ch)
-            if ".!?\n".contains(ch) { startOfSentence = true }
         }
-        // "i" on its own is always a capital.
-        return out.replacingOccurrences(of: #"\bi\b"#, with: "I", options: .regularExpression)
+        // "i" on its own is always a capital (but not in "i.e.").
+        return out.replacingOccurrences(of: #"\bi\b(?!\.\p{L})"#, with: "I", options: .regularExpression)
     }
 
     /// Splits "parseHTMLFile v2_name-x" into ["parse", "HTML", "File", "v2", "name", "x"].
@@ -196,7 +204,10 @@ enum FindReplace {
     static func expression(_ q: Query) throws -> NSRegularExpression {
         var pattern = q.regex ? q.find : NSRegularExpression.escapedPattern(for: q.find)
         if q.wholeWords { pattern = #"\b(?:"# + pattern + #")\b"# }
-        do { return try NSRegularExpression(pattern: pattern, options: q.matchCase ? [] : [.caseInsensitive]) }
+        var options: NSRegularExpression.Options = q.matchCase ? [] : [.caseInsensitive]
+        // ^ and $ mean each line, as in the preview.
+        if q.regex { options.insert(.anchorsMatchLines) }
+        do { return try NSRegularExpression(pattern: pattern, options: options) }
         catch { throw ToolError("That isn't a valid regular expression.") }
     }
 
@@ -255,6 +266,16 @@ enum FindReplace {
         }
     }
 
+    /// Stopped part way: `changed` files were already rewritten and can be undone.
+    struct PartialReplace: LocalizedError {
+        let changed: Int
+        let underlying: Error
+        var errorDescription: String? {
+            changed == 0 ? underlying.localizedDescription
+                : "\(underlying.localizedDescription) \(changed) file\(changed == 1 ? " was" : "s were") already changed; Undo puts \(changed == 1 ? "it" : "them") back."
+        }
+    }
+
     /// Rewrites each file, first copying the original into `backup` (mirroring its full path) for Undo.
     static func apply(_ matches: [FileMatch], _ q: Query, backup: URL) throws -> Int {
         let regex = try expression(q)
@@ -265,9 +286,13 @@ enum FindReplace {
             let new = regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
             guard new != text else { continue }
             let copy = backup.appendingPathComponent(m.url.path)
-            try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: m.url, to: copy)
-            try new.write(to: m.url, atomically: true, encoding: .utf8)
+            do {
+                try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try FileManager.default.copyItem(at: m.url, to: copy)
+                do { try new.write(to: m.url, atomically: true, encoding: .utf8) }
+                // It wasn't changed, so Undo mustn't try to put it back.
+                catch { try? FileManager.default.removeItem(at: copy); throw error }
+            } catch { throw PartialReplace(changed: changed, underlying: error) }
             changed += 1
         }
         return changed
@@ -407,7 +432,10 @@ struct FindReplaceFilesTool: View {
             lastBackup = backup
             matches = []
             message = "Changed \(n) file\(n == 1 ? "" : "s"). The originals are saved, so Undo can put them back."
-        } catch { message = error.localizedDescription }
+        } catch {
+            message = error.localizedDescription
+            if let partial = error as? FindReplace.PartialReplace, partial.changed > 0 { lastBackup = backup; matches = [] }
+        }
     }
 
     private func undo() {

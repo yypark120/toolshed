@@ -1,6 +1,5 @@
 import SwiftUI
 import ToolshedCore
-import UniformTypeIdentifiers
 
 /// The home screen, laid out like Apple's own Mac apps: a bold title and search at the top,
 /// a System Settings-style grouped list for getting started quickly, then every tool in a
@@ -13,8 +12,6 @@ struct HomeView: View {
     /// Tools that are always one click away in Quick Start.
     static let essentialIDs = ["compress-video", "remove-background", "convert-images", "merge-pdfs",
                                "download-video", "blur-faces", "extract-audio", "transcribe"]
-
-    private var isSearching: Bool { SearchPanel.isActive(model) }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -30,7 +27,7 @@ struct HomeView: View {
                 .padding(.horizontal, 32)
                 .padding(.top, 20)
 
-                if !isSearching {
+                if !SearchPanel.isActive(model) {
                     QuickStart()
                         .padding(.horizontal, 32)
 
@@ -335,7 +332,9 @@ struct ToolIndex: View {
     /// Up and down walk a column; left and right jump between columns.
     private func handle(_ key: KeyEquivalent) -> KeyPress.Result {
         guard !tools.isEmpty else { return .ignored }
-        let i = hovered ?? 0, rows = rows
+        // A filter chip can shrink the list under the highlight.
+        let i = min(hovered ?? 0, tools.count - 1), rows = rows
+        hovered = i
         switch key {
         case .return, .space:
             model.open(tools[i]); return .handled

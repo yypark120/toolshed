@@ -324,12 +324,15 @@ struct BlurFacesTool: View {
             withAnimation(.easeInOut(duration: 0.3)) { phase = .scanning }
             let found = (try? await offMain { try Self.detectFaces(image) }) ?? []
             try? await Task.sleep(for: .seconds(0.9))     // let the scan read as a scan
+            guard !Task.isCancelled else { return }       // another photo's scan has taken over
             withAnimation(.smooth(duration: 0.45)) { faces = found; phase = .found }
-            rendered = await renderPreview()
+            let preview = await renderPreview()
+            guard !Task.isCancelled else { return }
+            rendered = preview
             try? await Task.sleep(for: .seconds(0.7))
+            guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.6)) { phase = found.isEmpty ? .found : .applied }
         }
-        // Real-time updates while adjusting.
         .task(id: "\(style.rawValue)|\(strength)|\(feather)") {
             guard phase == .applied || phase == .found else { return }
             rendered = await renderPreview()
@@ -388,7 +391,9 @@ struct BlurFacesTool: View {
         let output = effect.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: base, kCIInputMaskImageKey: mask])
         // No color management: everything outside the ovals must come out byte-for-byte unchanged.
         let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
-        return context.createCGImage(output, from: extent, format: .RGBA8, colorSpace: image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!)
+        // RGBA can't be written in a gray (or CMYK) color space.
+        let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        return context.createCGImage(output, from: extent, format: .RGBA8, colorSpace: space)
     }
 }
 

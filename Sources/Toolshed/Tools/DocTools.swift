@@ -63,10 +63,6 @@ struct PDFPickerHeader: View {
     }
 }
 
-extension PDFDocumentWriteOption {
-    static let flatten: [PDFDocumentWriteOption: Any] = [.burnInAnnotationsOption: true]
-}
-
 func revealAfterSaving(_ action: () throws -> URL) -> String? {
     do { NSWorkspace.shared.activateFileViewerSelecting([try action()]); return nil }
     catch { return error.localizedDescription }
@@ -108,9 +104,39 @@ struct FillFormsTool: View {
             guard let choice = await SaveLocation.choose(for: [url]) else { return }
             message = revealAfterSaving {
                 let out = OutputPath.beside(url, suffix: flatten ? " flattened" : " filled")
-                try PDFFile.save(doc, to: out, options: flatten ? PDFDocumentWriteOption.flatten : [:])
+                if flatten { try Self.flatten(doc, source: url, to: out) }
+                else { try PDFFile.save(doc, to: out) }
                 return try SaveLocation.move(out, to: choice)
             }
+        }
+    }
+
+    /// Bakes the answers into the pages. PDFKit's burn-in also throws away every link, so a document with
+    /// links is redrawn instead (links read from the untouched file, so `doc` can still be saved afterwards).
+    static func flatten(_ doc: PDFDocument, source: URL, to out: URL) throws {
+        let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
+        guard pages.contains(where: { $0.annotations.contains { $0.type == "Link" } }) else {
+            try PDFFile.save(doc, to: out, options: [.burnInAnnotationsOption: true])
+            return
+        }
+        let original = try PDFFile.open(source)
+        try withExtendedLifetime(original) { // its pages hold it only weakly
+            try PageOverlay.write(pages, outlines: [original], attributes: doc.documentAttributes,
+                                  linksFrom: (0..<original.pageCount).compactMap { original.page(at: $0) },
+                                  copyingAnnotations: false, to: out) { ctx, page, _ in Self.draw(annotationsOf: page, in: ctx) }
+        }
+    }
+
+    /// Paints a page's visible annotations (not links) in unrotated page space.
+    nonisolated static func draw(annotationsOf page: PDFPage, in ctx: CGContext) {
+        let rotation = page.rotation, box = page.bounds(for: .mediaBox)
+        page.rotation = 0 // `draw` applies the page's rotation itself
+        defer { page.rotation = rotation }
+        for note in page.annotations where note.type != "Link" && note.type != "Popup" && note.shouldDisplay {
+            ctx.saveGState()
+            ctx.translateBy(x: box.minX, y: box.minY)
+            note.draw(with: .mediaBox, in: ctx)
+            ctx.restoreGState()
         }
     }
 }
@@ -220,7 +246,6 @@ struct SignPDFTool: View {
         adopt(ImageRenderer(content: SignatureStrokes(strokes: strokes).frame(width: 360, height: 130)))
     }
 
-    /// Generates a signature from the typed name in the chosen handwriting font.
     private func useTyped() {
         let name = typedName.trimmingCharacters(in: .whitespaces)
         adopt(ImageRenderer(content: TypedSignature(name: name, style: style).padding(.horizontal, 20).frame(width: 520, height: 130)))
@@ -262,7 +287,6 @@ struct SignPDFTool: View {
     /// PDFKit's "burn in annotations" draws a crossed box for custom annotations on macOS 26,
     /// so the pages are rebuilt instead, the same way Watermark and Page Numbers are.
     /// The signatures stay on the open document, so Undo still works after saving.
-    @discardableResult
     static func sign(_ doc: PDFDocument, to out: URL) throws -> URL {
         var stamps: [Int: [ImageStampAnnotation]] = [:]
         for i in 0..<doc.pageCount {
@@ -391,6 +415,7 @@ struct OrganizePDFTool: View {
     @State var files: [URL]
     @State private var url: URL?
     @State private var items: [Item] = []
+    @State private var document: PDFDocument? // pages hold their document only weakly
     @State private var message: String?
 
     var body: some View {
@@ -427,7 +452,8 @@ struct OrganizePDFTool: View {
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {
-            guard let url, let doc = PDFDocument(url: url) else { items = []; return }
+            guard let url, let doc = PDFDocument(url: url) else { items = []; document = nil; return }
+            document = doc
             items = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map { Item(page: $0) }
         }
     }
@@ -439,14 +465,9 @@ struct OrganizePDFTool: View {
         Task {
         guard let choice = await SaveLocation.choose(for: [url]) else { return }
         message = revealAfterSaving {
-            let out = PDFDocument()
-            for item in items {
-                guard let copy = item.page.copy() as? PDFPage else { continue }
-                copy.rotation = (copy.rotation + item.rotation) % 360
-                out.insert(copy, at: out.pageCount)
-            }
             let dest = OutputPath.beside(url, suffix: " organized")
-            try PDFFile.save(out, to: dest)
+            let docs = document.map { [$0] } ?? []
+            try PDFFile.write(items.map(\.page), turning: items.map(\.rotation), of: docs, to: dest)
             return try SaveLocation.move(dest, to: choice)
         }
         }
@@ -473,22 +494,35 @@ struct CropPDFTool: View {
         } process: { [mode, padding, margin] url in
             try await offMain {
                 let doc = try PDFFile.open(url)
-                for i in 0..<doc.pageCount {
-                    guard let page = doc.page(at: i) else { continue }
-                    let media = page.bounds(for: .mediaBox)
-                    let rect: CGRect
-                    if mode == .auto, let content = Self.contentBounds(page) {
-                        rect = content.insetBy(dx: -padding, dy: -padding).intersection(media)
-                    } else {
-                        rect = media.insetBy(dx: margin, dy: margin)
-                    }
-                    if rect.width > 20, rect.height > 20 { page.setBounds(rect, for: .cropBox) }
-                }
-                let out = OutputPath.beside(url, suffix: " cropped")
-                try PDFFile.save(doc, to: out)
-                return out
+                return try Self.crop(doc, url: url, mode: mode, padding: padding, margin: margin)
             }
         }
+    }
+
+    nonisolated static func crop(_ doc: PDFDocument, url: URL, mode: Mode, padding: Double, margin: Double) throws -> URL {
+        var cropped = 0
+        for i in 0..<doc.pageCount {
+            guard let page = doc.page(at: i) else { continue }
+            let media = page.bounds(for: .mediaBox)
+            let rect: CGRect
+            if mode == .auto {
+                // A blank page has nothing to trim to, so it keeps its size.
+                guard let content = contentBounds(page) else { continue }
+                rect = content.insetBy(dx: -padding, dy: -padding).intersection(media)
+            } else {
+                rect = media.insetBy(dx: margin, dy: margin)
+            }
+            if rect.width > 20, rect.height > 20, rect != page.bounds(for: .cropBox) {
+                page.setBounds(rect, for: .cropBox)
+                cropped += 1
+            }
+        }
+        guard cropped > 0 else {
+            throw ToolError(mode == .auto ? "There are no white margins to trim." : "Those margins are too big for this page, or it's already cropped that way.")
+        }
+        let out = OutputPath.beside(url, suffix: " cropped")
+        try PDFFile.save(doc, to: out)
+        return out
     }
 
     /// Bounding box of non-white pixels, in page (media box) coordinates.
@@ -529,24 +563,59 @@ struct OCRPDFTool: View {
         }
     }
 
+    /// The page is redrawn with CoreGraphics to add the text, so links, bookmarks and crop are written
+    /// back by hand (rewriting with PDFKit instead loses in-document links). Rotated pages come out
+    /// upright; form fields and comments stay visible but are no longer editable.
     nonisolated static func makeSearchable(_ url: URL) throws -> URL {
         let doc = try PDFFile.open(url)
         let out = OutputPath.beside(url, suffix: " searchable")
+        let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
+        let needsText = pages.map { ($0.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count <= 20 }
+        if !needsText.contains(true) { // nothing to add, so keep the file exactly as it is
+            try FileManager.default.copyItem(at: url, to: out)
+            return out
+        }
+        // Page space → the upright page that gets written. Unrotated pages keep their own coordinates.
+        let turns = pages.map { page -> CGAffineTransform in
+            let box = page.bounds(for: .mediaBox)
+            let turn: CGAffineTransform
+            switch page.rotation % 360 {
+            case 90: turn = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: box.width)
+            case 180: turn = CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: box.width, ty: box.height)
+            case 270: turn = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: box.height, ty: 0)
+            default: return .identity
+            }
+            return CGAffineTransform(translationX: -box.minX, y: -box.minY).concatenating(turn)
+        }
+        let navigation = PDFNavigation(pages: pages, turns: turns)
         var firstBox = doc.page(at: 0)?.bounds(for: .mediaBox) ?? .zero
-        guard let ctx = CGContext(out as CFURL, mediaBox: &firstBox, nil) else { throw ToolError("Couldn't create the PDF.") }
-        for i in 0..<doc.pageCount {
-            guard let page = doc.page(at: i), let ref = page.pageRef else { continue }
-            var box = page.bounds(for: .mediaBox)
-            let info = [kCGPDFContextMediaBox as String: Data(bytes: &box, count: MemoryLayout<CGRect>.size)] as CFDictionary
-            ctx.beginPDFPage(info)
+        let info = [kCGPDFContextTitle: doc.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String,
+                    kCGPDFContextAuthor: doc.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String]
+            .compactMapValues { $0 } as CFDictionary
+        guard let ctx = CGContext(out as CFURL, mediaBox: &firstBox, info) else { throw ToolError("Couldn't create the PDF.") }
+        for (i, page) in pages.enumerated() {
+            guard let ref = page.pageRef else { continue }
+            let turn = turns[i]
+            var box = page.bounds(for: .mediaBox).applying(turn), crop = page.bounds(for: .cropBox).applying(turn)
+            ctx.beginPDFPage([kCGPDFContextMediaBox: Data(bytes: &box, count: MemoryLayout<CGRect>.size),
+                              kCGPDFContextCropBox: Data(bytes: &crop, count: MemoryLayout<CGRect>.size)] as CFDictionary)
+            ctx.saveGState()
+            ctx.concatenate(turn)
             ctx.drawPDFPage(ref)
-            let hasText = (page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count > 20
-            if !hasText {
+            ctx.restoreGState()
+            for note in page.annotations where note.type != "Link" && note.type != "Popup" && note.shouldDisplay {
+                ctx.saveGState()
+                ctx.translateBy(x: box.minX, y: box.minY) // `draw` applies the page's rotation itself
+                note.draw(with: .mediaBox, in: ctx)
+                ctx.restoreGState()
+            }
+            if needsText[i] {
                 let image = try PDFToImagesTool.render(page, dpi: 220)
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel = .accurate
                 request.usesLanguageCorrection = true
                 try VNImageRequestHandler(cgImage: image).perform([request])
+                ctx.saveGState()
                 ctx.setTextDrawingMode(.invisible)
                 for obs in request.results ?? [] {
                     guard let text = obs.topCandidates(1).first?.string else { continue }
@@ -563,9 +632,12 @@ struct OCRPDFTool: View {
                     CTLineDraw(line, ctx)
                     ctx.restoreGState()
                 }
+                ctx.restoreGState()
             }
+            navigation.write(page: i, into: ctx)
             ctx.endPDFPage()
         }
+        if let outline = navigation.outline(of: [doc]) { CGPDFContextSetOutline(ctx, outline) }
         ctx.closePDF()
         return out
     }
@@ -761,12 +833,14 @@ struct WebPageToPDFTool: View {
     }
 
     private func run() async {
+        guard !running else { return } // Return in the field also lands here
         var text = link.trimmingCharacters(in: .whitespaces)
         if !text.contains("://") { text = "https://" + text }
         guard let url = URL(string: text) else { error = "That isn't a valid link."; return }
-        guard let choice = await SaveLocation.choose(for: [], home: SaveLocation.downloads) else { return }
-        running = true; error = nil; saved = nil
+        running = true
         defer { running = false }
+        guard let choice = await SaveLocation.choose(for: [], home: SaveLocation.downloads) else { return }
+        error = nil; saved = nil
         do {
             let (data, title) = try await WebPDFRenderer().render(url: url, paginate: paginate)
             let safe = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: " ").prefix(120)
@@ -812,7 +886,9 @@ enum Markdown {
         func flushTable() {
             guard !table.isEmpty else { return }
             var h = "<table><thead><tr>" + table[0].map { "<th>\(inline($0))</th>" }.joined() + "</tr></thead><tbody>"
-            for row in table.dropFirst(2) { h += "<tr>" + row.map { "<td>\(inline($0))</td>" }.joined() + "</tr>" }
+            // The second row is only a separator if it looks like one (|---|:--:|).
+            let separated = table.count > 1 && table[1].allSatisfy { $0.contains("-") && $0.allSatisfy { "-: ".contains($0) } }
+            for row in table.dropFirst(separated ? 2 : 1) { h += "<tr>" + row.map { "<td>\(inline($0))</td>" }.joined() + "</tr>" }
             out.append(h + "</tbody></table>"); table = []
         }
 
@@ -876,10 +952,20 @@ enum Markdown {
 
     static func inline(_ text: String) -> String {
         var s = escape(text)
+        // Code, images and link addresses are set aside first, so the emphasis rules can't rewrite them.
+        var kept: [String] = []
+        func keep(_ pattern: String, _ replacement: (_ group: (Int) -> String) -> String) {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
+            for match in regex.matches(in: s, range: NSRange(s.startIndex..., in: s)).reversed() {
+                guard let whole = Range(match.range, in: s) else { continue }
+                s.replaceSubrange(whole, with: replacement { n in Range(match.range(at: n), in: s).map { String(s[$0]) } ?? "" })
+            }
+        }
+        func hold(_ html: String) -> String { kept.append(html); return "\u{1}\(kept.count - 1)\u{1}" }
+        keep(#"`([^`]+)`"#) { hold("<code>\($0(1))</code>") }
+        keep(#"!\[([^\]]*)\]\(([^)\s]+)\)"#) { hold("<img alt=\"\($0(1))\" src=\"\($0(2))\">") }
+        keep(#"\[([^\]]+)\]\(([^)\s]+)\)"#) { "<a href=\"\(hold($0(2)))\">\($0(1))</a>" }
         let rules: [(String, String)] = [
-            (#"`([^`]+)`"#, "<code>$1</code>"),
-            (#"!\[([^\]]*)\]\(([^)\s]+)\)"#, "<img alt=\"$1\" src=\"$2\">"),
-            (#"\[([^\]]+)\]\(([^)\s]+)\)"#, "<a href=\"$2\">$1</a>"),
             (#"\*\*([^*]+)\*\*"#, "<strong>$1</strong>"), (#"__([^_]+)__"#, "<strong>$1</strong>"),
             (#"(?<![*\w])\*([^*]+)\*(?!\w)"#, "<em>$1</em>"), (#"(?<![_\w])_([^_]+)_(?!\w)"#, "<em>$1</em>"),
             (#"~~([^~]+)~~"#, "<del>$1</del>"),
@@ -887,6 +973,8 @@ enum Markdown {
         for (pattern, template) in rules {
             s = s.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
         }
+        // Newest first: an image or link can hold code set aside before it.
+        for (n, html) in kept.enumerated().reversed() { s = s.replacingOccurrences(of: "\u{1}\(n)\u{1}", with: html) }
         return s
     }
 }

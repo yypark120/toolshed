@@ -1,6 +1,5 @@
 import SwiftUI
 import CryptoKit
-import UniformTypeIdentifiers
 
 // MARK: - JSON formatter
 
@@ -32,12 +31,22 @@ struct JSONFormatterTool: View {
             var opts: JSONSerialization.WritingOptions = [.withoutEscapingSlashes, .fragmentsAllowed]
             if mode == .pretty { opts.insert(.prettyPrinted) }
             if sortKeys { opts.insert(.sortedKeys) }
-            let data = try JSONSerialization.data(withJSONObject: obj, options: opts)
+            let data = try JSONSerialization.data(withJSONObject: tidyNumbers(obj), options: opts)
             return (String(decoding: data, as: UTF8.self), false)
         } catch {
             let ns = error as NSError
             return ((ns.userInfo[NSDebugDescriptionErrorKey] as? String) ?? error.localizedDescription, true)
         }
+    }
+
+    /// JSONSerialization writes the double 0.1 as 0.10000000000000001; its shortest decimal form
+    /// is the same number. (Decimal only reaches 1e127, so extremes are left alone.)
+    static func tidyNumbers(_ value: Any) -> Any {
+        if let a = value as? [Any] { return a.map(tidyNumbers) }
+        if let o = value as? [String: Any] { return o.mapValues(tidyNumbers) }
+        guard let n = value as? NSNumber, !(n is NSDecimalNumber), CFNumberIsFloatType(n),
+              abs(n.doubleValue) > 1e-100, abs(n.doubleValue) < 1e100 else { return value }
+        return NSDecimalNumber(string: "\(n.doubleValue)", locale: Locale(identifier: "en_US_POSIX"))
     }
 }
 
@@ -109,9 +118,10 @@ struct HashTool: View {
             .dropDestination(for: URL.self) { urls, _ in fileURL = urls.first; return true }
 
             GlassPanel(title: "Hashes") {
+                if hashes.isEmpty { ProgressView().controlSize(.small) }
                 ForEach(hashes, id: \.0) { ValueRow(label: $0.0, value: $0.1) }
                 TextField("Paste an expected checksum to verify", text: $verify).textFieldStyle(.roundedBorder)
-                if !verify.isEmpty {
+                if !verify.isEmpty, !hashes.isEmpty {
                     let match = hashes.first { $0.1.caseInsensitiveCompare(verify.trimmingCharacters(in: .whitespaces)) == .orderedSame }
                     Label(match.map { "Matches \($0.0)" } ?? "No match", systemImage: match == nil ? "xmark.octagon" : "checkmark.seal")
                         .foregroundStyle(match == nil ? .red : .green)
@@ -119,8 +129,10 @@ struct HashTool: View {
             }
         }
         .task(id: fileURL) {
+            fileHashes = []   // never show one file's hashes under another's name
             guard let fileURL else { return }
-            fileHashes = (try? await offMain { try Self.hashes(Data(contentsOf: fileURL, options: .mappedIfSafe)) }) ?? []
+            let result = (try? await offMain { try Self.hashes(Data(contentsOf: fileURL, options: .mappedIfSafe)) }) ?? []
+            if !Task.isCancelled { fileHashes = result }
         }
     }
 
@@ -294,18 +306,29 @@ struct CleanLinksTool: View {
         var result = text
         let matches = detector.matches(in: text, range: NSRange(text.startIndex..., in: text))
         for match in matches.reversed() {
+            // Web links only: the detector also reports email addresses (as mailto:).
             guard let range = Range(match.range, in: result), let url = match.url,
-                  var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
-            comps.queryItems = comps.queryItems?.filter { item in
-                let name = item.name.lowercased()
-                return !(name.hasPrefix("utm_") || trackers.contains(item.name) || trackers.contains(name))
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { continue }
+            let original = String(result[range])
+            let hasScheme = original.contains("://")
+            guard var comps = (hasScheme ? URLComponents(string: original) : nil)
+                    ?? URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
+            let before = comps.string
+            // Filter the still-encoded values, so "%2B" doesn't turn into "+".
+            comps.percentEncodedQueryItems = comps.percentEncodedQueryItems?.filter { item in
+                let exact = item.name.removingPercentEncoding ?? item.name
+                let name = exact.lowercased()
+                return !(name.hasPrefix("utm_") || trackers.contains(exact) || trackers.contains(name))
             }
-            if comps.queryItems?.isEmpty == true { comps.queryItems = nil }
+            if comps.percentEncodedQueryItems?.isEmpty == true { comps.percentEncodedQueryItems = nil }
             // Amazon: /dp/ASIN is all that matters.
             if comps.host?.contains("amazon.") == true, let asin = comps.path.range(of: #"/dp/[A-Z0-9]{10}"#, options: .regularExpression) {
                 comps.path = String(comps.path[asin]); comps.queryItems = nil
             }
-            if let cleaned = comps.string { result.replaceSubrange(range, with: cleaned) }
+            guard var cleaned = comps.string, cleaned != before else { continue }
+            // Don't add "https://" to a bare domain.
+            if !hasScheme, let r = cleaned.range(of: "://") { cleaned = String(cleaned[r.upperBound...]) }
+            result.replaceSubrange(range, with: cleaned)
         }
         return result
     }
@@ -368,7 +391,7 @@ struct LoremTool: View {
     }
 
     static func generate(paragraphs: Int, seed: Int) -> String {
-        var rng = SplitMix(seed: UInt64(seed))
+        var rng = SeededRandom(seed: UInt64(seed) &+ 0x9E3779B97F4A7C15)
         return (0..<paragraphs).map { p in
             (0..<Int.random(in: 4...7, using: &rng)).map { s in
                 var w = (0..<Int.random(in: 7...14, using: &rng)).map { _ in words.randomElement(using: &rng)! }
@@ -376,18 +399,6 @@ struct LoremTool: View {
                 return w.joined(separator: " ").prefix(1).uppercased() + w.joined(separator: " ").dropFirst() + "."
             }.joined(separator: " ")
         }.joined(separator: "\n\n")
-    }
-
-    struct SplitMix: RandomNumberGenerator {
-        var state: UInt64
-        init(seed: UInt64) { state = seed &+ 0x9E3779B97F4A7C15 }
-        mutating func next() -> UInt64 {
-            state &+= 0x9E3779B97F4A7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-            return z ^ (z >> 31)
-        }
     }
 }
 
@@ -409,7 +420,7 @@ struct PasswordTool: View {
                         .textSelection(.enabled).lineLimit(2)
                     Spacer()
                     Button("New", systemImage: "arrow.clockwise") { generate() }.buttonStyle(.glass)
-                    CopyButton(text: password)
+                    CopyButton(text: password, secret: true)
                 }
             }
             GlassPanel(title: "Options") {
@@ -438,7 +449,7 @@ struct PasswordTool: View {
     private func generate() {
         var rng = SystemRandomNumberGenerator()
         if passphrase {
-            let list = LoremTool.words.filter { $0.count >= 4 }
+            let list = PassphraseWords.all
             password = (0..<Int(min(max(length, 3), 10))).map { _ in list.randomElement(using: &rng)! }.joined(separator: "-")
                 + "-\(Int.random(in: 10...99, using: &rng))"
             return
@@ -492,8 +503,10 @@ struct CSVJSONTool: View {
             var obj: [String: Any] = [:]
             for (i, key) in header.enumerated() {
                 let v = i < row.count ? row[i] : ""
-                // Only finite numbers become JSON numbers; "nan"/"inf" stay text (JSON can't hold them).
-                if let d = Double(v), d.isFinite, !v.trimmingCharacters(in: .whitespaces).isEmpty {
+                // Only text already written as a JSON number becomes one, so "02134", "+1" and long IDs
+                // stay text, as do "nan"/"inf" (JSON can't hold them).
+                if v.range(of: #"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$"#, options: .regularExpression) != nil,
+                   v.contains(where: { ".eE".contains($0) }) || v.count <= 15, let d = Double(v), d.isFinite {
                     obj[key] = d.truncatingRemainder(dividingBy: 1) == 0 && abs(d) < 1e15 ? Int(d) as Any : d as Any
                 } else {
                     obj[key] = v
@@ -501,9 +514,7 @@ struct CSVJSONTool: View {
             }
             return obj
         }
-        guard let data = try? JSONSerialization.data(withJSONObject: objects, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else {
-            return ("Couldn't convert.", true)
-        }
+        let data = try! JSONSerialization.data(withJSONObject: JSONFormatterTool.tidyNumbers(objects), options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return (String(decoding: data, as: UTF8.self), false)
     }
 
@@ -516,10 +527,9 @@ struct CSVJSONTool: View {
         func esc(_ v: Any?) -> String {
             guard let v, !(v is NSNull) else { return "" }
             var str: String
-            if let n = v as? NSNumber { str = n.stringValue }
+            if let n = v as? NSNumber { str = CFGetTypeID(n) == CFBooleanGetTypeID() ? "\(n.boolValue)" : n.stringValue }
             else if let s = v as? String { str = s }
-            else if let d = try? JSONSerialization.data(withJSONObject: v) { str = String(decoding: d, as: UTF8.self) }
-            else { str = "\(v)" }
+            else { str = String(decoding: try! JSONSerialization.data(withJSONObject: v), as: UTF8.self) }
             if str.contains(where: { ",\"\n\r".contains($0) }) { str = "\"" + str.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
             return str
         }

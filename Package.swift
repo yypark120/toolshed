@@ -7,7 +7,6 @@ let package = Package(
     targets: [
         // Catalog loading + the offline "I need to…" search engine. No UI, no AI.
         .target(name: "ToolshedCore", path: "Sources/ToolshedCore"),
-        // The SwiftUI app.
         .executableTarget(
             name: "Toolshed",
             dependencies: ["ToolshedCore"],

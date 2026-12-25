@@ -8,7 +8,6 @@ struct MediaInfoTool: View {
     @State var files: [URL]
     @State private var info: [(String, [(String, String)])] = []
     @State private var error: String?
-    @State private var isTargeted = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -29,7 +28,7 @@ struct MediaInfoTool: View {
             .dropDestination(for: URL.self) { urls, _ in
                 if let url = urls.first { files = [url] }
                 return true
-            } isTargeted: { isTargeted = $0 }
+            }
 
             if let url = files.first { GlassPanel(title: "Preview") { MediaPreview(url: url, height: 280) } }
             if let error { Text(error).foregroundStyle(.red) }
@@ -54,7 +53,7 @@ struct MediaInfoTool: View {
         var general: [(String, String)] = [
             ("File", url.lastPathComponent),
             ("Size", FileSize.string(url)),
-            ("Duration", Self.time(duration.seconds)),
+            ("Duration", duration.seconds.isFinite ? Timecode.format(duration.seconds.rounded()) : "–"),
         ]
         if let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType {
             general.append(("Container", type.localizedDescription ?? type.identifier))
@@ -99,11 +98,6 @@ struct MediaInfoTool: View {
     }
     static func rate(_ bps: Double) -> String {
         bps >= 1_000_000 ? String(format: "%.2f Mbps", bps / 1_000_000) : String(format: "%.0f kbps", bps / 1000)
-    }
-    static func time(_ s: Double) -> String {
-        guard s.isFinite else { return "–" }
-        let t = Int(s.rounded())
-        return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
     }
 }
 

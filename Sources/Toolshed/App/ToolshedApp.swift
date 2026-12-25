@@ -101,10 +101,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         .queryItems?.first { $0.name == "q" }?.value ?? ""
                     model.search(q)
                 case "category":
-                    if let category = ToolCategory(rawValue: arg) {
-                        model.showMainWindow()
-                        model.sidebarClicked(.category(category))
-                    } else { model.showMainWindow() }
+                    model.showMainWindow()
+                    if let category = ToolCategory(rawValue: arg) { model.sidebarClicked(.category(category)) }
                 default: model.showMainWindow()
                 }
             }

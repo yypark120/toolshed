@@ -67,9 +67,7 @@ struct DiffCheckerTool: View {
         while i < la.count || j < lb.count {
             if i < la.count, removed.contains(i) { out.append(.removed(la[i])); i += 1 }
             else if j < lb.count, inserted.contains(j) { out.append(.added(lb[j])); j += 1 }
-            else if i < la.count, j < lb.count { out.append(.same(lb[j])); i += 1; j += 1 }
-            else if i < la.count { out.append(.removed(la[i])); i += 1 }
-            else { out.append(.added(lb[j])); j += 1 }
+            else { out.append(.same(lb[j])); i += 1; j += 1 }
         }
         return out
     }

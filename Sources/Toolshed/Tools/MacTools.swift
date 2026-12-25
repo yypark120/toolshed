@@ -251,7 +251,6 @@ struct BatteryHealthTool: View {
     /// move capacities into "BatteryData" and similar sub-sections).
     static func int(_ dict: [String: Any], _ key: String) -> Int? {
         if let v = dict[key] as? Int { return v }
-        if let v = dict[key] as? NSNumber { return v.intValue }
         for value in dict.values {
             if let sub = value as? [String: Any], let v = int(sub, key) { return v }
         }

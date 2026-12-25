@@ -902,8 +902,7 @@
         "convert tiff to jpg",
         "save an image as png",
         "my photo is heic and won't open",
-        "convert a bunch of images at once",
-        "convert jpg to webp"
+        "convert a bunch of images at once"
       ]
     },
     {
@@ -2063,8 +2062,7 @@
         "find and replace in filenames",
         "rename all files in a folder",
         "number my files in order",
-        "change file names in bulk",
-        "rename photos by date"
+        "change file names in bulk"
       ]
     },
     {
@@ -2708,7 +2706,6 @@
         "decode base64",
         "convert text to base64",
         "what does this base64 say",
-        "encode an image as base64",
         "base64 url safe",
         "decode a base64 string"
       ]

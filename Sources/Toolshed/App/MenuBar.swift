@@ -14,7 +14,6 @@ struct MenuBarContent: View {
         Button("Find a Tool…") { model.focusSearch() }
         Divider()
 
-        // Your Quick Start pins, one click away.
         if !model.pinnedTools.isEmpty {
             Section("Pinned") {
                 ForEach(model.pinnedTools) { tool in
@@ -49,7 +48,16 @@ struct MenuBarContent: View {
         }
 
         Divider()
-        Toggle("Launch at Login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
+        Toggle("Launch at Login", isOn: Binding(get: { loginItem.isEnabled }, set: { on in
+            loginItem.set(on)
+            if let error = loginItem.error {
+                let alert = NSAlert()
+                alert.messageText = "Couldn't change Launch at Login"
+                alert.informativeText = error
+                NSApp.activate()
+                alert.runModal()
+            }
+        }))
         SettingsLink { Text("Setup…") }
         Divider()
         Button("Quit Toolshed") { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -69,6 +77,13 @@ final class LoginItem {
     static let shared = LoginItem()
     private(set) var status = SMAppService.mainApp.status
     var error: String?
+
+    /// It can be turned off in System Settings, so look again whenever a menu opens.
+    private init() {
+        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { LoginItem.shared.refresh() }
+        }
+    }
 
     var isEnabled: Bool { status == .enabled }
     var needsApproval: Bool { status == .requiresApproval }

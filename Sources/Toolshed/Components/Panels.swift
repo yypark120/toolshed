@@ -82,12 +82,15 @@ struct CodeEditor: View {
 struct CopyButton: View {
     let text: String
     var label = "Copy"
+    /// Passwords are marked concealed so clipboard histories, ours included, skip them.
+    var secret = false
     @State private var copied = false
 
     var body: some View {
         Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
+            if secret { NSPasteboard.general.setString("", forType: .init("org.nspasteboard.ConcealedType")) }
             copied = true
             Task { try? await Task.sleep(for: .seconds(1.2)); copied = false }
         } label: {
@@ -101,6 +104,7 @@ struct CopyButton: View {
 struct ValueRow: View {
     let label: String
     let value: String
+    var secret = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -108,7 +112,7 @@ struct ValueRow: View {
             Text(value).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                 .lineLimit(3).truncationMode(.middle)
             Spacer()
-            CopyButton(text: value, label: "").labelStyle(.iconOnly)
+            CopyButton(text: value, label: "", secret: secret).labelStyle(.iconOnly)
         }
     }
 }

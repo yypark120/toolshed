@@ -208,7 +208,7 @@ struct RedactPDFTool: View {
                         Button(saving ? "Saving…" : "Save Redacted PDF") { Task { await save() } }
                             .buttonStyle(.glassProminent).disabled(marks.isEmpty || saving)
                     }
-                    Text("Pages with boxes are rebuilt as images, so the hidden text is truly gone, not just covered. Other pages stay as they are.")
+                    Text("Pages with boxes are rebuilt as images, so the hidden text is truly gone, not just covered. Other pages look the same. Bookmarks are removed, since they can repeat what you blacked out.")
                         .font(.caption).foregroundStyle(.secondary)
                     RedactPagesView(document: doc, drawing: drawing) { page, rect in add(Mark(page: doc.index(for: page), rect: rect)) }
                         .frame(minHeight: 560).clipShape(.rect(cornerRadius: 12))
@@ -289,10 +289,18 @@ struct RedactPDFTool: View {
 
     /// Rebuilds each marked page as an image with the boxes painted in, so nothing under them survives.
     /// With `keepSearchable`, the visible text that remains is put back as an invisible OCR layer.
+    /// The whole file is then written afresh, so nothing of the old pages can ride along: bookmarks and document
+    /// info are dropped (they can repeat what was redacted), as are links under a box or naming covered text.
     nonisolated static func redact(_ url: URL, marks: [Mark], keepSearchable: Bool, dpi: Double = 200) throws -> URL {
         let doc = try PDFFile.open(url)
-        for (index, pageMarks) in Dictionary(grouping: marks, by: \.page) {
-            guard let page = doc.page(at: index), let ref = page.pageRef else { continue }
+        let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
+        let byPage = Dictionary(grouping: marks, by: \.page)
+        var flattened: [Int: CGPDFPage] = [:], holders: [CGPDFDocument] = []
+        var covered: [String] = []
+        for (index, pageMarks) in byPage {
+            guard pages.indices.contains(index), let ref = pages[index].pageRef else { continue }
+            let page = pages[index]
+            covered += pageMarks.compactMap { page.selection(for: $0.rect)?.string }
             let media = page.bounds(for: .mediaBox)
             let scale = dpi / 72
             let w = Int(media.width * scale), h = Int(media.height * scale)
@@ -303,7 +311,11 @@ struct RedactPDFTool: View {
             ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
             ctx.scaleBy(x: scale, y: scale)
             ctx.translateBy(x: -media.minX, y: -media.minY)
+            ctx.saveGState()
             ctx.drawPDFPage(ref)
+            ctx.restoreGState()
+            // Filled fields, stamps and notes go into the picture too; the boxes are painted over them.
+            FillFormsTool.draw(annotationsOf: page, in: ctx)
             ctx.setFillColor(.black)
             for m in pageMarks { ctx.fill(m.rect) }
             guard let image = ctx.makeImage() else { throw ToolError("Couldn't render page \(index + 1).") }
@@ -338,18 +350,36 @@ struct RedactPDFTool: View {
             }
             pdf.endPDFPage()
             pdf.closePDF()
-            // Detach the page from its one-page document before moving it, so it never outlives its owner.
-            guard let single = PDFDocument(data: data as Data), let rebuilt = single.page(at: 0) else { throw ToolError("Couldn't build the page.") }
-            single.removePage(at: 0)
-            rebuilt.setBounds(page.bounds(for: .cropBox), for: .cropBox)
-            rebuilt.rotation = page.rotation
-            doc.removePage(at: index)
-            doc.insert(rebuilt, at: index)
+            guard let provider = CGDataProvider(data: data as CFData), let single = CGPDFDocument(provider),
+                  let rebuilt = single.page(at: 1) else { throw ToolError("Couldn't build the page.") }
+            holders.append(single)
+            flattened[index] = rebuilt
         }
-        // Titles and authors can repeat what was redacted; drop the document info too.
-        doc.documentAttributes = [:]
+        let secrets = Self.secrets(in: covered)
         let out = OutputPath.beside(url, suffix: " redacted")
-        try PDFFile.save(doc, to: out)
+        // Pages hold their documents only weakly, so keep them until the file is written.
+        try withExtendedLifetime((doc, holders)) {
+            try PageOverlay.write(pages, replacing: flattened, keepLink: { i, rect, address in
+                if (byPage[i] ?? []).contains(where: { $0.rect.intersects(rect) }) { return false }
+                guard let address else { return true }
+                let text = (address.absoluteString.removingPercentEncoding ?? address.absoluteString).lowercased()
+                let digits = text.filter(\.isNumber)
+                return !secrets.contains { text.contains($0) || ($0.count >= 7 && $0.allSatisfy(\.isNumber) && digits.contains($0)) }
+            }, to: out)
+        }
         return out
+    }
+
+    /// What a link address mustn't repeat: each covered word, its longer parts, and long numbers without spacing.
+    private nonisolated static func secrets(in covered: [String]) -> Set<String> {
+        var result: Set<String> = []
+        for text in covered.map({ $0.lowercased() }) {
+            result.formUnion(text.split(whereSeparator: \.isWhitespace).map(String.init).filter { $0.count >= 3 })
+            result.formUnion(text.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+                .filter { $0.count >= 4 && !["http", "https", "mail", "mailto"].contains($0) })
+            let digits = text.filter(\.isNumber)
+            if digits.count >= 7 { result.insert(digits) }
+        }
+        return result
     }
 }

@@ -120,16 +120,4 @@ enum ToolRegistry {
     static func view(for id: String, files: [URL]) -> AnyView? { builders[id].map { $0(files) } }
     static func isBuilt(_ id: String) -> Bool { builders[id] != nil }
 
-    /// Homebrew package a not-yet-built tool will rely on, shown on its placeholder page.
-    static func dependency(for id: String) -> String? {
-        switch id {
-        case "download-video": "yt-dlp"
-        case "change-speed", "extract-frames", "compress-video", "convert-video",
-             "resize-video", "crop-rotate-video", "trim-video", "merge-videos", "replace-audio",
-             "video-to-gif", "convert-audio", "trim-audio", "clean-audio": "ffmpeg"
-        case "compress-pdf": "ghostscript"
-        case "convert-documents", "word-to-pdf", "powerpoint-to-pdf", "excel-to-pdf": "--cask libreoffice"
-        default: nil
-        }
-    }
 }

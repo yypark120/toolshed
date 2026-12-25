@@ -1,4 +1,5 @@
 import SwiftUI
+import ServiceManagement
 import AppKit
 
 // MARK: - Login items and background agents
@@ -18,7 +19,6 @@ struct LaunchItem: Identifiable, Hashable, Sendable {
     let label: String
     let plist: URL
     let scope: Scope
-    let program: String
     let runAtLoad: Bool
     let keepAlive: Bool
     /// Disabled in the plist itself (`Disabled` key) or by launchctl's override list.
@@ -41,7 +41,7 @@ struct LaunchItem: Identifiable, Hashable, Sendable {
               let label = dict["Label"] as? String else { return nil }
         let program = (dict["Program"] as? String) ?? ((dict["ProgramArguments"] as? [String])?.first) ?? ""
         let keepAlive = (dict["KeepAlive"] as? Bool) ?? (dict["KeepAlive"] is [String: Any])
-        return LaunchItem(label: label, plist: url, scope: scope, program: program,
+        return LaunchItem(label: label, plist: url, scope: scope,
                           runAtLoad: dict["RunAtLoad"] as? Bool ?? false, keepAlive: keepAlive,
                           disabled: dict["Disabled"] as? Bool ?? false, pid: nil, app: owningApp(program: program, label: label))
     }
@@ -181,7 +181,7 @@ struct LoginItemsTool: View {
                 HStack {
                     Button(loginApps == nil ? "Show Login Apps" : "Refresh") { Task { await loadLoginApps() } }.buttonStyle(.glass)
                     Button("Open Login Items Settings") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!)
+                        SMAppService.openSystemSettingsLoginItems()
                     }.buttonStyle(.glass)
                 }
             }
@@ -230,12 +230,20 @@ struct LoginItemsTool: View {
 
     private func loadLoginApps() async {
         do {
-            let out = try await Shell.run("/usr/bin/osascript", ["-e", "tell application \"System Events\" to get the name of every login item"])
-            let text = String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            loginApps = text.isEmpty ? [] : text.components(separatedBy: ", ")
+            let names = "tell application \"System Events\" to get the name of every login item"
+            loginApps = try await Self.lines(of: names)
         } catch {
             message = "Allow Toolshed to control System Events in System Settings → Privacy & Security → Automation."
         }
+    }
+
+    /// Runs an AppleScript that gives a list, one item per line. (osascript's own output joins them
+    /// with ", ", which names can contain.)
+    static func lines(of script: String) async throws -> [String] {
+        let out = try await Shell.run("/usr/bin/osascript", ["-e", "set theList to {}", "-e", script, "-e", "set theList to result",
+                                                             "-e", "set AppleScript's text item delimiters to linefeed",
+                                                             "-e", "theList as text"])
+        return String(decoding: out, as: UTF8.self).split(separator: "\n").map(String.init)
     }
 
     private func removeLoginApp(_ name: String) async {

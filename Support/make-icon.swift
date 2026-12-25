@@ -17,7 +17,6 @@ func render(size: Int) -> NSBitmapImageRep {
     let body = NSRect(x: 100, y: 100, width: 824, height: 824)
     let shape = NSBezierPath(roundedRect: body, xRadius: 185, yRadius: 185)
 
-    // Soft drop shadow beneath the body.
     NSGraphicsContext.saveGraphicsState()
     let shadow = NSShadow()
     shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
@@ -53,41 +52,38 @@ func render(size: Int) -> NSBitmapImageRep {
     // Glyph: large, shaded white → light grey so it reads as a solid object.
     let config = NSImage.SymbolConfiguration(pointSize: 520, weight: .semibold)
         .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
-    if let symbol = NSImage(systemSymbolName: "wrench.and.screwdriver.fill", accessibilityDescription: nil)?
-        .withSymbolConfiguration(config) {
-        let g = symbol.size
-        let scale = min(590 / g.width, 590 / g.height)
-        let r = NSRect(x: 512 - g.width * scale / 2, y: 512 - g.height * scale / 2, width: g.width * scale, height: g.height * scale)
+    let symbol = NSImage(systemSymbolName: "wrench.and.screwdriver.fill", accessibilityDescription: nil)!
+        .withSymbolConfiguration(config)!
+    let g = symbol.size
+    let scale = min(590 / g.width, 590 / g.height)
+    let r = NSRect(x: 512 - g.width * scale / 2, y: 512 - g.height * scale / 2, width: g.width * scale, height: g.height * scale)
 
-        // Grayscale mask of the symbol (white = glyph), at full 1024 resolution.
-        let maskCtx = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0,
-                                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
-        maskCtx.setFillColor(gray: 0, alpha: 1)
-        maskCtx.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024))
-        // (Symbols don't draw into grayscale contexts directly; draw their white bitmap instead.)
-        maskCtx.interpolationQuality = .high
-        maskCtx.draw(symbol.cgImage(forProposedRect: nil, context: nil, hints: nil)!, in: r)
-        let mask = maskCtx.makeImage()!
-        let full = CGRect(x: 0, y: 0, width: 1024, height: 1024)
+    // Grayscale mask of the symbol (white = glyph), at full 1024 resolution.
+    let maskCtx = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+    maskCtx.setFillColor(gray: 0, alpha: 1)
+    maskCtx.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024))
+    // (Symbols don't draw into grayscale contexts directly; draw their white bitmap instead.)
+    maskCtx.interpolationQuality = .high
+    maskCtx.draw(symbol.cgImage(forProposedRect: nil, context: nil, hints: nil)!, in: r)
+    let mask = maskCtx.makeImage()!
+    let full = CGRect(x: 0, y: 0, width: 1024, height: 1024)
 
-        // Shadow: a blurred dark copy of the glyph.
-        ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 22, color: CGColor(gray: 0, alpha: 0.65))
-        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-        ctx.clip(to: full, mask: mask)
-        ctx.setFillColor(CGColor(gray: 0.7, alpha: 1))
-        ctx.fill(full)
-        ctx.endTransparencyLayer()
-        ctx.restoreGState()
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 22, color: CGColor(gray: 0, alpha: 0.65))
+    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+    ctx.clip(to: full, mask: mask)
+    ctx.setFillColor(CGColor(gray: 0.7, alpha: 1))
+    ctx.fill(full)
+    ctx.endTransparencyLayer()
+    ctx.restoreGState()
 
-        // Fill: vertical white → grey gradient, clipped to the glyph.
-        ctx.saveGState()
-        ctx.clip(to: full, mask: mask)
-        NSGradient(colors: [NSColor(white: 1, alpha: 1), NSColor(white: 0.87, alpha: 1), NSColor(white: 0.66, alpha: 1)],
-                   atLocations: [0, 0.5, 1], colorSpace: .deviceRGB)!
-            .draw(in: r.insetBy(dx: -20, dy: -20), angle: -90)
-        ctx.restoreGState()
-    }
+    ctx.saveGState()
+    ctx.clip(to: full, mask: mask)
+    NSGradient(colors: [NSColor(white: 1, alpha: 1), NSColor(white: 0.87, alpha: 1), NSColor(white: 0.66, alpha: 1)],
+               atLocations: [0, 0.5, 1], colorSpace: .deviceRGB)!
+        .draw(in: r.insetBy(dx: -20, dy: -20), angle: -90)
+    ctx.restoreGState()
 
     NSGraphicsContext.restoreGraphicsState()
     return rep

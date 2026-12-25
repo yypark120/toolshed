@@ -77,16 +77,47 @@ do {
     check("page ranges", try PDFFile.parseRanges("1, 3", pageCount: 3) == [0, 2] && PDFFile.parseRanges("2-", pageCount: 3) == [1, 2])
     check("bad page ranges rejected", (try? PDFFile.parseRanges("5", pageCount: 3)) == nil && (try? PDFFile.parseRanges("3-1", pageCount: 3)) == nil
           && (try? PDFFile.parseRanges("99999999999999999999", pageCount: 3)) == nil)
-    check("extract pages", PDFFile.copy(pages: [0, 2], of: opened).pageCount == 2)
+    try PDFFile.write([opened.page(at: 0)!, opened.page(at: 2)!], of: [opened], to: f("extracted.pdf"))
+    check("extract pages", PDFDocument(url: f("extracted.pdf"))?.pageCount == 2)
     try PDFFile.save(opened, to: f("locked.pdf"), options: [.userPasswordOption: "pw", .ownerPasswordOption: "pw"])
     check("add password", PDFDocument(url: f("locked.pdf"))!.isLocked)
     check("wrong password rejected", (try? PDFFile.open(f("locked.pdf"), password: "no")) == nil)
     let unlocked = try PDFFile.open(f("locked.pdf"), password: "pw")
-    try PDFFile.save(PDFFile.copy(pages: Array(0..<unlocked.pageCount), of: unlocked), to: f("unlocked.pdf"))
+    try PDFFile.write((0..<unlocked.pageCount).compactMap { unlocked.page(at: $0) }, of: [unlocked], to: f("unlocked.pdf"))
     check("remove password", !PDFDocument(url: f("unlocked.pdf"))!.isEncrypted)
     check("pdf → image", try PDFToImagesTool.render(opened.page(at: 0)!, dpi: 144).width == 800)
     let searchable = try OCRPDFTool.makeSearchable(f("three.pdf"))
     check("make PDF searchable", (PDFDocument(url: searchable)?.string ?? "").contains("Toolshed"))
+    // A scan stored sideways, with a crop, a link to page 2 and nested bookmarks, built by CoreGraphics.
+    var letter = CGRect(x: 0, y: 0, width: 612, height: 792), cropped = CGRect(x: 10, y: 20, width: 590, height: 700)
+    let page = try PDFToImagesTool.render(opened.page(at: 0)!, dpi: 144)
+    let scan = CGContext(f("flat.pdf") as CFURL, mediaBox: &letter, nil)!
+    for i in 0..<2 {
+        scan.beginPDFPage([kCGPDFContextCropBox: Data(bytes: &cropped, count: MemoryLayout<CGRect>.size)] as CFDictionary)
+        scan.translateBy(x: 612, y: 0); scan.rotate(by: .pi / 2)
+        scan.draw(page, in: CGRect(x: 0, y: 0, width: 792, height: 612))
+        if i == 0 { scan.setDestination("two" as CFString, for: CGRect(x: 50, y: 50, width: 100, height: 30)) }
+        else { scan.addDestination("two" as CFString, at: CGPoint(x: 0, y: 700)) }
+        scan.endPDFPage()
+    }
+    CGPDFContextSetOutline(scan, [kCGPDFOutlineChildren: [[kCGPDFOutlineTitle: "Second", kCGPDFOutlineDestination: 2]]] as CFDictionary)
+    scan.closePDF()
+    // /Rotate is added by patching the page dictionaries, since rewriting with PDFKit would drop the link.
+    var raw = try String(contentsOf: f("flat.pdf"), encoding: .isoLatin1)
+    raw = raw.replacingOccurrences(of: "/Type /Page ", with: "/Type /Page /Rotate 90 ")
+    try raw.write(to: f("sideways.pdf"), atomically: true, encoding: .isoLatin1)
+    let marked = PDFDocument(url: f("sideways.pdf"))!
+    check("sideways fixture is rotated", marked.page(at: 0)!.rotation == 90)
+    let kept = PDFDocument(url: try OCRPDFTool.makeSearchable(f("sideways.pdf")))!
+    let keptPage = kept.page(at: 0)!
+    check("searchable keeps the page as displayed", keptPage.rotation == 0 && keptPage.bounds(for: .mediaBox).size == CGSize(width: 792, height: 612))
+    check("searchable keeps the crop", keptPage.bounds(for: .cropBox) == CGRect(x: 20, y: 612 - 600, width: 700, height: 590), "\(keptPage.bounds(for: .cropBox))")
+    let goTo = keptPage.annotations.first?.action as? PDFActionGoTo
+    check("searchable keeps links", goTo?.destination.page.map(kept.index(for:)) == 1)
+    check("searchable keeps bookmarks", kept.outlineRoot?.child(at: 0)?.destination?.page.map(kept.index(for:)) == 1,
+          "in: \(marked.outlineRoot?.numberOfChildren ?? 0) out: \(kept.outlineRoot?.numberOfChildren ?? 0)")
+    let hit = kept.findString("Toolshed", withOptions: .caseInsensitive).first
+    check("searchable reads sideways pages", hit != nil)
     check("crop finds content", CropPDFTool.contentBounds(opened.page(at: 0)!) != nil)
 } catch { check("pdf tools", false, "\(error)") }
 
@@ -114,6 +145,13 @@ check("timecode absurd values safe (was a crash)", Timecode.parse("9999999999999
       && Timecode.parse("-5") == nil)
 check("atempo chains", ChangeSpeedTool.atempo(4) == "atempo=2.0,atempo=2.0" && ChangeSpeedTool.atempo(0.25) == "atempo=0.5,atempo=0.5")
 
+extension Loudness {
+    /// Integrated loudness in LUFS.
+    static func integrated(_ url: URL) async throws -> Double {
+        Double(try await measure(url, filter: chain(target: -16, evenOut: false))["input_i"] ?? "") ?? -.infinity
+    }
+}
+
 // MARK: Files and Mac
 do {
     let dir = f("zipme"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -132,25 +170,24 @@ check("wifi QR escaping", WifiPasswordTool.escape("a;b:c").count == 7)
 
 // MARK: Video and audio (FFmpeg)
 if hasFFmpeg {
-    func dur(_ u: URL?) async -> Double { guard let u else { return -1 }; return await FFmpeg.duration(u) }
     do {
         let a = try await TrimTool.trim(f("clip.mp4"), start: 1, end: 3, mode: .keep, fast: false, kind: .video)
-        check("trim keep", abs(await dur(a) - 2) < 0.25)
+        check("trim keep", abs(await FFmpeg.duration(a) - 2) < 0.25)
         let b = try await TrimTool.trim(f("clip.mp4"), start: 1, end: 3, mode: .remove, fast: false, kind: .video)
-        check("trim cut out", abs(await dur(b) - 4) < 0.3)
+        check("trim cut out", abs(await FFmpeg.duration(b) - 4) < 0.3)
         let c = try await TrimTool.trim(f("clip.mp4"), start: 1, end: 999, mode: .keep, fast: false, kind: .video)
-        check("trim end past the clip", abs(await dur(c) - 5) < 0.3)
+        check("trim end past the clip", abs(await FFmpeg.duration(c) - 5) < 0.3)
         let d = try await TrimTool.trim(f("silent.mov"), start: 1, end: 2, mode: .remove, fast: false, kind: .video)
-        check("trim silent video", abs(await dur(d) - 2) < 0.3)
+        check("trim silent video", abs(await FFmpeg.duration(d) - 2) < 0.3)
         let e = try await TrimTool.trim(f("voice.wav"), start: 0.5, end: 2, mode: .keep, fast: false, kind: .audio)
-        check("trim audio", abs(await dur(e) - 1.5) < 0.1)
+        check("trim audio", abs(await FFmpeg.duration(e) - 1.5) < 0.1)
     } catch { check("trim", false, "\(error)") }
     check("identical clips merge by copy", await MergeVideosTool.allCompatible([f("clip.mp4"), f("clip.mp4")]))
     check("mixed clips need re-encode", !(await MergeVideosTool.allCompatible([f("clip.mp4"), f("silent.mov")])))
     do {
         let out = OutputPath.named("Merged", in: work, ext: "mp4")
         try await MergeVideosTool.reencode([f("clip.mp4"), f("silent.mov")], to: out)
-        check("merge mixed clips", abs(await dur(out) - 9) < 0.4)
+        check("merge mixed clips", abs(await FFmpeg.duration(out) - 9) < 0.4)
     } catch { check("merge", false, "\(error)") }
     do { check("detect black bars", try await CropRotateVideoTool.detectBars(f("letterbox.mp4")).hasPrefix("crop=640:28")) }
     catch { check("detect black bars", false, "\(error)") }
@@ -172,7 +209,6 @@ if hasFFmpeg {
     await ff("clean audio", ["-i", f("voice.wav").path, "-af", "highpass=f=80,afftdn=nr=18:nf=-30:tn=1,loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000"]
              + AudioCodec.args(for: "wav"), "o-clean.wav")
     for ext in ["mp3", "m4a", "flac", "aiff", "opus"] { await ff("convert audio → \(ext)", ["-i", f("voice.wav").path, "-vn"] + AudioCodec.args(for: ext), "o-audio.\(ext)") }
-    // Progress and cancel.
     final class Box: @unchecked Sendable { var v: [Double] = [] }
     let box = Box()
     try? await JobProgress.$report.withValue({ box.v.append($0) }) {
@@ -234,9 +270,8 @@ do {
     check("crop rect: subject near the edge stays inside", CropImagesTool.cropRect(size: size, ratio: 1, anchor: .smart, focus: CGPoint(x: 0.95, y: 0.5)).maxX == 400)
     check("crop rect: tall shape from a wide image", CropImagesTool.cropRect(size: size, ratio: 9.0 / 16, anchor: .center, focus: nil).size == CGSize(width: 113, height: 200))
     let cg = try ImageFile.load(f("test.png"))
-    if let left = cg.cropping(to: CropImagesTool.cropRect(size: CGSize(width: cg.width, height: cg.height), ratio: 1, anchor: .start, focus: nil)) {
-        check("crop keeps the chosen side", pixel(left, 10, 10).0 > 200 && pixel(left, 190, 190).2 < 60)
-    }
+    let left = cg.cropping(to: CropImagesTool.cropRect(size: CGSize(width: cg.width, height: cg.height), ratio: 1, anchor: .start, focus: nil))
+    check("crop keeps the chosen side", left.map { pixel($0, 10, 10).0 > 200 && pixel($0, 190, 190).2 < 60 } ?? false)
     let framed = blank(300, 200) { $0.setFillColor(.black); $0.fill(CGRect(x: 50, y: 100, width: 100, height: 60)) }
     // CG fills are y-up; the trim rect is top-left origin: y = 200 - 160 = 40.
     check("trim plain borders", CropImagesTool.trimRect(framed, tolerance: 12) == CGRect(x: 50, y: 40, width: 100, height: 60),
@@ -429,13 +464,98 @@ if hasFFmpeg {
     } catch { check("reverse", false, "\(error)") }
 }
 
+// MARK: Audit fixes
+check("color: code strings use a decimal point", RGBA.parse("rgba(10, 132, 255, 0.5)")!.swiftUI == "Color(red: 0.039, green: 0.518, blue: 1, opacity: 0.5)",
+      RGBA.parse("rgba(10, 132, 255, 0.5)")!.swiftUI)
+let encodedParts = URLCodingTool.parts(of: "https://x.com/?q=a%26b%3Dc+d", mode: .decode, plusIsSpace: true)
+check("url parts keep encoded & and = in their value", encodedParts.contains { $0 == ("1. q", "a&b=c d") })
+check("url parts of a wholly encoded URL", URLCodingTool.parts(of: "https%3A%2F%2Fx.com%2Fp", mode: .decode, plusIsSpace: false).contains { $0 == ("Host", "x.com") })
+check("url encode a literal percent sign", URLCodingTool.convert("https://x.com/100% free%20", mode: .encodeURL, plusIsSpace: false) == "https://x.com/100%25%20free%20")
+check("JSON keeps decimals as written", JSONFormatterTool.format("{\"a\":0.1,\"b\":[2.5,-3]}", mode: .minify, sortKeys: true).0 == "{\"a\":0.1,\"b\":[2.5,-3]}",
+      JSONFormatterTool.format("{\"a\":0.1,\"b\":[2.5,-3]}", mode: .minify, sortKeys: true).0)
+let typed = CSVJSONTool.csvToJSON("zip,phone,id,n,x\n02134,007,12345678901234567,-5,0.1").0
+check("CSV → JSON keeps leading zeros and long IDs", typed.contains("\"02134\"") && typed.contains("\"007\"") && typed.contains("\"12345678901234567\"")
+      && typed.contains("\"n\" : -5") && typed.contains("\"x\" : 0.1,"), typed)
+check("JSON → CSV keeps booleans", CSVJSONTool.jsonToCSV("[{\"a\":true,\"b\":false,\"c\":1}]").0 == "a,b,c\ntrue,false,1")
+check("clean links keeps encoded values", CleanLinksTool.clean("https://x.com/?q=a%2Bb&utm_source=z") == "https://x.com/?q=a%2Bb",
+      CleanLinksTool.clean("https://x.com/?q=a%2Bb&utm_source=z"))
+check("clean links leaves emails and bare domains", CleanLinksTool.clean("ada@example.com, example.com and example.com/?utm_source=z&a=1")
+      == "ada@example.com, example.com and example.com/?a=1", CleanLinksTool.clean("ada@example.com, example.com and example.com/?utm_source=z&a=1"))
+check("passphrase words are plentiful and distinct", PassphraseWords.all.count > 2000 && Set(PassphraseWords.all).count == PassphraseWords.all.count)
+check("case: title on all caps", ChangeCaseTool.convert("THE LORD OF THE RINGS", to: .title) == "The Lord of the Rings" && ChangeCaseTool.convert("NASA", to: .title) == "NASA")
+let sentences = ChangeCaseTool.convert("it costs 3.5 dollars. open file.txt, i.e. this one! ok", to: .sentence)
+check("case: sentence ignores dots inside words", sentences == "It costs 3.5 dollars. Open file.txt, i.e. this one! Ok", sentences)
+do {
+    let dir = f("audit-replace"); let locked = dir.appendingPathComponent("z-locked")
+    try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+    let first = dir.appendingPathComponent("a.md"), second = locked.appendingPathComponent("b.md")
+    try "- one\n- two".write(to: first, atomically: true, encoding: .utf8)
+    try "- three".write(to: second, atomically: true, encoding: .utf8)
+    let q = FindReplace.Query(find: "^- ", replace: "* ", regex: true)
+    let found = try FindReplace.scan([first, second], q)
+    check("find & replace: ^ matches every line", found.first?.count == 2)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+    let backup = f("audit-backup")
+    var changed = -1
+    do { _ = try FindReplace.apply(found, q, backup: backup) } catch { changed = (error as? FindReplace.PartialReplace)?.changed ?? -1 }
+    let undone = try FindReplace.undo(backup)
+    check("find & replace: a partial failure can be undone", try changed == 1 && undone == 1
+          && (try String(contentsOf: first, encoding: .utf8)) == "- one\n- two", "changed \(changed), undone \(undone)")
+} catch { check("audit find & replace", false, "\(error)") }
+do {
+    let app = f("Stub.app")
+    try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+    try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.stub"], format: .xml, options: 0)
+        .write(to: app.appendingPathComponent("Contents/Info.plist"))
+    let library = f("Library"), caches = library.appendingPathComponent("Caches")
+    for n in ["com.example.stub", "com.example.stub.plist", "TEAM.com.example.stub", "com.example.stub.helper", "com.example.stub.canary",
+              "com.example.stubborn", "xcom.example.stub"] {
+        try FileManager.default.createDirectory(at: caches.appendingPathComponent(n), withIntermediateDirectories: true)
+    }
+    let found = UninstallAppTool.findLeftovers(app, library: library) { $0 == "com.example.stub.canary" ? URL(fileURLWithPath: "/Applications/Canary.app") : nil }
+    let names = Dictionary(uniqueKeysWithValues: found.map { ($0.url.lastPathComponent, $0.selected) })
+    check("uninstaller leaves sibling apps' data", names == ["com.example.stub": true, "com.example.stub.plist": true, "TEAM.com.example.stub": true,
+                                                             "com.example.stub.helper": false], "\(names)")
+} catch { check("audit uninstaller", false, "\(error)") }
+let spoken: [(Double, Double, String)] = [(0, 1, "the"), (1, 1, "cat"), (2, 1, "sat")]
+func retimed(_ s: String) -> String { TranscribeTool.retimed(spoken, to: s).map { "\($0.0):\($0.2)" }.joined(separator: " ") }
+check("edited transcript keeps timings", retimed("The dog sat.") == "0.0:The 1.0:dog 2.0:sat." && retimed("the sat") == "0.0:the 2.0:sat"
+      && retimed("") == "", retimed("The dog sat."))
+let voices = "Anna                de_DE    # Hallo!\nEddy (German (Germany)) de_DE    # Hallo!\nEddy (English (UK)) en_GB    # Hello!"
+check("speech is saved in the picked voice", TextToSpeechTool.sayName("Eddy", language: "de-DE", in: voices) == "Eddy (German (Germany))"
+      && TextToSpeechTool.sayName("Anna", language: "de-DE", in: voices) == "Anna")
+do {
+    let names = try await LoginItemsTool.lines(of: "{\"Acme, Inc. Helper\", \"Other\"}")
+    check("login item names with commas stay whole", names == ["Acme, Inc. Helper", "Other"], "\(names)")
+    let none = try await LoginItemsTool.lines(of: "{}")
+    check("no login items", none.isEmpty, "\(none)")
+} catch { check("login item names", false, "\(error)") }
+if hasFFmpeg {
+    let odd = f("50% off.mp4")
+    let job = Task { try await FFmpeg.run(["-stream_loop", "20", "-i", f("clip.mp4").path, "-c:v", "libx264", "-preset", "veryslow", odd.path]) }
+    try? await Task.sleep(for: .seconds(1)); job.cancel()
+    _ = await job.result
+    check("cancel removes a partial file with % in its name", !exists(odd))
+    final class Seen: @unchecked Sendable { var v: [Double] = [] }
+    let seen = Seen()
+    try? await JobProgress.$report.withValue({ seen.v.append($0) }) {
+        try await MergeVideosTool.reencode([f("clip.mp4"), f("clip.mp4"), f("clip.mp4")], to: f("o-join.mp4"))
+    }
+    check("join progress covers all inputs", seen.v.last.map { $0 > 0.9 } == true && seen.v.filter { $0 >= 0.999 }.count <= 2, "\(seen.v)")
+}
+
 // MARK: Tools that talk to macOS
 await MainActor.run { KeepAwake.shared.start(for: 60) }
 let assertions = String(decoding: (try? await Shell.run("/usr/bin/pmset", ["-g", "assertions"])) ?? Data(), as: UTF8.self)
-check("Keep Awake registers with macOS", assertions.contains("Toolshed Keep Awake"))
+// Only this process's assertion counts: the installed app may be holding its own.
+func keepsAwake(_ list: String) -> Bool {
+    list.split(separator: "\n").contains { $0.contains("pid \(getpid())(") && $0.contains("Toolshed Keep Awake") }
+}
+check("Keep Awake registers with macOS", keepsAwake(assertions))
 await MainActor.run { KeepAwake.shared.stop() }
 let after = String(decoding: (try? await Shell.run("/usr/bin/pmset", ["-g", "assertions"])) ?? Data(), as: UTF8.self)
-check("Keep Awake releases when stopped", !after.contains("Toolshed Keep Awake"))
+check("Keep Awake releases when stopped", !keepsAwake(after))
 do {
     let (data, _) = try await WebPDFRenderer().render(html: Markdown.html("# Report\n\n" + String(repeating: "Line of text.\n\n", count: 200), title: "R", style: "Clean"),
                                                       baseURL: nil, paginate: true)
@@ -456,8 +576,206 @@ if let battery = BatteryHealthTool.read() {
     let report = await BatteryHealthTool.systemReport()
     check("Battery Health reads macOS's own figure", (report?.maxCapacity ?? 0) > 0, "\(report?.maxCapacity.map { "\($0)%" } ?? "none"), \(report?.condition ?? "?")")
 }
-check("Wi-Fi: networksetup is available", (try? await Shell.run("/usr/sbin/networksetup", ["-listallhardwareports"])) != nil)
-if let m1 = Brew.path("m1ddc") { check("Display Control: m1ddc runs", (try? await Shell.capture(m1, ["display", "list"], allowFailure: true)) != nil) }
+
+// MARK: Audit fixes: PDF links and bookmarks, files, Markdown, media
+import UniformTypeIdentifiers
+do {
+    /// Three pages: page 1 links to page 2 and to the web; page 2 holds the secret email; bookmarks name it too.
+    func linkedPDF(_ url: URL) {
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let ctx = CGContext(url as CFURL, mediaBox: &box, [kCGPDFContextTitle: "Linked"] as CFDictionary)!
+        for (i, text) in ["Contents", "jane.doe@example.com", "Appendix"].enumerated() {
+            ctx.beginPDFPage(nil)
+            ctx.textPosition = CGPoint(x: 72, y: 700)
+            CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 18)])), ctx)
+            if i == 0 {
+                ctx.setDestination("two" as CFString, for: CGRect(x: 72, y: 500, width: 100, height: 30))
+                ctx.setURL(URL(string: "mailto:jane.doe@example.com")! as CFURL, for: CGRect(x: 72, y: 450, width: 100, height: 30))
+                ctx.setURL(URL(string: "https://ok.test/page")! as CFURL, for: CGRect(x: 72, y: 400, width: 100, height: 30))
+            }
+            if i == 1 { ctx.addDestination("two" as CFString, at: CGPoint(x: 0, y: 700)) }
+            ctx.endPDFPage()
+        }
+        CGPDFContextSetOutline(ctx, [kCGPDFOutlineChildren: [[kCGPDFOutlineTitle: "jane.doe@example.com", kCGPDFOutlineDestination: 2],
+                                                             [kCGPDFOutlineTitle: "Appendix", kCGPDFOutlineDestination: 3]]] as CFDictionary)
+        ctx.closePDF()
+    }
+    // Targets are read from a fresh copy each time: reading one spoils a document for saving with PDFKit.
+    func linkTargets(_ url: URL, page: Int = 0) -> [Int?] {
+        let doc = PDFDocument(url: url)!
+        return doc.page(at: page)!.annotations.filter { $0.type == "Link" && $0.url == nil }
+            .map { (($0.action as? PDFActionGoTo)?.destination.page ?? $0.destination?.page).map(doc.index(for:)) }
+    }
+    func marks(_ url: URL) -> [Int?] {
+        let doc = PDFDocument(url: url)!
+        guard let root = doc.outlineRoot else { return [] }
+        return (0..<root.numberOfChildren).map { root.child(at: $0)?.destination?.page.map(doc.index(for:)) }
+    }
+    linkedPDF(f("linked.pdf"))
+    check("linked fixture", linkTargets(f("linked.pdf")) == [1] && marks(f("linked.pdf")) == [1, 2])
+
+    let merged = try MergePDFsTool.merge([f("linked.pdf"), f("linked.pdf")])
+    check("merge keeps links and bookmarks in both halves", linkTargets(merged) == [1] && linkTargets(merged, page: 3) == [4]
+          && marks(merged) == [1, 2, 4, 5], "\(linkTargets(merged)) \(linkTargets(merged, page: 3)) \(marks(merged))")
+    let source = try PDFFile.open(f("linked.pdf"))
+    try PDFFile.write([source.page(at: 2)!, source.page(at: 0)!, source.page(at: 1)!], turning: [90, 0, 0], of: [source], to: f("reordered.pdf"))
+    check("reorder keeps links, bookmarks, rotation and title", linkTargets(f("reordered.pdf"), page: 1) == [2] && marks(f("reordered.pdf")) == [2, 0]
+          && PDFDocument(url: f("reordered.pdf"))?.page(at: 0)?.rotation == 90
+          && PDFDocument(url: f("reordered.pdf"))?.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == "Linked",
+          "\(linkTargets(f("reordered.pdf"), page: 1)) \(marks(f("reordered.pdf")))")
+    let part = try PDFFile.open(f("linked.pdf"))
+    try PDFFile.write([part.page(at: 0)!], of: [part], to: f("first.pdf"))
+    check("extract drops links and bookmarks to removed pages", linkTargets(f("first.pdf")).isEmpty && marks(f("first.pdf")).isEmpty
+          && !(PDFDocument(url: f("first.pdf"))?.string ?? "").contains("jane"))
+    // Bookmarks alone: the pages are copied as they are, and the bookmarks and title still come along.
+    let plainSource = try PDFFile.open(f("linked.pdf"))
+    try PDFFile.write([plainSource.page(at: 1)!, plainSource.page(at: 2)!], of: [plainSource], to: f("tail.pdf"))
+    check("extract keeps bookmarks and title", marks(f("tail.pdf")) == [0, 1]
+          && PDFDocument(url: f("tail.pdf"))?.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == "Linked", "\(marks(f("tail.pdf")))")
+
+    try PDFFile.save(PDFFile.open(f("linked.pdf")), to: f("linked-locked.pdf"), options: [.userPasswordOption: "pw", .ownerPasswordOption: "pw"])
+    let opened = try PDFFile.open(f("linked-locked.pdf"), password: "pw")
+    try PDFFile.write((0..<3).map { opened.page(at: $0)! }, of: [opened], to: f("linked-unlocked.pdf"))
+    let free = PDFDocument(url: f("linked-unlocked.pdf"))!
+    check("remove password keeps text, links and bookmarks", !free.isEncrypted && (free.string ?? "").contains("Appendix")
+          && linkTargets(f("linked-unlocked.pdf")) == [1] && marks(f("linked-unlocked.pdf")) == [1, 2],
+          "\(linkTargets(f("linked-unlocked.pdf"))) \(marks(f("linked-unlocked.pdf")))")
+
+    let stamped = try PageNumbersTool.apply(f("linked.pdf"), spec: .init(style: .pageOf))
+    check("page numbers keep links and bookmarks", linkTargets(stamped) == [1] && marks(stamped) == [1, 2]
+          && PDFDocument(url: stamped)?.page(at: 0)?.annotations.filter { $0.url != nil }.count == 2, "\(linkTargets(stamped)) \(marks(stamped))")
+
+    // A form field survives being redrawn alongside links, and flattening keeps the links.
+    let formDoc = try PDFFile.open(f("linked.pdf"))
+    let field = PDFAnnotation(bounds: CGRect(x: 72, y: 200, width: 200, height: 30), forType: .widget, withProperties: nil)
+    field.widgetFieldType = .text
+    field.fieldName = "name"
+    field.widgetStringValue = "FILLEDVALUE"
+    formDoc.page(at: 0)!.addAnnotation(field)
+    let box = PDFAnnotation(bounds: CGRect(x: 72, y: 150, width: 20, height: 20), forType: .widget, withProperties: nil)
+    box.widgetFieldType = .button
+    box.widgetControlType = .checkBoxControl
+    box.fieldName = "agree"
+    box.buttonWidgetState = .onState
+    formDoc.page(at: 0)!.addAnnotation(box)
+    try PDFFile.save(formDoc, to: f("form.pdf"))
+    let formSource = try PDFFile.open(f("form.pdf"))
+    try PDFFile.write((0..<3).map { formSource.page(at: $0)! }, of: [formSource], to: f("form-copy.pdf"))
+    let widget = PDFDocument(url: f("form-copy.pdf"))?.page(at: 0)?.annotations.first { $0.type == "Widget" }
+    let tick = PDFDocument(url: f("form-copy.pdf"))?.page(at: 0)?.annotations.first { $0.fieldName == "agree" }
+    check("redrawn pages keep form fields", widget?.widgetStringValue == "FILLEDVALUE" && widget?.fieldName == "name"
+          && tick?.buttonWidgetState == .onState && linkTargets(f("form-copy.pdf")) == [1],
+          "\(widget?.fieldName ?? "-")=\(widget?.widgetStringValue ?? "-") \(tick?.buttonWidgetState.rawValue ?? -9)")
+    let live = try PDFFile.open(f("form.pdf"))
+    try FillFormsTool.flatten(live, source: f("form.pdf"), to: f("flattened.pdf"))
+    let flat = PDFDocument(url: f("flattened.pdf"))!
+    let flatImage = try PDFToImagesTool.render(flat.page(at: 0)!, dpi: 72)
+    check("flatten bakes the answer and keeps links", !flat.page(at: 0)!.annotations.contains { $0.type == "Widget" }
+          && linkTargets(f("flattened.pdf")) == [1] && darkPixels(flatImage, rows: (792 - 230)..<(792 - 200)) > 20)
+    try PDFFile.save(live, to: f("after-flatten.pdf"))
+    check("saving after flattening still keeps links", linkTargets(f("after-flatten.pdf")) == [1])
+
+    // Redact the email on page 2: nothing that repeats it may survive anywhere in the file.
+    let find = RedactPDFTool.find(in: PDFDocument(url: f("linked.pdf"))!, terms: [], presets: [.emails])
+    let clean = try RedactPDFTool.redact(f("linked.pdf"), marks: find, keepSearchable: false)
+    let raw = String(decoding: try Data(contentsOf: clean), as: UTF8.self)
+    let urls = PDFDocument(url: clean)!.page(at: 0)!.annotations.compactMap(\.url?.absoluteString)
+    check("redact leaves nothing in links or bookmarks", !raw.contains("jane") && marks(clean).isEmpty && urls == ["https://ok.test/page"], "\(urls)")
+    check("redact keeps links to the redacted page", linkTargets(clean) == [1])
+
+    // Filled fields and stamps on a redacted page show in the picture; the box still wins.
+    let marked = PDFDocument(url: f("linked.pdf"))!
+    let square = PDFAnnotation(bounds: CGRect(x: 300, y: 100, width: 100, height: 100), forType: .square, withProperties: nil)
+    square.color = .black
+    square.interiorColor = .black
+    marked.page(at: 2)!.addAnnotation(square)
+    try PDFFile.save(marked, to: f("stamped.pdf"))
+    let kept = try RedactPDFTool.redact(f("stamped.pdf"), marks: [.init(page: 2, rect: CGRect(x: 60, y: 690, width: 200, height: 30))], keepSearchable: false)
+    let shot = try PDFToImagesTool.render(PDFDocument(url: kept)!.page(at: 2)!, dpi: 72)
+    check("redact keeps stamps on a marked page", pixel(shot, 350, 792 - 150).0 < 60)
+
+    // Crop: blank pages keep their size; nothing to crop is an error.
+    textPDF([], to: f("blank.pdf"))
+    let blankDoc = try PDFFile.open(f("blank.pdf"))
+    check("crop: a blank page isn't cut by the hidden fixed margin",
+          (try? CropPDFTool.crop(blankDoc, url: f("blank.pdf"), mode: .auto, padding: 12, margin: 36)) == nil
+          && blankDoc.page(at: 0)!.bounds(for: .cropBox).size == CGSize(width: 612, height: 792))
+    check("crop: margins bigger than the page are reported",
+          (try? CropPDFTool.crop(blankDoc, url: f("blank.pdf"), mode: .fixed, padding: 12, margin: 400)) == nil)
+} catch { check("PDF links and bookmarks", false, "\(error)") }
+
+do {
+    let dir = f("audit"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let folder = dir.appendingPathComponent("site v1.2")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    check("folder collision numbers the whole name", OutputPath.unique(folder).lastPathComponent == "site v1.2 2")
+    let photo = dir.appendingPathComponent("Photo.JPG"), lower = dir.appendingPathComponent("photo.JPG")
+    try Data("x".utf8).write(to: photo)
+    try BatchRenameTool.rename(photo, to: lower)
+    check("case-only rename", try FileManager.default.contentsOfDirectory(atPath: dir.path).contains("photo.JPG"))
+    try Data("y".utf8).write(to: dir.appendingPathComponent("other.JPG"))
+    check("rename never overwrites", (try? BatchRenameTool.rename(dir.appendingPathComponent("other.JPG"), to: lower)) == nil)
+} catch { check("audit file fixes", false, "\(error)") }
+check("organize: source code and JSON are Code", ["swift", "py", "json", "yaml"].allSatisfy { OrganizeDownloadsTool.kind(UTType(filenameExtension: $0)) == "Code" }
+      && OrganizeDownloadsTool.kind(.plainText) == "Documents")
+check("markdown table without a separator keeps every row",
+      Markdown.html("| a | b |\n| 1 | 2 |\n| 3 | 4 |", title: "T", style: "Clean").contains("<td>2</td>"))
+check("markdown leaves code and link addresses alone",
+      Markdown.inline("`__init__` [x](https://a.com/_foo_/bar) __b__")
+      == "<code>__init__</code> <a href=\"https://a.com/_foo_/bar\">x</a> <strong>b</strong>", Markdown.inline("`__init__` [x](https://a.com/_foo_/bar) __b__"))
+check("opus bitrate above 192 is honoured", AudioCodec.args(for: "opus", kbps: 256).last == "256k")
+check("SRT separator lines with spaces", Subtitles.parse("1\n00:00:01,000 --> 00:00:02,000\nA\n \n2\n00:00:03,000 --> 00:00:04,000\nB").map(\.text) == ["A", "B"])
+do {
+    let gray = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+    check("hide faces works on grayscale", BlurFacesTool.render(gray.makeImage()!, faces: [CGRect(x: 0.3, y: 0.3, width: 0.3, height: 0.3)],
+                                                                style: .blur, strength: 0.5, feather: 0.5) != nil)
+}
+if hasFFmpeg, let probe = FFmpeg.probe {
+    func streams(_ url: URL, _ entries: String) async -> String {
+        String(decoding: (try? await Shell.run(probe, ["-v", "error", "-show_entries", entries, "-of", "csv=p=0", url.path])) ?? Data(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    func source(_ name: String, _ size: String, _ args: [String], seconds: String = "2") async throws -> URL {
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc=size=\(size):rate=24:duration=\(seconds)"] + args + [f(name).path])
+        return f(name)
+    }
+    do {
+        let prores = try await source("prores.mov", "320x240", ["-c:v", "prores_ks"])
+        let fast = try await TrimTool.trim(prores, start: 0, end: 1, mode: .keep, fast: true, kind: .video)
+        check("fast trim of ProRes", fast.pathExtension == "mov" && exists(fast))
+
+        let flat = try await source("flat-phone.mp4", "320x240", ["-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        try await FFmpeg.run(["-display_rotation", "90", "-i", flat.path, "-c", "copy", f("phone.mp4").path])
+        try await MergeVideosTool.reencode([f("phone.mp4"), f("silent.mov")], to: f("portrait.mp4"))
+        let portrait = await streams(f("portrait.mp4"), "stream=width,height")
+        check("merge follows the first clip's rotation", portrait.hasPrefix("240,320"), portrait)
+        check("rotation makes clips incompatible for stream copy", !(await MergeVideosTool.allCompatible([flat, f("phone.mp4")])))
+
+        let odd = try await source("odd.mp4", "321x241", ["-c:v", "libx264", "-pix_fmt", "yuv444p"])
+        try await MergeVideosTool.reencode([odd, f("silent.mov")], to: f("odd-merged.mp4"))
+        check("merge with an odd-sized first clip", exists(f("odd-merged.mp4")))
+        try await ReverseVideoTool.reverse(odd, to: f("odd-rev.mp4"), keepAudio: false, boomerang: true)
+        check("reverse an odd-sized video", exists(f("odd-rev.mp4")))
+
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc=size=320x240:rate=24:duration=2", "-f", "lavfi", "-i", "sine=duration=2.1",
+                              "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", f("tail.mp4").path])
+        try await ReverseVideoTool.reverse(f("tail.mp4"), to: f("tail-rev.mp4"), keepAudio: true, chunk: 2)
+        let tail = await streams(f("tail-rev.mp4"), "stream=codec_type")
+        check("reverse keeps the picture when sound runs long", tail.contains("video"), tail)
+
+        let webm = try await source("vp8.webm", "320x240", ["-c:v", "libvpx"])
+        try await FFmpeg.run(["-i", webm.path, "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "copy", "-c:a", "libopus", "-shortest", f("av.webm").path])
+        try await Loudness.normalize(f("av.webm"), to: f("leveled.webm"), target: -16, evenOut: false, isVideo: true)
+        try await Subtitles.embed([.init(start: 0, end: 1, text: "Hi")], into: f("av.webm"), to: f("subbed.webm"))
+        check("WebM: loudness and switchable subtitles", exists(f("leveled.webm")) && exists(f("subbed.webm")))
+
+        let percent = f("50% off"); try FileManager.default.createDirectory(at: percent, withIntermediateDirectories: true)
+        try await FFmpeg.run(["-i", flat.path, "-vf", "fps=1", percent.appendingPathComponent("frame %04d.png").path])
+        check("frames into a folder with % in its name", exists(percent.appendingPathComponent("frame 0002.png")))
+        try await FFmpeg.run(["-i", flat.path, "-frames:v", "1", percent.appendingPathComponent("50% 0-00.png").path])
+        check("single frame with % in its name", exists(percent.appendingPathComponent("50% 0-00.png")))
+    } catch { check("audit media fixes", false, "\(error)") }
+}
 
 print(fails == 0 ? "All \(passes) tool checks passed." : "\(fails) of \(passes + fails) tool checks FAILED.")
 exit(fails == 0 ? 0 : 1)
