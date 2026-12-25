@@ -147,9 +147,11 @@ struct StorageExplorerTool: View {
     }
 
     private func scan() async {
-        guard let folder else { return }
+        guard let folder else { scanning = false; return }
         scanning = true; entries = []
-        let measured = await offMainNoThrow { Self.measure(folder) }
+        // .task cancels this scan on leaving; a detached walk only stops if that is passed on.
+        let walk = Task.detached(priority: .userInitiated) { Self.measure(folder) }
+        let measured = await withTaskCancellationHandler { await walk.value } onCancel: { walk.cancel() }
         // Another folder was opened meanwhile: its own scan owns the list and the spinner.
         guard !Task.isCancelled else { return }
         entries = measured
@@ -158,7 +160,8 @@ struct StorageExplorerTool: View {
 
     nonisolated static func measure(_ folder: URL) -> [Entry] {
         guard let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey]) else { return [] }
-        return items.map { url -> Entry in
+        return items.compactMap { url -> Entry? in
+            if Task.isCancelled { return nil }
             let v = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
             let isDir = v?.isDirectory == true
             return Entry(url: url, size: isDir ? size(of: url) : fileSize(url), isFolder: isDir && v?.isPackage != true)
@@ -173,7 +176,10 @@ struct StorageExplorerTool: View {
         guard let walker = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.totalFileAllocatedSizeKey], options: [],
                                                           errorHandler: { _, _ in true }) else { return 0 }
         var total: Int64 = 0
-        for case let url as URL in walker { total += fileSize(url) }
+        for case let url as URL in walker {
+            if Task.isCancelled { break }
+            total += fileSize(url)
+        }
         return total
     }
 
