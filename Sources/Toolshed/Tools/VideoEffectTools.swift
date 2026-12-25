@@ -305,7 +305,7 @@ struct StabilizeVideoTool: View {
 
     /// Uses vid.stab (two passes, in `ffmpeg-full`) when available, otherwise FFmpeg's built-in deshake.
     static func stabilize(_ url: URL, to out: URL, strength: Strength) async throws {
-        let encode = ["-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+        let encode = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
         if await FFmpeg.hasFilter("vidstabdetect") {
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-stab-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -391,7 +391,7 @@ struct ReverseVideoTool: View {
             try await JobProgress.$report.withValue(JobProgress.slice(Double(i) / steps, Double(i + 1) / steps)) {
                 // H.264 needs even sizes.
                 try await FFmpeg.run(["-ss", "\(Double(i) * chunk)", "-t", "\(chunk)", "-i", url.path, "-vf", "reverse,\(evenSize)"] + audioArgs
-                                     + ["-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", dir.appendingPathComponent(part).path])
+                                     + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", dir.appendingPathComponent(part).path])
             }
             // Sound can run a moment past the picture, leaving a last piece with no video. Joined first, it
             // would make the result sound only.
@@ -405,7 +405,7 @@ struct ReverseVideoTool: View {
             try await JobProgress.$report.withValue(JobProgress.slice(Double(pieces) / steps, 1)) {
                 try await FFmpeg.run(["-i", url.path, "-i", reversed.path, "-filter_complex",
                                       "[0:v]\(evenSize),format=yuv420p,setsar=1[a];[1:v]format=yuv420p,setsar=1[b];[a][b]concat=n=2:v=1:a=0[v]",
-                                      "-map", "[v]", "-c:v", "libx264", "-crf", "18", "-movflags", "+faststart", out.path])
+                                      "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-movflags", "+faststart", out.path])
             }
         }
     }
