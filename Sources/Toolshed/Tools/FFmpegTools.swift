@@ -76,7 +76,7 @@ struct ConvertVideoTool: View {
         var ext: String { switch self { case .mp4, .mp4hevc: "mp4"; case .mov: "mov"; case .mkv: "mkv"; case .webm: "webm" } }
         var args: [String] {
             switch self {
-            case .mp4, .mkv: ["-c:v", "libx264", "-crf", "20", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"]
+            case .mp4, .mkv: ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"]
             case .mp4hevc: ["-c:v", "libx265", "-crf", "24", "-tag:v", "hvc1", "-c:a", "aac", "-b:a", "192k"]
             case .mov: ["-c:v", "prores_ks", "-profile:v", "3", "-c:a", "pcm_s16le"]
             case .webm: ["-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-c:a", "libopus", "-b:a", "128k"]
@@ -125,7 +125,7 @@ struct ResizeVideoTool: View {
                 let out = OutputPath.beside(url, suffix: " \(height)p", ext: "mp4")
                 // Scale the shorter side to `height`, whichever orientation the video has.
                 let scale = "scale='if(gt(iw,ih),-2,\(height))':'if(gt(iw,ih),\(height),-2)'"
-                try await FFmpeg.run(["-i", url.path, "-vf", scale, "-c:v", "libx264", "-crf", "20", "-preset", "medium",
+                try await FFmpeg.run(["-i", url.path, "-vf", scale, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", 
                                       "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out.path])
                 return out
             }
@@ -165,7 +165,7 @@ struct CropRotateVideoTool: View {
                 if let f = turn.filter { filters.append(f) }
                 guard !filters.isEmpty else { throw ToolError("Choose a rotation or a crop.") }
                 let out = OutputPath.beside(url, suffix: " edited", ext: "mp4")
-                try await FFmpeg.run(["-i", url.path, "-vf", filters.joined(separator: ","), "-c:v", "libx264", "-crf", "19",
+                try await FFmpeg.run(["-i", url.path, "-vf", filters.joined(separator: ","), "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
                                       "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", out.path])
                 return out
             }
@@ -283,7 +283,7 @@ struct TrimTool: View {
         if mode == .keep {
             var args = ["-ss", String(start), "-to", String(stop), "-i", url.path]
             if fast { args += ["-c", "copy"] }
-            else if kind == .video { args += ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"] }
+            else if kind == .video { args += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"] }
             else { args += audioCodec }
             try await FFmpeg.run(args + [out.path])
             return out
@@ -298,10 +298,10 @@ struct TrimTool: View {
             if hasAudio {
                 g += "[0:a]atrim=end=\(s),asetpts=PTS-STARTPTS[a0];[0:a]atrim=start=\(e),asetpts=PTS-STARTPTS[a1];"
                 g += "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]"
-                maps = ["-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac"]
+                maps = ["-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac"]
             } else {
                 g += "[v0][v1]concat=n=2:v=1:a=0[v]"
-                maps = ["-map", "[v]", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p"]
+                maps = ["-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"]
             }
             graph = g
         } else {
@@ -406,7 +406,7 @@ struct MergeVideosTool: View {
             concatInputs += "[v\(i)][a\(i)]"
         }
         graph += "\(concatInputs)concat=n=\(urls.count):v=1:a=1[v][a]"
-        try await FFmpeg.run(inputs + ["-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "20",
+        try await FFmpeg.run(inputs + ["-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
                                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out.path])
     }
 }
@@ -516,7 +516,7 @@ struct ChangeSpeedTool: View {
                 } else {
                     args += ["-filter:a", Self.atempo(speed), "-c:a", "aac", "-b:a", "192k"]
                 }
-                try await FFmpeg.run(args + ["-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out.path])
+                try await FFmpeg.run(args + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out.path])
                 return out
             }
         }
