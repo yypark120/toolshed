@@ -135,13 +135,17 @@ struct StorageExplorerTool: View {
     @State private var entries: [Entry] = []
     @State private var scanning = false
     @State private var history: [URL] = []
+    /// Finished scans, so going Back doesn't walk the folder again. Refresh and Move to Trash clear it.
+    @State private var cache: [URL: [Entry]] = [:]
+    @State private var refreshes = 0
+    @State private var disk: (free: Int64, capacity: Int)?
+    private struct ScanID: Equatable { let folder: URL?; let refreshes: Int }
 
     var body: some View {
         let total = max(entries.reduce(0) { $0 + $1.size }, 1)
         VStack(spacing: 16) {
             FolderPicker(title: "Choose a folder", folder: $folder)
-            if let volume = try? (folder ?? URL(fileURLWithPath: "/")).resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]),
-               let cap = volume.volumeTotalCapacity, let free = volume.volumeAvailableCapacityForImportantUsage {
+            if let (free, cap) = disk {
                 GlassPanel {
                     HStack {
                         Text("Disk: \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) free of \(ByteCountFormatter.string(fromByteCount: Int64(cap), countStyle: .file))")
@@ -157,6 +161,7 @@ struct StorageExplorerTool: View {
                     Text(entries.isEmpty ? "" : "Largest items in \(folder?.lastPathComponent ?? "")").font(.headline)
                     Spacer()
                     if scanning { ProgressView().controlSize(.small); Text("Measuring…").foregroundStyle(.secondary) }
+                    Button("Refresh", systemImage: "arrow.clockwise") { cache.removeAll(); refreshes += 1 }.buttonStyle(.glass)
                 }
                 ForEach(entries.prefix(40)) { e in
                     HStack {
@@ -175,17 +180,21 @@ struct StorageExplorerTool: View {
                 }
             }
         }
-        .task(id: folder) { await scan() }
+        .task(id: ScanID(folder: folder, refreshes: refreshes)) { await scan() }
     }
 
     private func scan() async {
+        let volume = try? (folder ?? URL(fileURLWithPath: "/")).resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+        if let cap = volume?.volumeTotalCapacity, let free = volume?.volumeAvailableCapacityForImportantUsage { disk = (free, cap) } else { disk = nil }
         guard let folder else { scanning = false; return }
+        if let cached = cache[folder] { entries = cached; scanning = false; return }
         scanning = true; entries = []
         // .task cancels this scan on leaving; a detached walk only stops if that is passed on.
         let walk = Task.detached(priority: .userInitiated) { Self.measure(folder) }
         let measured = await withTaskCancellationHandler { await walk.value } onCancel: { walk.cancel() }
         // Another folder was opened meanwhile: its own scan owns the list and the spinner.
         guard !Task.isCancelled else { return }
+        cache[folder] = measured
         entries = measured
         scanning = false
     }
@@ -216,7 +225,11 @@ struct StorageExplorerTool: View {
     }
 
     private func trash(_ e: Entry) {
-        if (try? FileManager.default.trashItem(at: e.url, resultingItemURL: nil)) != nil { entries.removeAll { $0.id == e.id } }
+        if (try? FileManager.default.trashItem(at: e.url, resultingItemURL: nil)) != nil {
+            entries.removeAll { $0.id == e.id }
+            // The trashed item changes the size of every folder above it.
+            cache.removeAll()
+        }
     }
 }
 
