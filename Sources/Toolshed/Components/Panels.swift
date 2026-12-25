@@ -47,14 +47,21 @@ struct TextIOView<Options: View>: View {
                     Spacer()
                     CopyButton(text: output).disabled(output.isEmpty || isError)
                 }
-                ScrollView {
-                    Text(output.isEmpty ? " " : output)
-                        .font(.system(.body, design: .monospaced))
-                        .foregroundStyle(isError ? .red : .primary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                // SwiftUI's Text lays out the whole string on every change (seconds for thousands of
+                // lines). Past this size the box is full height anyway, so an NSTextView, which
+                // only lays out what's visible, takes its place.
+                if output.utf8.count > 20_000 && !isError {
+                    LargeTextView(text: output).frame(height: 320)
+                } else {
+                    ScrollView {
+                        Text(output.isEmpty ? " " : output)
+                            .font(.system(.body, design: .monospaced))
+                            .foregroundStyle(isError ? .red : .primary)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(minHeight: 120, maxHeight: 320)
                 }
-                .frame(minHeight: 120, maxHeight: 320)
             }
         }
     }
@@ -65,6 +72,37 @@ extension TextIOView where Options == EmptyView {
          outputLabel: String = "Output", isError: Bool = false) {
         self.init(input: input, output: output, inputLabel: inputLabel,
                   outputLabel: outputLabel, isError: isError) { EmptyView() }
+    }
+}
+
+/// Read-only, selectable monospaced text that stays fast for huge strings.
+struct LargeTextView: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        let view = scroll.documentView as! NSTextView
+        view.isEditable = false
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let view = scroll.documentView as! NSTextView
+        // Compared literally: != treats composed and decomposed characters as equal.
+        guard !(view.string as NSString).isEqual(to: text) else { return }
+        // Matches SwiftUI's Text, which hyphenates words too long for one line.
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.hyphenationFactor = 1
+        let size = NSFont.preferredFont(forTextStyle: .body).pointSize
+        view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: size, weight: .regular),
+            .foregroundColor: NSColor.textColor, .paragraphStyle: paragraph,
+        ]))
     }
 }
 
