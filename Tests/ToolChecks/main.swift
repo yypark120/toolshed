@@ -181,6 +181,37 @@ check("timecode absurd values safe (was a crash)", Timecode.parse("9999999999999
       && Timecode.parse("-5") == nil)
 check("atempo chains", ChangeSpeedTool.atempo(4) == "atempo=2.0,atempo=2.0" && ChangeSpeedTool.atempo(0.25) == "atempo=0.5,atempo=0.5")
 
+// MARK: Subtitle files
+do {
+    func texts(_ s: String) -> [String] { Subtitles.parse(s).map(\.text) }
+    func line(_ s: String) -> String { texts("1\n00:00:01,000 --> 00:00:02,000\n\(s)\n").first ?? "" }
+    func same(_ name: String, _ got: [String], _ want: [String]) { check("subtitles: " + name, got == want, "got \(got)") }
+    for (raw, shown) in [
+        (#"{\an8}Up here"#, "Up here"), (#"{\an8}{\fad(200,200)\i1}A{\i0}B"#, "AB"), ("{y:i}Slanted", "Slanted"), ("{sighs} {Not a code}", "{sighs} {Not a code}"),
+        ("Tom &amp; Jerry", "Tom & Jerry"), ("&quot;Hi&quot; it&#39;s &#x266A;&nbsp;me&hellip;", "\"Hi\" it's ♪\u{A0}me…"),
+        ("R&D, AT&T &1; &; &&", "R&D, AT&T &1; &; &&"), ("&amp;lt;", "&lt;"), ("&lt;i&gt;", "<i>"),
+        ("<i>a</i> <FONT color=\"#fff\">b</FONT> < i >c</ i>", "a b c"), ("one<br/>two", "one\ntwo"),
+        ("I <3 you, 1 < 2 > 0", "I <3 you, 1 < 2 > 0"), ("<v.loud Ann Lee>Hey</v> <c.yellow.bg>you</c><00:00:01.500> there", "Hey you there"),
+        ("Open --> Save", "Open --> Save"),
+    ] { same(raw, [line(raw)], [shown]) }
+    same("codes with no text are skipped", texts("1\n00:00:01,000 --> 00:00:02,000\n{\\an8}<i>&nbsp;</i>\n"), [])
+    let messy = "\u{FEFF}00:00:01,000 --> 00:00:02,000 X1:1 X2:2\nOne\n2\n00:00:03,000 --> 00:00:04,000\nTwo\n\nmore\n1984\n\n3\n00:00:0x,000 --> 00:00:06,000\nbroken\n\n4\n0:00:07.5-->0:00:08\nFour"
+    same("SRT: missing and extra blank lines", texts(messy), ["One", "Two\nmore\n1984", "Four"])
+    same("SRT: doubled carriage returns", texts("1\r\r\n00:00:01,000 --> 00:00:02,000\r\r\nA\r\r\nB\r\r\n\r\r\n2\r\r\n00:00:03,000 --> 00:00:04,000\r\r\nC"), ["A\nB", "C"])
+    let vtt = "\u{FEFF}WEBVTT - Title\nKind: captions\n\nSTYLE\n::cue { color: red }\n\nREGION\nid:a\n\nNOTE hidden\n\nintro\n00:01.000\t-->\t01:00:02.000\talign:start line:0\n<v Ann>Hi\n\nNOTE\nalso hidden\n\n00:03.000 --> 00:04.000\nBye"
+    check("subtitles: WebVTT headers, comments, names and settings", Subtitles.parse(vtt) == [.init(start: 1, end: 3602, text: "Hi"), .init(start: 3, end: 4, text: "Bye")])
+    // From web-platform-tests, webvtt/parsing/file-parsing/tests/support/arrows.vtt
+    let time = "00:00:00.000 --> 00:00:01.000"
+    same("WebVTT stray arrows", texts("WEBVTT\n\n-->\n\(time)\ntext0\nfoo-->\n\(time)\ntext1\n-->foo\n\(time)\ntext2\n--->\n\(time)\ntext3\n-->-->\n\(time)\ntext4\n\(time)\ntext5\n\n00:00:00.000 -a -->\n\n00:00:00.000 -- -->\n"),
+         (0...5).map { "text\($0)" })
+    let korean = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosKorean.rawValue)))
+    for (name, encoding, text) in [("utf8", .utf8, "Où ça ?"), ("utf16", .utf16, "안녕하세요"), ("latin", .windowsCP1252, "Où ça ? C’est là, déjà"),
+                                   ("korean", korean, "안녕하세요, 반갑습니다")] as [(String, String.Encoding, String)] {
+        try "1\n00:00:01,000 --> 00:00:02,000\n\(text)\n".data(using: encoding)!.write(to: f("\(name).srt"))
+        same("\(name) file", ((try? Subtitles.read(f("\(name).srt"))) ?? []).map(\.text), [text])
+    }
+}
+
 extension Loudness {
     /// Integrated loudness in LUFS.
     static func integrated(_ url: URL) async throws -> Double {
@@ -848,6 +879,15 @@ if hasFFmpeg, let probe = FFmpeg.probe {
         try await Loudness.normalize(f("av.webm"), to: f("leveled.webm"), target: -16, evenOut: false, isVideo: true)
         try await Subtitles.embed([.init(start: 0, end: 1, text: "Hi")], into: f("av.webm"), to: f("subbed.webm"))
         check("WebM: loudness and switchable subtitles", exists(f("leveled.webm")) && exists(f("subbed.webm")))
+        // A plain "<" or "&" has to come back out of the finished video unchanged.
+        let literal = [Subtitles.Cue(start: 0, end: 1, text: "{hm} R&D <3 <i> &lt;\n2nd")]
+        for (input, name) in [(f("av.webm"), "literal.webm"), (f("clip.mp4"), "literal.mp4")] {
+            try await Subtitles.embed(literal, into: input, to: f(name))
+            try await FFmpeg.run(["-i", f(name).path, "-map", "0:s", "-c", "copy", "-f", "data", f(name + ".txt").path])
+            let track = String(decoding: try Data(contentsOf: f(name + ".txt")), as: UTF8.self).replacingOccurrences(of: "\u{2060}", with: "")
+            let want = name.hasSuffix("webm") ? "{hm} R&amp;D &lt;3 &lt;i&gt; &amp;lt;\n2nd" : literal[0].text
+            check("switchable subtitles keep < and & (\(name))", track.contains(want), track)
+        }
 
         let percent = f("50% off"); try FileManager.default.createDirectory(at: percent, withIntermediateDirectories: true)
         try await FFmpeg.run(["-i", flat.path, "-vf", "fps=1", percent.appendingPathComponent("frame %04d.png").path])
