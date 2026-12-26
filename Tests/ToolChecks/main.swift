@@ -461,6 +461,37 @@ check("color: alpha", RGBA.parse("#fff8")?.hex == "#FFFFFF88" && RGBA.parse("rgb
 if let c = RGBA.parse("#3366CC"), let back = RGBA.parse(c.oklch), let hsb = RGBA.parse(c.hsb), let hsl = RGBA.parse(c.hsl) {
     check("color: OKLCH, HSB and HSL round trip", back.hex == "#3366CC" && hsb.hex == "#3366CC" && hsl.hex == "#3366CC", "\(c.oklch) → \(back.hex)")
 } else { check("color: round trips parse", false) }
+if let c = RGBA.parse("oklch(0.6 0.37 265)") {
+    let (l, _, h) = c.oklchValues
+    check("color: vivid OKLCH keeps lightness and hue", c.hex == "#3E73FF" && abs(l - 0.6) < 0.001 && abs(h - 265) < 0.1, "\(c.hex) \(c.oklch)")
+}
+// Expected sRGB values and tolerances from the browsers' shared tests:
+// https://github.com/web-platform-tests/wpt/blob/master/css/css-color/canvas-srgb-gamut-mapping.html
+for (css, want, tolerance) in [
+    ("oklch(90% 0.35 0)", [255, 205, 220], 6), ("oklch(80% 0.35 30)", [255, 159, 142], 8), ("oklch(80% 0.35 300)", [202, 170, 255], 4),
+    ("oklch(90% 0.2 240)", [185, 228, 255], 11), ("oklch(40% 0.35 210)", [0, 82, 94], 5), ("oklch(60% 0.35 60)", [190, 102, 0], 7),
+    ("oklch(40% 0.35 90)", [90, 69, 0], 4), ("oklch(1.54% 0.90 275.02)", [0, 0, 0], 6), ("oklch(0.9999999999990905 0.4 105.5)", [255, 255, 255], 2),
+] as [(String, [Double], Double)] {
+    let c = RGBA.parse(css)
+    let got = c.map { [$0.r * 255, $0.g * 255, $0.b * 255] } ?? []
+    check("color: \(css) fits sRGB", got.count == 3 && zip(got, want).allSatisfy { abs($0 - $1) <= tolerance }, c?.rgb ?? "nil")
+}
+for hex in ["#0000FF", "#0000E1", "#FF0000", "#00FF00", "#FFFF00", "#00FFFF", "#FF00FF", "#FFFFFF", "#000000"] {
+    let back = RGBA.parse(RGBA.parse(hex)!.oklch)
+    let near = back.map { b in RGBA.parse(hex).map { max(abs(b.r - $0.r), abs(b.g - $0.g), abs(b.b - $0.b)) * 255 <= 3 }! } ?? false
+    check("color: \(hex) survives its own OKLCH text", near, back?.hex ?? "nil")
+}
+for (css, same) in [
+    ("oklch(60% 25% 265deg)", "oklch(0.6 0.1 265)"), ("OKLCH(.6 .1 265.0DEG)", "oklch(0.6 0.1 265)"), ("oklch(\n0.6\t0.1 265\n)", "oklch(0.6 0.1 265)"),
+    ("oklch(0.6 0.1 0.25turn)", "oklch(0.6 0.1 90)"), ("oklch(0.6 0.1 100grad)", "oklch(0.6 0.1 90)"), ("oklch(0.6 0.1 1.5707963268rad)", "oklch(0.6 0.1 90)"),
+    ("oklch(0.6 0.1 -340)", "oklch(0.6 0.1 20)"), ("oklch(0.6 0.1 740deg)", "oklch(0.6 0.1 20)"), ("oklch(0.6 -0.2 20)", "oklch(0.6 0 0)"),
+    ("oklch(0.6 none none)", "oklch(0.6 0 0)"), ("oklch(none 0.1 20)", "#000000"), ("oklch(150% 0.1 20)", "#FFFFFF"),
+    ("oklch(0.6 0.1 20/50%)", "oklch(0.6 0.1 20 / 0.5)"), ("oklch(0.6 0.1 20 / none)", "oklch(0.6 0.1 20 / 0)"), ("oklch(0.6 0.1 20 / 110%)", "oklch(0.6 0.1 20)"),
+] {
+    let got = RGBA.parse(css)?.hex
+    check("color: reads \(css.debugDescription)", got != nil && got == RGBA.parse(same)?.hex, got ?? "nil")
+}
+check("color: bad OKLCH rejected", ["oklch(0.6 0.1)", "oklch(0.6 0.1 20foo)", "oklch(nan 0.1 20)", "oklch(0.6 1e999 20)", "rgb(none 0 0)"].allSatisfy { RGBA.parse($0) == nil })
 check("color: WCAG contrast", abs(RGBA(r: 0, g: 0, b: 0).contrast(with: RGBA(r: 1, g: 1, b: 1)) - 21) < 0.01)
 check("color: junk rejected", RGBA.parse("not a color") == nil && RGBA.parse("#12345") == nil && RGBA.parse("rgb(1, 2)") == nil)
 check("url encode a value", URLCodingTool.convert("a b&c/é", mode: .encode, plusIsSpace: false) == "a%20b%26c%2F%C3%A9")
