@@ -25,33 +25,79 @@ enum Subtitles {
         return cues.map { Cue(start: $0.0, end: $0.1, text: $0.2.joined(separator: " ")) }
     }
 
-    static func srt(_ cues: [Cue]) -> String {
+    static func srt(_ cues: [Cue], decimal: String = ",") -> String {
         func stamp(_ t: Double) -> String {
             let ms = Int((max(t, 0) * 1000).rounded())
-            return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
+            return String(format: "%02d:%02d:%02d%@%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, decimal, ms % 1000)
         }
         return cues.enumerated().map { i, c in "\(i + 1)\n\(stamp(c.start)) --> \(stamp(c.end))\n\(c.text)\n" }
             .joined(separator: "\n")
     }
 
-    /// Reads SRT or WebVTT. Styling tags are dropped; cues without text are skipped.
+    /// Reads a subtitle file. Older SRTs often aren't UTF-8, so other encodings are detected.
+    static func read(_ url: URL) throws -> [Cue] {
+        let data = try Data(contentsOf: url)
+        if let text = String(data: data, encoding: .utf8) { return parse(text) }
+        var text: NSString?
+        NSString.stringEncoding(for: data, encodingOptions: [.allowLossyKey: false], convertedString: &text, usedLossyConversion: nil)
+        guard let text else { throw ToolError("The text in \(url.lastPathComponent) can't be read.") }
+        return parse(text as String)
+    }
+
+    /// Reads SRT or WebVTT. Styling is dropped; cues without text are skipped.
     static func parse(_ content: String) -> [Cue] {
-        let text = content.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-            .replacingOccurrences(of: "(?m)^[ \t]+$", with: "", options: .regularExpression) // "blank" lines holding spaces
-        var cues: [Cue] = []
-        for block in text.components(separatedBy: "\n\n") {
-            let lines = block.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            guard let i = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
-            let parts = lines[i].components(separatedBy: "-->")
-            guard parts.count == 2, let start = time(parts[0]),
-                  let end = time(parts[1].trimmingCharacters(in: .whitespaces).components(separatedBy: " ").first ?? "") else { continue }
-            let body = lines[(i + 1)...].joined(separator: "\n")
-                .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !body.isEmpty, end > start { cues.append(Cue(start: start, end: end, text: body)) }
+        let text = content.replacingOccurrences(of: "\u{FEFF}", with: "")
+            .replacingOccurrences(of: "\r*\n|\r", with: "\n", options: .regularExpression)
+        let isVTT = text.hasPrefix("WEBVTT")
+        var cues: [Cue] = [], times: (start: Double, end: Double)?, body: [String] = []
+        func finish() {
+            let shown = plainText(body.joined(separator: "\n"))
+            if let times, times.end > times.start, !shown.isEmpty { cues.append(Cue(start: times.start, end: times.end, text: shown)) }
+            times = nil; body = []
         }
+        for line in text.components(separatedBy: "\n").map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+            // In SRT an arrow can also be dialogue; a line with a time before the arrow is a timing line, even a broken one.
+            if line.contains("-->"), isVTT || line.range(of: #"\d[:.,]\d.*-->"#, options: .regularExpression) != nil {
+                // The line above is this cue's number or name, not the end of the previous cue's text.
+                if let last = body.last, !last.isEmpty, last.allSatisfy({ "0"..."9" ~= $0 }) || body.dropLast().last == "" { body.removeLast() }
+                finish()
+                times = timing(line)
+            } else if isVTT, line.isEmpty {
+                finish() // What follows may be a comment. In SRT it can only be more of the same cue.
+            } else if times != nil {
+                body.append(line)
+            }
+        }
+        finish()
         return cues
     }
+
+    private static func timing(_ line: String) -> (start: Double, end: Double)? {
+        let parts = line.components(separatedBy: "-->")
+        guard parts.count == 2, let start = time(parts[0]),
+              let end = time(parts[1].split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "") else { return nil }
+        return (start, end) // Anything after the end time is position settings.
+    }
+
+    /// Cue text as a player shows it, without styling codes or blank lines.
+    private static func plainText(_ s: String) -> String {
+        let bare = [
+            (#"\{\\[^}]*\}|\{[CcFfoPSsYy]:[^}\n]*\}"#, ""),                  // {\an8} from ASS, {y:i} from MicroDVD
+            (#"(?i)<br\s*/?>"#, "\n"),
+            (#"(?i)<\s*/?\s*(?:[bisu]|font(?:\s[^<>]*)?)\s*>"#, ""),         // also "< i >", which translation tools leave
+            (#"</?[A-Za-z][A-Za-z0-9_]*(?:[\s./][^<>]*)?>|<\d+:[\d:.]+>"#, ""), // <v Ann>, <c.yellow>, <00:01.000>; not "<3"
+        ].reduce(s) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
+        // After the tags, so an escaped "&lt;i&gt;" stays as text. &amp; &lt; &gt; &quot; &apos; and &#39; are built in.
+        let decoded = CFXMLCreateStringByUnescapingEntities(nil, bare as CFString, entities as CFDictionary) as String
+        return decoded.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    private static let entities = [
+        "nbsp": "\u{A0}", "lrm": "\u{200E}", "rlm": "\u{200F}", "hellip": "…", "ndash": "–", "mdash": "—",
+        "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”", "laquo": "«", "raquo": "»", "iexcl": "¡", "iquest": "¿",
+        "copy": "©", "reg": "®", "trade": "™", "deg": "°",
+    ]
 
     /// "00:01:02,500", "01:02.500" or "1:02" → seconds.
     static func time(_ s: String) -> Double? {
@@ -118,11 +164,19 @@ enum Subtitles {
 
     /// Adds the cues as a subtitle track viewers can switch on and off (QuickTime, VLC, phones).
     static func embed(_ cues: [Cue], into url: URL, to out: URL) async throws {
-        let srtFile = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-\(UUID().uuidString).srt")
-        try srt(cues).write(to: srtFile, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: srtFile) }
-        try await FFmpeg.run(["-i", url.path, "-i", srtFile.path, "-map", "0:v", "-map", "0:a?", "-map", "1:0",
-                              "-c:v", "copy", "-c:a", "copy", "-c:s", out.pathExtension.lowercased() == "webm" ? "webvtt" : "mov_text",
+        // Text can hold a plain "<", which FFmpeg and players would take for a tag. WebM stores WebVTT, which has
+        // escapes for it; SRT has none, so an invisible word joiner after the "<" keeps FFmpeg from dropping it.
+        let isWebM = out.pathExtension.lowercased() == "webm"
+        let safe = cues.map { cue in
+            Cue(start: cue.start, end: cue.end, text: isWebM
+                ? cue.text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+                : cue.text.replacingOccurrences(of: #"<(?=\s*/?\w)"#, with: "<\u{2060}", options: .regularExpression))
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-\(UUID().uuidString).\(isWebM ? "vtt" : "srt")")
+        try (isWebM ? "WEBVTT\n\n" + srt(safe, decimal: ".") : srt(safe)).write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await FFmpeg.run(["-i", url.path, "-i", file.path, "-map", "0:v", "-map", "0:a?", "-map", "1:0",
+                              "-c:v", "copy", "-c:a", "copy", "-c:s", isWebM ? "copy" : "mov_text",
                               "-metadata:s:s:0", "title=Subtitles",
                               "-disposition:s:0", "default", out.path])
     }
@@ -184,7 +238,7 @@ struct AddSubtitlesTool: View {
                 let sibling = ["srt", "vtt"].map { url.deletingPathExtension().appendingPathExtension($0) }
                     .first { FileManager.default.fileExists(atPath: $0.path) }
                 guard let file = sibling ?? subtitleFile else { throw ToolError("Choose a subtitle file first.") }
-                cues = Subtitles.parse(try String(contentsOf: file, encoding: .utf8))
+                cues = try Subtitles.read(file)
             }
             guard !cues.isEmpty else { throw ToolError(source == .speech ? "No speech was recognized." : "No subtitles found in that file.") }
             switch style {
