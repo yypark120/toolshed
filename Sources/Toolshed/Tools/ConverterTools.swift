@@ -40,11 +40,14 @@ struct RGBA: Equatable {
         let body = s.drop { $0.isLetter }.trimmingCharacters(in: CharacterSet(charactersIn: "() "))
         // "1 2 3 / 50%", "1, 2, 3, 0.5" → numbers, with percent flags.
         let tokens = body.replacingOccurrences(of: "/", with: " ").replacingOccurrences(of: ",", with: " ")
-            .split(separator: " ").map(String.init)
+            .split(whereSeparator: \.isWhitespace).map(String.init)
+        // Angles become degrees, and "none" counts as 0.
+        let units = ["": 1, "%": 1, "deg": 1, "grad": 0.9, "rad": 180 / Double.pi, "turn": 360]
         let values: [(Double, Bool)] = tokens.compactMap { t in
-            let pct = t.hasSuffix("%")
-            let n = t.replacingOccurrences(of: "%", with: "").replacingOccurrences(of: "deg", with: "")
-            return Double(n).map { ($0, pct) }
+            if t == "none", function == "oklch" { return (0, false) }
+            let unit = String(t.reversed().prefix { $0.isLetter || $0 == "%" }.reversed())
+            guard let scale = units[unit], let n = Double(t.dropLast(unit.count)), n.isFinite else { return nil }
+            return (n * scale, unit == "%")
         }
         guard values.count == tokens.count, values.count >= 3 else { return nil }
         func alpha() -> Double { values.count > 3 ? (values[3].1 ? values[3].0 / 100 : values[3].0) : 1 }
@@ -97,7 +100,29 @@ struct RGBA: Equatable {
         return RGBA(r: r + m, g: g + m, b: b + m, a: a).clamped
     }
 
+    /// A color sRGB can't show keeps its lightness and hue and loses only as much chroma as it has to.
+    /// Clipping red, green and blue separately would shift all three.
     static func fromOKLCH(l: Double, c: Double, h: Double, a: Double = 1) -> RGBA {
+        if l <= 0 { return RGBA(r: 0, g: 0, b: 0, a: a).clamped }
+        if l >= 1 { return RGBA(r: 1, g: 1, b: 1, a: a).clamped }
+        // No sRGB color reaches a chroma of 0.4 (the most is about 0.32).
+        let c = min(max(c, 0), 0.4)
+        // Clipping is fine when it barely moves the color. Without this, rounded values such as our own
+        // OKLCH text for pure blue land just outside sRGB and come back visibly duller.
+        let clipped = unclampedOKLCH(l: l, c: c, h: h, a: a).clamped
+        let (cl, cc, ch) = clipped.oklchValues
+        let moved = sqrt(max(0, pow(cl - l, 2) + cc * cc + c * c - 2 * cc * c * cos((ch - h) * .pi / 180)))
+        if moved < 0.002 { return clipped }
+        var low = 0.0, high = c
+        for _ in 0..<20 {
+            let middle = (low + high) / 2
+            let color = unclampedOKLCH(l: l, c: middle, h: h, a: 1)
+            if color == color.clamped { low = middle } else { high = middle }
+        }
+        return unclampedOKLCH(l: l, c: low, h: h, a: a).clamped
+    }
+
+    private static func unclampedOKLCH(l: Double, c: Double, h: Double, a: Double) -> RGBA {
         let hr = h * .pi / 180
         let (L, A, B) = (l, c * cos(hr), c * sin(hr))
         let l_ = L + 0.3963377774 * A + 0.2158037573 * B
@@ -107,7 +132,7 @@ struct RGBA: Equatable {
         let r = 4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc
         let g = -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc
         let b = -0.0041960863 * lc - 0.7034186147 * mc + 1.7076147010 * sc
-        return RGBA(r: gamma(r), g: gamma(g), b: gamma(b), a: a).clamped
+        return RGBA(r: gamma(r), g: gamma(g), b: gamma(b), a: a)
     }
 
     private static func gamma(_ x: Double) -> Double { x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055 }
