@@ -269,6 +269,72 @@ do {
     check("workspace undo goes back", session.current == first)
 }
 
+// MARK: QR, tables, icons, contrast, splitting
+do {
+    let home = f("more")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+
+    let code = QRCodeTool.make("https://example.com/toolshed", correction: "M")!
+    let cg = code.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+    check("reads back a QR code", try ReadQRTool.codes(in: cg) == ["https://example.com/toolshed"])
+    check("only web links open", ReadQRTool.webLink("https://example.com") != nil && ReadQRTool.webLink("file:///etc/hosts") == nil)
+
+    check("black on white is 21 to 1", abs(ColorContrastTool.ratio(.black, .white) - 21) < 0.01)
+    check("a color on itself is 1 to 1", abs(ColorContrastTool.ratio(.red, .red) - 1) < 0.01)
+
+    // A ruled table of three rows.
+    let sheet = home.appendingPathComponent("table.pdf")
+    var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+    let ctx = CGContext(sheet as CFURL, mediaBox: &box, nil)!
+    ctx.beginPDFPage(nil)
+    let rows = [["Item", "Quantity", "Price"], ["Apples", "12", "3.50"], ["Bananas", "7", "2.25"]]
+    for y in 0...3 { ctx.move(to: CGPoint(x: 80, y: 660 - y * 40)); ctx.addLine(to: CGPoint(x: 530, y: 660 - y * 40)) }
+    for x in 0...3 { ctx.move(to: CGPoint(x: 80 + x * 150, y: 660)); ctx.addLine(to: CGPoint(x: 80 + x * 150, y: 540)) }
+    ctx.strokePath()
+    for (r, row) in rows.enumerated() {
+        for (c, cell) in row.enumerated() {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: cell, attributes: [.font: NSFont.systemFont(ofSize: 18)]))
+            ctx.textPosition = CGPoint(x: 92 + c * 150, y: 634 - r * 40)
+            CTLineDraw(line, ctx)
+        }
+    }
+    ctx.endPDFPage()
+    ctx.closePDF()
+    do {
+        let csv = try String(contentsOf: try await PDFToCSVTool.export(sheet), encoding: .utf8)
+        check("pdf table becomes csv rows", csv.contains("Item,Quantity,Price") && csv.contains("Bananas,7,2.25"), csv)
+    } catch { check("pdf table becomes csv rows", false, error.localizedDescription) }
+    check("csv quotes commas and defuses formulas", PDFToCSVTool.csv([["a,b", "=1+1", "-5"]]) == "\"a,b\",'=1+1,-5\r\n")
+
+    let pic = home.appendingPathComponent("logo.png")
+    try FileManager.default.copyItem(at: f("test.png"), to: pic)
+    let icons = try await AppIconTool.make(pic, rounded: true, background: .white)
+    let all = ["AppIcon.icns", "favicon.ico", "apple-touch-icon.png", "icon-512.png", "AppIcon.appiconset/Contents.json",
+               "AppIcon.appiconset/icon_512x512@2x.png", "AppIcon.appiconset/ios_1024.png"]
+    check("app icons are all written", all.allSatisfy { exists(icons.appendingPathComponent($0)) })
+    let mac = try ImageFile.load(icons.appendingPathComponent("AppIcon.appiconset/icon_512x512@2x.png"))
+    check("mac icon has see-through corners", mac.width == 1024 && NSBitmapImageRep(cgImage: mac).colorAt(x: 2, y: 2)?.alphaComponent == 0)
+
+    let stamped = try WatermarkPDFTool.apply(sheet, spec: WatermarkSpec(text: "DRAFT", logo: nil, position: .diagonal, size: 0.5, opacity: 0.3, dark: true))
+    check("watermarks every page", PDFDocument(url: stamped)?.string?.contains("DRAFT") == true)
+
+    if hasFFmpeg {
+        let tone = home.appendingPathComponent("tone.wav")
+        try await FFmpeg.run(["-f", "lavfi", "-i", "sine=d=3", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-f", "lavfi", "-i", "sine=d=3",
+                              "-filter_complex", "[1:a]atrim=duration=2[gap];[0:a][gap][2:a]concat=n=3:v=0:a=1", tone.path])
+        let halves = try await SplitMediaTool.split(tone, mode: .parts, parts: 4, minutes: 1)
+        check("splits into equal parts", try FileManager.default.contentsOfDirectory(atPath: halves.path).count == 4)
+        // One keyframe in the whole clip, so copying couldn't cut it.
+        let film = home.appendingPathComponent("film.mp4")
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc=d=6", "-c:v", "libx264", "-pix_fmt", "yuv420p", film.path])
+        let cut = try await SplitMediaTool.split(film, mode: .parts, parts: 2, minutes: 1)
+        let second = await FFmpeg.duration(cut.appendingPathComponent("film part 2.mp4"))
+        check("video parts don't repeat footage", abs(second - 3) < 0.2, "\(second)")
+        let middles = try await SplitMediaTool.silences(tone)
+        check("finds the pause", middles.count == 1 && abs(middles[0] - 4) < 0.3, "\(middles)")
+    }
+}
+
 // MARK: Recipes
 do {
     let home = f("recipes")

@@ -20,7 +20,7 @@ enum WorkspaceKind: String, CaseIterable, Identifiable {
     /// The tools offered as edits, by catalog id.
     var tools: [String] {
         switch self {
-        case .pdf: ["organize-pdf", "sign-pdf", "fill-forms", "redact-pdf", "crop-pdf", "page-numbers",
+        case .pdf: ["organize-pdf", "sign-pdf", "fill-forms", "redact-pdf", "crop-pdf", "page-numbers", "watermark-pdf",
                     "merge-pdfs", "ocr-pdf", "compress-pdf", "add-password"]
         case .video: ["trim-video", "crop-rotate-video", "change-speed", "resize-video", "mute-video",
                       "replace-audio", "add-subtitles", "stabilize-video", "reverse-video", "compress-video", "convert-video"]
