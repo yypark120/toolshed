@@ -267,6 +267,8 @@ do {
     check("workspace saves beside, never over", exists(out) && out.lastPathComponent.hasSuffix(" edited.pdf") && !session.unsaved && exists(one))
     session.undo()
     check("workspace undo goes back", session.current == first)
+    session.redo()
+    check("workspace redo brings it back", session.current != first && session.canUndo && !session.canRedo)
 }
 
 // MARK: QR, tables, icons, contrast, splitting

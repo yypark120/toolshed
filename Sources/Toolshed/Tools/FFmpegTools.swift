@@ -204,7 +204,7 @@ struct PlayerView: NSViewRepresentable {
         let view = AVPlayerView()
         view.player = player
         view.controlsStyle = compact ? .inline : .floating
-        view.showsFrameSteppingButtons = true
+        view.showsFrameSteppingButtons = !compact
         view.videoGravity = .resizeAspect
         return view
     }
@@ -231,7 +231,7 @@ struct TrimTool: View {
     private var trimPlayer: some View {
         VStack(spacing: 10) {
             PlayerView(player: player, compact: kind == .audio)
-                .frame(maxHeight: kind == .video ? .infinity : 60)
+                .frame(maxHeight: kind == .video ? .infinity : 44)
                 .clipShape(.rect(cornerRadius: 12))
                 .onDisappear { player.pause() }
             HStack {

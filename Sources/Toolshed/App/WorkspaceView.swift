@@ -8,6 +8,8 @@ struct WorkspaceView: View {
     @State private var tool: String
     @State private var saved: URL?
     @State private var error: String?
+    /// How often each tool has been picked, so only the one just picked bounces.
+    @State private var picks: [String: Int] = [:]
 
     init(kind: WorkspaceKind) {
         self.kind = kind
@@ -30,39 +32,46 @@ struct WorkspaceView: View {
                 .focusedSceneValue(\.chooseFiles, choose)
             }
         }
-        .navigationTitle("\(kind.title) Workspace")
-        .navigationSubtitle(session?.original.lastPathComponent ?? kind.summary)
+        // Like a document window: the file is the title.
+        .navigationTitle(session?.original.lastPathComponent ?? "\(kind.title) Workspace")
+        .navigationSubtitle(subtitle)
         .toolbar {
             if let session {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Undo Edit", systemImage: "arrow.uturn.backward") { saved = nil; store.sessions[kind]?.undo() }
-                        .disabled(!session.canUndo).help("Go back to the file before the last edit")
+                        .disabled(!session.canUndo).help("Undo the last edit (⌘Z)")
+                    Button("Redo Edit", systemImage: "arrow.uturn.forward") { saved = nil; store.sessions[kind]?.redo() }
+                        .disabled(!session.canRedo).help("Redo the edit (⇧⌘Z)")
+                }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
                     Button("Close File", systemImage: "xmark") { saved = nil; store.close(kind) }
                         .help("Close this file")
-                    Button("Save", systemImage: "square.and.arrow.down", action: save)
+                }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Save", action: save)
+                        .buttonStyle(.glassProminent)
                         .keyboardShortcut("s", modifiers: .command)
                         .disabled(!session.unsaved).help("Save the edited file next to the original (⌘S)")
                 }
             }
         }
+        .onAppear { store.active = kind }
+        .onDisappear { if store.active == kind { store.active = nil } }
+        .onChange(of: session?.current) { if session?.unsaved == true { saved = nil } }
+    }
+
+    private var subtitle: String {
+        guard let session else { return kind.summary }
+        let name = "\(kind.title) Workspace"
+        return session.unsaved ? "\(name) — Edited" : name
     }
 
     private func editor(_ session: WorkspaceSession) -> some View {
         VStack(spacing: 0) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(kind.tools.compactMap(model.catalog.tool(id:))) { item in
-                        Toggle(isOn: Binding(get: { tool == item.id }, set: { if $0 { tool = item.id } })) {
-                            Label(item.name, systemImage: item.symbol)
-                        }
-                        .toggleStyle(.button)
-                        .help(item.summary)
-                    }
-                }
-                .padding(.horizontal, 16).padding(.vertical, 8)
-            }
-            .scrollIndicators(.never)
-            status(session)
+            toolStrip
+            status
             Divider()
             // A new identity for each tool and version, so the tool starts on the current file.
             if let view = ToolRegistry.view(for: tool, files: [session.current]) {
@@ -77,24 +86,58 @@ struct WorkspaceView: View {
         }
     }
 
-    @ViewBuilder private func status(_ session: WorkspaceSession) -> some View {
-        let edits = session.versions.count - 1
-        HStack(spacing: 8) {
-            if let saved {
-                Label("Saved \(saved.lastPathComponent)", systemImage: "checkmark.circle.fill")
-                    .lineLimit(1).truncationMode(.middle)
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) }
-            } else if let error {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-            } else {
-                Text(edits == 0 ? "Each tool’s button applies its edit here. Save writes the result."
-                     : "\(edits) edit\(edits == 1 ? "" : "s") applied\(session.unsaved ? ", not saved yet" : "")")
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
+    /// Icon over name, centered; scrolls sideways only when the window is too narrow for all of them.
+    private var toolStrip: some View {
+        ViewThatFits(in: .horizontal) {
+            toolButtons(roomy: true)
+            toolButtons(roomy: false)
+            ScrollView(.horizontal) { toolButtons(roomy: false) }
         }
-        .font(.callout)
-        .padding(.horizontal, 16).padding(.bottom, 6)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func toolButtons(roomy: Bool) -> some View {
+        HStack(spacing: roomy ? 2 : 0) {
+            ForEach(kind.tools.compactMap(model.catalog.tool(id:))) { item in
+                let selected = tool == item.id
+                Button { tool = item.id; picks[item.id, default: 0] += 1 } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: item.symbol).font(.system(size: 17))
+                            .frame(height: 22)
+                            .symbolEffect(.bounce, value: picks[item.id])
+                        Text(kind.shortName(item.id) ?? item.name).font(.caption).lineLimit(1).fixedSize()
+                    }
+                    .frame(minWidth: roomy ? 50 : 40)
+                    .padding(.horizontal, roomy ? 6 : 2).padding(.vertical, 6)
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    .background(selected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("\(item.name): \(item.summary)")
+                .accessibilityLabel(item.name)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, roomy ? 10 : 4)
+    }
+
+    /// Only takes room when there is something to say.
+    @ViewBuilder private var status: some View {
+        if saved != nil || error != nil {
+            HStack(spacing: 8) {
+                if let saved {
+                    Label("Saved \(saved.lastPathComponent)", systemImage: "checkmark.circle.fill")
+                        .lineLimit(1).truncationMode(.middle)
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) }
+                } else if let error {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 16).padding(.bottom, 6)
+        }
     }
 
     private func choose() {

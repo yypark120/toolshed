@@ -31,7 +31,7 @@ struct ToolshedApp: App {
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") { AppDelegate.undo() }
                     .keyboardShortcut("z", modifiers: .command)
-                Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+                Button("Redo") { AppDelegate.redo() }
                     .keyboardShortcut("z", modifiers: [.command, .shift])
             }
             CommandGroup(after: .newItem) {
@@ -79,11 +79,22 @@ private struct OpenFilesButton: View {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    @MainActor static func undo() {
+    /// The main window with no sheet or text field in the way, where ⌘Z means the page's own undo.
+    @MainActor private static var onPage: Bool {
         let window = NSApp.keyWindow
-        let onMain = window?.identifier?.rawValue.hasPrefix("main") == true && window?.attachedSheet == nil
-        if onMain, !(window?.firstResponder is NSText), SaveUndo.shared.undo() { return }
+        return window?.identifier?.rawValue.hasPrefix("main") == true && window?.attachedSheet == nil
+            && !(window?.firstResponder is NSText)
+    }
+
+    @MainActor static func undo() {
+        // In a workspace ⌘Z is about its edits only, so it can't throw away a file saved from it.
+        if onPage, WorkspaceStore.shared.step(redo: false) || SaveUndo.shared.undo() { return }
         NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+    }
+
+    @MainActor static func redo() {
+        if onPage, WorkspaceStore.shared.step(redo: true) { return }
+        NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

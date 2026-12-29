@@ -30,7 +30,7 @@ On a tool page, ⌘O chooses files, ⌘Return runs the main action (except actio
 
 ## Workspaces
 
-The PDF, Video and Audio cards on the home screen open one file for several edits in a row. Pick a tool from the strip, apply it with its button, then pick the next. Edits are made on a temporary copy. Save (⌘S) writes the result as “name edited” next to the original, or to your default save folder.
+The PDF, Video and Audio cards on the home screen open one file for several edits in a row. Pick a tool from the strip, apply it with its button, then pick the next. Edits are made on a temporary copy. ⌘Z and ⇧⌘Z undo and redo edits. Save (⌘S) writes the result as “name edited” next to the original, or to your default save folder.
 
 ## Recipes
 

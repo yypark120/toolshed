@@ -28,6 +28,17 @@ enum WorkspaceKind: String, CaseIterable, Identifiable {
         }
     }
 
+    /// A tool's name in the strip, where the workspace already says what kind of file it is.
+    func shortName(_ id: String) -> String? {
+        ["organize-pdf": "Organize", "sign-pdf": "Sign", "fill-forms": "Forms", "redact-pdf": "Redact", "crop-pdf": "Crop",
+         "page-numbers": "Numbers", "watermark-pdf": "Watermark", "merge-pdfs": "Merge", "ocr-pdf": "Text",
+         "compress-pdf": "Compress", "add-password": "Password", "trim-video": "Trim", "crop-rotate-video": "Crop",
+         "change-speed": "Speed", "resize-video": "Resize", "mute-video": "Mute", "replace-audio": "Soundtrack",
+         "add-subtitles": "Subtitles", "stabilize-video": "Stabilize", "reverse-video": "Reverse",
+         "compress-video": "Compress", "convert-video": "Convert", "trim-audio": "Trim", "clean-audio": "Clean Up",
+         "even-loudness": "Loudness", "merge-audio": "Merge", "convert-audio": "Convert"][id]
+    }
+
     func accepts(_ url: URL) -> Bool { UTType(filenameExtension: url.pathExtension)?.conforms(to: type) == true }
 
     /// The id its page has in the navigation path.
@@ -53,11 +64,14 @@ enum WorkspaceFiles {
 struct WorkspaceSession: Equatable {
     let original: URL
     private(set) var versions: [URL]
+    /// Edits taken back, newest last, until a new edit replaces them.
+    private var undone: [URL] = []
     /// The version last written out by Save.
     private(set) var savedVersion: URL?
 
     var current: URL { versions[versions.count - 1] }
     var canUndo: Bool { versions.count > 1 }
+    var canRedo: Bool { !undone.isEmpty }
     var unsaved: Bool { canUndo && savedVersion != current }
 
     init(opening original: URL) throws {
@@ -78,6 +92,7 @@ struct WorkspaceSession: Equatable {
         let folder = WorkspaceFiles.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let next = folder.appendingPathComponent(original.deletingPathExtension().lastPathComponent)
             .appendingPathExtension(made.pathExtension)
+        undone = []
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try FileManager.default.moveItem(at: made, to: next)
@@ -85,7 +100,8 @@ struct WorkspaceSession: Equatable {
         } catch { versions.append(made) }
     }
 
-    mutating func undo() { if canUndo { versions.removeLast() } }
+    mutating func undo() { if canUndo { undone.append(versions.removeLast()) } }
+    mutating func redo() { if let next = undone.popLast() { versions.append(next) } }
 
     /// Writes the current version into `folder`, never over anything.
     mutating func save(into folder: URL) throws -> URL {
@@ -103,6 +119,15 @@ final class WorkspaceStore {
     static let shared = WorkspaceStore()
     var sessions: [WorkspaceKind: WorkspaceSession] = [:]
     private(set) var error: String?
+    /// The workspace on screen, which ⌘Z belongs to.
+    var active: WorkspaceKind?
+
+    /// Undoes or redoes an edit in the workspace on screen. False when none is open on a file.
+    func step(redo: Bool) -> Bool {
+        guard let active, sessions[active] != nil else { return false }
+        if redo { sessions[active]?.redo() } else { sessions[active]?.undo() }
+        return true
+    }
 
     private init() {
         // Copies left by the last run.
