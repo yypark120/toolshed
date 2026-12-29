@@ -30,7 +30,7 @@ Swipe with two fingers, or press ⌘[ and ⌘], to go back and forward between p
 
 ## Workspaces
 
-The PDF, Video and Audio cards on the home screen open one file for several edits in a row. Pick a tool from the strip, apply it with its button, then pick the next. Edits are made on a temporary copy. ⌘Z and ⇧⌘Z undo and redo edits. Save (⌘S) writes the result as “name edited” next to the original, or to your default save folder.
+The PDF, Video and Audio cards on the home screen open one file for several edits in a row. The strip lists the tools that take that kind of file. Pick one, apply it with its button, then pick the next. Something of another kind, such as frames, a GIF or a transcript, is saved next to the original, or to your default save folder, and leaves the file you are editing as it was. Edits are made on a temporary copy. ⌘Z and ⇧⌘Z undo and redo edits. Save (⌘S) writes the result as “name edited” next to the original, or to your default save folder.
 
 ## Recipes
 

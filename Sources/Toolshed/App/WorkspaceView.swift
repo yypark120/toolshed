@@ -8,6 +8,8 @@ struct WorkspaceView: View {
     @State private var tool: String
     @State private var saved: URL?
     @State private var error: String?
+    /// Counts exports, so the tool starts over on the file being edited once its result is saved elsewhere.
+    @State private var exports = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered: String?
     /// How often each tool has been picked, so only the one just picked bounces.
@@ -83,30 +85,35 @@ struct WorkspaceView: View {
             Divider()
             // A new identity for each tool and version, so the tool starts on the current file.
             if let view = ToolRegistry.view(for: tool, files: [session.current]) {
-                view.id("\(tool)|\(session.current.path)")
+                view.id("\(tool)|\(session.current.path)|\(exports)")
                     .environment(\.toolName, model.catalog.tool(id: tool)?.name ?? "")
-                    .environment(\.madeFile) { made in
-                        saved = nil
-                        store.sessions[kind]?.apply(made)
-                    }
+                    .environment(\.madeFile) { made in take(made, from: session) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
 
-    /// Icon over name, centered; scrolls sideways only when the window is too narrow for all of them.
-    private var toolStrip: some View {
-        ViewThatFits(in: .horizontal) {
-            toolButtons(roomy: true)
-            toolButtons(roomy: false)
-            ScrollView(.horizontal) { toolButtons(roomy: false) }
+    /// A file of the workspace's own kind is the next version to edit. Anything else is saved right away.
+    private func take(_ made: URL, from session: WorkspaceSession) {
+        saved = nil; error = nil
+        var isFolder: ObjCBool = false
+        _ = FileManager.default.fileExists(atPath: made.path, isDirectory: &isFolder)
+        if !isFolder.boolValue, kind.accepts(made) {
+            store.sessions[kind]?.apply(made)
+            return
         }
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity)
+        do {
+            let folder = SaveLocation.folder(for: SaveLocation.defaultChoice, home: session.original.deletingLastPathComponent())
+            guard let out = try WorkspaceSession.export(made, into: folder) else { return }
+            SaveUndo.shared.record([out])
+            saved = out
+            exports += 1
+        } catch { self.error = error.localizedDescription }
     }
 
-    private func toolButtons(roomy: Bool) -> some View {
-        HStack(spacing: roomy ? 2 : 0) {
+    /// Icon over name, centered, on as many rows as the window needs.
+    private var toolStrip: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 66, maximum: 76), spacing: 2)], spacing: 2) {
             ForEach(kind.tools.compactMap(model.catalog.tool(id:))) { item in
                 let selected = tool == item.id
                 Button { tool = item.id; picks[item.id, default: 0] += 1 } label: {
@@ -116,8 +123,8 @@ struct WorkspaceView: View {
                             .symbolEffect(.bounce, value: picks[item.id])
                         Text(kind.shortName(item.id) ?? item.name).font(.caption).lineLimit(1).fixedSize()
                     }
-                    .frame(minWidth: roomy ? 50 : 40)
-                    .padding(.horizontal, roomy ? 6 : 2).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 5)
                     .foregroundStyle(selected ? Color.app : Color.secondary)
                     .background(selected ? AnyShapeStyle(.quaternary) : hovered == item.id ? AnyShapeStyle(Color.primary.opacity(0.06)) : AnyShapeStyle(.clear),
                                 in: .rect(cornerRadius: 10))
@@ -132,7 +139,8 @@ struct WorkspaceView: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(.horizontal, roomy ? 10 : 4)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
     }
 
     /// Only takes room when there is something to say.
