@@ -57,11 +57,11 @@ struct Sidebar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // While a tool page is open, no row shows as selected. Clicking the row you came from
-        // is then a real selection change, which takes you back to it (a re-click on an
-        // already-selected row reports nothing).
+        // While a tool page is open, its Recent or Pinned row is the selected one. Clicking the
+        // section you came from is then a real selection change, which takes you back to it (a
+        // re-click on an already-selected row reports nothing).
         let selection = Binding<SidebarItem?>(
-            get: { model.path.isEmpty ? model.sidebar : nil },
+            get: { model.currentRow },
             set: { if let item = $0 { model.sidebarClicked(item) } })
         List(selection: selection) {
             row("All Tools", "square.grid.2x2", .home)
@@ -104,7 +104,7 @@ struct Sidebar: View {
     }
 
     private func row(_ title: String, _ symbol: String, _ item: SidebarItem) -> some View {
-        SidebarRow(title: title, symbol: symbol, selected: model.path.isEmpty && model.sidebar == item)
+        SidebarRow(title: title, symbol: symbol, selected: model.currentRow == item)
             .tag(item)
     }
 }

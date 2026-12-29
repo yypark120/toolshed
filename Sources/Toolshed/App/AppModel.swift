@@ -37,6 +37,15 @@ final class AppModel {
         // Fewer files can mean fewer results than the highlighted row.
         didSet { highlighted = 0 }
     }
+    /// The Recent or Pinned row last clicked, so a tool listed in both highlights where you chose it.
+    private(set) var clickedRow: SidebarItem?
+    /// The sidebar row for what the window shows: the open tool's, or the section you're in.
+    var currentRow: SidebarItem? {
+        guard let id = path.last else { return sidebar }
+        if clickedRow == .pinned(id), pinnedIDs.contains(id) { return clickedRow }
+        if recentIDs.contains(id) { return .recent(id) }
+        return pinnedIDs.contains(id) ? .pinned(id) : nil
+    }
     /// Files waiting to be picked up by a tool page when it appears.
     var pendingFiles: [String: [URL]] = [:]
     /// Changes on every open so a tool page reloads even when it's already showing.
@@ -212,6 +221,7 @@ final class AppModel {
     func sidebarClicked(_ item: SidebarItem) {
         switch item {
         case .recent(let id), .pinned(let id):
+            clickedRow = item
             if let tool = catalog.tool(id: id) { open(tool) }
             return
         default: break
