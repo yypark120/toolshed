@@ -22,7 +22,11 @@ enum ToolRegistry {
         "capture-text": { _ in AnyView(CaptureTextTool()) },
         "translate": { _ in AnyView(TranslateTool()) },
         "text-to-speech": { _ in AnyView(TextToSpeechTool()) },
+        "annotate-image": { AnyView(AnnotateImageTool(files: $0)) },
+        "upscale-image": { AnyView(UpscaleImageTool(files: $0)) },
+        "merge-audio": { AnyView(MergeAudioTool(files: $0)) },
         // Docs
+        "compare-pdfs": { AnyView(ComparePDFsTool(files: $0)) },
         "merge-pdfs": { AnyView(MergePDFsTool(files: $0)) },
         "images-to-pdf": { AnyView(ImagesToPDFTool(files: $0)) },
         "pdf-to-images": { AnyView(PDFToImagesTool(files: $0)) },

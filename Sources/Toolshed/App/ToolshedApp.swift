@@ -107,6 +107,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SelfTest.runIfRequested()
     }
 
+    /// Workspace edits live in temporary copies, so quitting with some unsaved asks first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let unsaved = WorkspaceStore.shared.sessions.values.filter(\.unsaved).map(\.original.lastPathComponent)
+        guard !unsaved.isEmpty else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit and discard unsaved edits?"
+        alert.informativeText = "Not saved: \(unsaved.sorted().joined(separator: ", ")). The original files are unchanged."
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         ControlState.publish(keepAwake: false)
     }

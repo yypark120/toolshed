@@ -59,8 +59,11 @@ struct PDFKitView: NSViewRepresentable {
 /// The chosen PDF, in the inspector of the interactive PDF tools.
 struct PDFPickerHeader: View {
     @Binding var url: URL?
+    @Environment(\.madeFile) private var inWorkspace
+
     var body: some View {
-        ChosenItem(url: url, prompt: "No PDF chosen") { Self.choose(&url) }
+        // A workspace has one file, named in its title bar.
+        if inWorkspace == nil { ChosenItem(url: url, prompt: "No PDF chosen") { Self.choose(&url) } }
     }
 
     static func choose(_ url: inout URL?) {

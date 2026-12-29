@@ -26,7 +26,8 @@ struct ContentView: View {
                     }
                 }
                 .navigationDestination(for: String.self) { id in
-                    if let tool = model.catalog.tool(id: id) { ToolPage(tool: tool).id(model.pageToken) }
+                    if let kind = WorkspaceKind(pageID: id) { WorkspaceView(kind: kind).id(kind) }
+                    else if let tool = model.catalog.tool(id: id) { ToolPage(tool: tool).id(model.pageToken) }
                 }
             }
         }

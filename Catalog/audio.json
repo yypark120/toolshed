@@ -139,6 +139,7 @@
         "fix volume that jumps up and down",
         "boost the volume of a video"
       ]
-    }
+    },
+    {"id": "merge-audio", "name": "Merge Audio", "symbol": "arrow.triangle.merge", "summary": "Join several recordings into one audio file.", "accepts": ["public.audio"], "keywords": ["merge", "join", "combine", "concatenate", "append"], "objects": ["audio", "recording", "song", "mp3", "podcast"], "excludes": ["pdf", "image", "video"], "phrases": ["merge audio files", "join two recordings", "combine mp3 files into one", "stitch audio clips together", "append one recording to another"]}
   ]
 }

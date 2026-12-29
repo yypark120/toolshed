@@ -42,6 +42,7 @@ struct FileBatchView<Options: View>: View {
     @State private var selectedInput: URL?
     @State private var selectedOutput: URL?
     @Environment(\.toolName) private var toolName
+    @Environment(\.madeFile) private var madeFile
     /// Results moved to the Trash, with where each one went, so Put Back can return them.
     @State private var trashed: [(input: URL, saved: URL, inTrash: URL)] = []
     @State private var moveError: String?
@@ -504,6 +505,7 @@ struct FileBatchView<Options: View>: View {
             let failed = outputs.filter { if case .failure = $0.result { true } else { false } }.count
             JobActivity.end(tool: toolName, saved: successes, failed: failed - (stopped ? 1 : 0),
                             cancelled: stopped || Task.isCancelled, started: started)
+            if let out = successes.first { madeFile?(out) }
         }
         /// Runs one unit and moves its result to the chosen folder.
         func produce(_ input: URL, _ work: () async throws -> URL) async throws -> URL {
