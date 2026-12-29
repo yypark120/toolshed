@@ -17,10 +17,16 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 - **Spotlight:** every tool is a Spotlight *action* (an App Intent generated from the catalog by `Support/gen-intents.py`), which Spotlight lists above files. Tools are also indexed as content with their search phrases, and each use boosts that tool's ranking. The 10 most common tools are App Shortcuts ("Compress Video with Toolshed").
 - **Raycast:** an extension in `Raycast/` adds every tool as a Raycast command, with its catalog phrases as keywords, so "compress video" or "pdf to jpg" finds it from Raycast's main search. It also adds Browse Toolshed Tools (every tool by category) and Search Toolshed, which hands a query to Toolshed's own search. Setup is below.
 - **Links:** `toolshed://tool/<id>` opens a tool (ids are in `Catalog/*.json`), `toolshed://search?q=<text>` opens the search with that text typed, and `toolshed://category/<name>` opens a category. Any launcher or script that can open a URL can use these.
+- **Shortcuts:** file actions take files and return files, so they chain and work as Quick Actions: compress, convert and resize images, remove metadata or backgrounds, merge, split, extract, compress and OCR PDFs, compress video, extract audio, zip and unzip. Results are saved next to the originals unless "Save Next to Originals" is off.
+- **Open With and the Dock:** open files with Toolshed, or drop them on its Dock icon, to see the tools that fit them. It never becomes a default app.
+- **Share menu:** send files, images or a web link (to Web Page to PDF) from other apps. Image data with no file behind it is saved to Downloads first. If Toolshed isn't listed, turn it on in System Settings → General → Login Items & Extensions → Sharing.
+- **Control Center and widgets:** controls for Keep Awake, Record Screen and the last tool you used, and a Toolshed widget with recent tools. Pressing one brings Toolshed forward.
 - **Finder:** right-click files → Quick Actions/Services → "Compress with Toolshed", "Remove Background with Toolshed", "Open in Toolshed" and more (declared under `NSServices` in `Support/Info.plist`).
 - **AI agents (MCP) and terminal:** `Toolshed --mcp` lets an agent run file tools itself, and the `toolshed` command runs them from a shell; see below.
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
+
+On a tool page, Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash, leaving originals and anything changed since.
 
 Long jobs show progress and can be cancelled; each tool remembers its last settings. Media tools show a Before & after preview (video and audio play, GIFs animate, PDFs and folders show thumbnails); Blur Faces previews live, with soft-edged ovals.
 
