@@ -919,7 +919,7 @@ struct DownloadVideoTool: View {
                 }
                 if !saved.isEmpty {
                     GlassPanel(title: "Saved") {
-                        MediaPreview(url: saved[0])
+                        MediaPreview(url: saved[0], isResult: true)
                         ForEach($saved, id: \.self) { $url in SavedFileRow(url: $url) }
                     }
                 }

@@ -520,6 +520,8 @@ struct RecordAudioTool: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if let file = model.lastFile, !model.isRecording {
+                    Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        .draggable(file).quickLookable(file, priority: 1)
                     Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
                 }
             }
@@ -671,6 +673,8 @@ struct RecordScreenTool: View {
                 }
                 Spacer()
                 if let file = model.lastFile, !model.recording {
+                    Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        .draggable(file).quickLookable(file, priority: 1)
                     Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
                 }
                 Button(model.recording ? "Stop Recording" : "Start Recording") {
