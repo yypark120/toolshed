@@ -25,13 +25,18 @@ struct WorkspaceView: View {
             if let session {
                 editor(session)
             } else {
-                EmptyStage(title: "Drop \(kind == .audio ? "an Audio File" : "a \(kind.title)\(kind == .video ? "" : " File")") Here",
-                           symbol: kind.symbol, message: store.error ?? "Edits happen on a copy. Your original stays as it is.") {
-                    Button("Choose File…", action: choose).buttonStyle(.glassProminent)
+                VStack(spacing: 0) {
+                    toolStrip
+                    Divider()
+                    EmptyStage(title: "Drop \(kind == .audio ? "an Audio File" : "a \(kind.title)\(kind == .video ? "" : " File")") Here",
+                               symbol: model.catalog.tool(id: tool)?.symbol ?? kind.symbol,
+                               message: store.error ?? "\(model.catalog.tool(id: tool)?.summary ?? kind.summary)\nEdits happen on a copy. Your original stays as it is.") {
+                        Button("Choose File…", action: choose).buttonStyle(.glassProminent)
+                    }
+                    .contentShape(.rect)
+                    .dropFiles(isTargeted: { _ in }) { open($0) }
+                    .focusedSceneValue(\.chooseFiles, choose)
                 }
-                .contentShape(.rect)
-                .dropFiles(isTargeted: { _ in }) { open($0) }
-                .focusedSceneValue(\.chooseFiles, choose)
             }
         }
         // Like a document window: the file is the title.
@@ -114,7 +119,7 @@ struct WorkspaceView: View {
                     .frame(minWidth: roomy ? 50 : 40)
                     .padding(.horizontal, roomy ? 6 : 2).padding(.vertical, 6)
                     .foregroundStyle(selected ? Color.app : Color.secondary)
-                    .background(selected ? AnyShapeStyle(.quaternary) : hovered == item.id ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear),
+                    .background(selected ? AnyShapeStyle(.quaternary) : hovered == item.id ? AnyShapeStyle(Color.primary.opacity(0.06)) : AnyShapeStyle(.clear),
                                 in: .rect(cornerRadius: 10))
                     .contentShape(.rect)
                 }
@@ -200,10 +205,9 @@ private struct WorkspaceCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .background(.quinary, in: .rect(cornerRadius: 16))
-            .background(hovering ? Color.app.opacity(0.1) : .clear, in: .rect(cornerRadius: 16))
+            .background(hovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 16))
             .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(Color.app.opacity(targeted ? 1 : hovering ? 0.45 : 0), lineWidth: targeted ? 3 : 1)
+                if targeted { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.app, lineWidth: 3) }
             }
             .contentShape(.rect)
         }

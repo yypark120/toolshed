@@ -10,6 +10,18 @@ struct Recipe: Codable, Identifiable, Equatable {
     var steps: [Step] = []
     /// Files that appear in this folder are run through the recipe while Toolshed is open.
     var watchFolder: String?
+    /// Shown on the card. The example uses it to say how recipes work.
+    var note: String?
+
+    /// Ships with the app, to show what a recipe is. It can be edited or deleted like any other.
+    static var example: Recipe {
+        var resize = Step(.resizeImage), convert = Step(.convertImage)
+        resize.number = 2000
+        convert.choice = "JPG"
+        return Recipe(name: "Example: share photos", steps: [resize, convert, Step(.removeMetadata), Step(.zip)],
+                      note: "Drop photos on this card, or choose them with its Run button. Each step hands its result to the next, "
+                          + "and your originals stay as they are. Press Edit to change the steps.")
+    }
 
     struct Step: Codable, Identifiable, Equatable {
         var id = UUID()
@@ -292,6 +304,12 @@ final class RecipeStore {
     private init() {
         if let data = UserDefaults.standard.data(forKey: "recipes"),
            let saved = try? JSONDecoder().decode([Recipe].self, from: data) { recipes = saved }
+        // Added once, so deleting it is final.
+        if !UserDefaults.standard.bool(forKey: "recipeExampleAdded") {
+            UserDefaults.standard.set(true, forKey: "recipeExampleAdded")
+            recipes.append(.example)
+            UserDefaults.standard.set(try? JSONEncoder().encode(recipes), forKey: "recipes")
+        }
     }
 
     func save(_ recipe: Recipe) {
