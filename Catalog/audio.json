@@ -139,6 +139,97 @@
         "fix volume that jumps up and down",
         "boost the volume of a video"
       ]
+    },
+    {"id": "merge-audio", "name": "Merge Audio", "symbol": "arrow.triangle.merge", "summary": "Join several recordings into one audio file.", "accepts": ["public.audio"], "keywords": ["merge", "join", "combine", "concatenate", "append"], "objects": ["audio", "recording", "song", "mp3", "podcast"], "excludes": ["pdf", "image", "video"], "phrases": ["merge audio files", "join two recordings", "combine mp3 files into one", "stitch audio clips together", "append one recording to another"]},
+    {
+      "id": "bpm-finder",
+      "name": "BPM Finder",
+      "symbol": "metronome",
+      "summary": "Find the tempo and key of your tracks.",
+      "accepts": ["public.audio", "public.movie"],
+      "keywords": ["bpm", "tempo", "key", "camelot", "dj", "beat", "harmonic"],
+      "objects": ["song", "track", "music", "beat", "audio"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "find the bpm of a song",
+        "what tempo is this track",
+        "detect the key of a song",
+        "get camelot key for dj mixing",
+        "bpm and key analyzer",
+        "how fast is this beat"
+      ]
+    },
+    {
+      "id": "audio-quality",
+      "name": "Track Quality Check",
+      "symbol": "checkmark.seal",
+      "summary": "Check loudness, clipping and frequency range.",
+      "accepts": ["public.audio", "public.movie"],
+      "keywords": ["quality", "lufs", "clipping", "bitrate", "fake", "spectrum", "dj", "master"],
+      "objects": ["song", "track", "music", "master", "mp3", "audio"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "check the quality of a song",
+        "is this a fake 320 mp3",
+        "does my track clip",
+        "measure the lufs of a track",
+        "check my master before release",
+        "is this file good enough to play in a club"
+      ]
+    },
+    {
+      "id": "audio-tags",
+      "name": "Tag Editor",
+      "symbol": "tag",
+      "summary": "Edit artist, title, BPM, key and cover art on audio files.",
+      "accepts": ["public.audio"],
+      "keywords": ["tag", "tags", "metadata", "id3", "artist", "title", "album", "cover", "artwork"],
+      "objects": ["song", "track", "music", "mp3", "audio"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "edit mp3 tags",
+        "change the artist and title of a song",
+        "add cover art to a song",
+        "fix song metadata",
+        "edit id3 tags",
+        "rename the album of my tracks"
+      ]
+    },
+    {
+      "id": "tempo-pitch",
+      "name": "Tempo and Pitch",
+      "symbol": "gauge.with.dots.needle.67percent",
+      "summary": "Speed up, slow down or change the key of audio.",
+      "accepts": ["public.audio"],
+      "keywords": ["tempo", "pitch", "semitone", "transpose", "slow", "nightcore", "timestretch", "key"],
+      "objects": ["song", "track", "music", "beat", "audio"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "change the pitch of a song",
+        "slow down a song without changing pitch",
+        "change the key of a track",
+        "speed up music to a bpm",
+        "transpose a song down two semitones",
+        "make a slowed version of a song"
+      ]
+    },
+    {
+      "id": "loop-chopper",
+      "name": "Loop Chopper",
+      "symbol": "repeat",
+      "summary": "Cut a track into loops of 1, 2, 4, 8 or 16 bars.",
+      "accepts": ["public.audio"],
+      "keywords": ["loop", "loops", "sample", "bars", "chop", "slice", "producer"],
+      "objects": ["song", "track", "music", "beat", "audio", "sample"],
+      "excludes": ["pdf", "image"],
+      "phrases": [
+        "cut a song into loops",
+        "chop a beat into bars",
+        "make 4 bar loops",
+        "slice a track for sampling",
+        "extract loops from a song",
+        "split a beat by bpm"
+      ]
     }
   ]
 }

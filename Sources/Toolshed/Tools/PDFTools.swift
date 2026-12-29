@@ -189,23 +189,25 @@ struct ImagesToPDFTool: View {
     var body: some View {
         FileBatchView(accepted: [.image], mode: .combine, actionTitle: "Make PDF", files: $files, combine: { urls in
             // Not `offMain`: its detached task never sees Cancel, so pass that on by hand.
-            let job = Task.detached(priority: .userInitiated) {
-                let doc = PDFDocument()
-                for url in urls {
-                    try Task.checkCancellation()
-                    let cg = try ImageFile.load(url)
-                    let image = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
-                    guard let page = PDFPage(image: image) else { throw ToolError("Couldn't add \(url.lastPathComponent).") }
-                    doc.insert(page, at: doc.pageCount)
-                }
-                try Task.checkCancellation()
-                let name = urls.count == 1 ? urls[0].deletingPathExtension().lastPathComponent : "Images"
-                let out = OutputPath.named(name, in: urls[0].deletingLastPathComponent(), ext: "pdf")
-                try PDFFile.save(doc, to: out)
-                return out
-            }
+            let job = Task.detached(priority: .userInitiated) { try Self.make(urls) }
             return try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
         })
+    }
+
+    nonisolated static func make(_ urls: [URL]) throws -> URL {
+        let doc = PDFDocument()
+        for url in urls {
+            try Task.checkCancellation()
+            let cg = try ImageFile.load(url)
+            let image = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
+            guard let page = PDFPage(image: image) else { throw ToolError("Couldn't add \(url.lastPathComponent).") }
+            doc.insert(page, at: doc.pageCount)
+        }
+        try Task.checkCancellation()
+        let name = urls.count == 1 ? urls[0].deletingPathExtension().lastPathComponent : "Images"
+        let out = OutputPath.named(name, in: urls[0].deletingLastPathComponent(), ext: "pdf")
+        try PDFFile.save(doc, to: out)
+        return out
     }
 }
 
@@ -214,6 +216,22 @@ struct PDFToImagesTool: View {
     @AppStorage("PDFToImagesTool.format") private var format: ImageFormat = .png
     @AppStorage("PDFToImagesTool.dpi") private var dpi = 150.0
 
+    static func export(_ url: URL, format: ImageFormat, dpi: Double) async throws -> URL {
+        try await offMain {
+            let doc = try PDFFile.open(url)
+            let folder = try OutputPath.folder(beside: url, suffix: " pages")
+            let base = url.deletingPathExtension().lastPathComponent
+            for i in 0..<doc.pageCount {
+                guard let page = doc.page(at: i) else { continue }
+                let image = try Self.render(page, dpi: dpi)
+                let out = folder.appendingPathComponent("\(base) \(i + 1)")
+                    .appendingPathExtension(format.type.preferredFilenameExtension ?? "png")
+                try ImageFile.write(image, to: out, type: format.type, quality: 0.9)
+            }
+            return folder
+        }
+    }
+
     var body: some View {
         FileBatchView(accepted: [.pdf], actionTitle: "Export Pages", files: $files) {
             Picker("Format", selection: $format) {
@@ -221,19 +239,7 @@ struct PDFToImagesTool: View {
             }.pickerStyle(.segmented)
             Slider(value: $dpi, in: 72...300, step: 1) { Text("\(Int(dpi)) DPI") }
         } process: { [format, dpi] url in
-            try await offMain {
-                let doc = try PDFFile.open(url)
-                let folder = try OutputPath.folder(beside: url, suffix: " pages")
-                let base = url.deletingPathExtension().lastPathComponent
-                for i in 0..<doc.pageCount {
-                    guard let page = doc.page(at: i) else { continue }
-                    let image = try Self.render(page, dpi: dpi)
-                    let out = folder.appendingPathComponent("\(base) \(i + 1)")
-                        .appendingPathExtension(format.type.preferredFilenameExtension ?? "png")
-                    try ImageFile.write(image, to: out, type: format.type, quality: 0.9)
-                }
-                return folder
-            }
+            try await Self.export(url, format: format, dpi: dpi)
         }
     }
 
@@ -263,9 +269,14 @@ struct SplitPDFTool: View {
         let doc = try PDFFile.open(url)
         let folder = try OutputPath.folder(beside: url, suffix: " split")
         let base = url.deletingPathExtension().lastPathComponent
-        for (n, start) in stride(from: 0, to: doc.pageCount, by: every).enumerated() {
-            let part = (start..<min(start + every, doc.pageCount)).compactMap { doc.page(at: $0) }
-            try PDFFile.write(part, of: [doc], to: folder.appendingPathComponent("\(base) part \(n + 1).pdf"))
+        do {
+            for (n, start) in stride(from: 0, to: doc.pageCount, by: every).enumerated() {
+                let part = (start..<min(start + every, doc.pageCount)).compactMap { doc.page(at: $0) }
+                try PDFFile.write(part, of: [doc], to: folder.appendingPathComponent("\(base) part \(n + 1).pdf"))
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: folder) // ours, made above: don't leave half a split
+            throw error
         }
         return folder
     }

@@ -59,8 +59,11 @@ struct PDFKitView: NSViewRepresentable {
 /// The chosen PDF, in the inspector of the interactive PDF tools.
 struct PDFPickerHeader: View {
     @Binding var url: URL?
+    @Environment(\.madeFile) private var inWorkspace
+
     var body: some View {
-        ChosenItem(url: url, prompt: "No PDF chosen") { Self.choose(&url) }
+        // A workspace has one file, named in its title bar.
+        if inWorkspace == nil { ChosenItem(url: url, prompt: "No PDF chosen") { Self.choose(&url) } }
     }
 
     static func choose(_ url: inout URL?) {
@@ -101,9 +104,17 @@ struct PDFDropStage: View {
 // MARK: - Fill & flatten forms
 
 struct FillFormsTool: View {
+    @Environment(\.madeFile) private var madeFile
     @State var files: [URL]
     @State private var url: URL?
     @State private var doc: PDFDocument?
+
+    /// The file is open before the first frame, so the page never flashes an empty drop area.
+    init(files: [URL]) {
+        _files = State(initialValue: files)
+        _url = State(initialValue: files.first)
+        _doc = State(initialValue: files.first.flatMap { PDFDocument(url: $0) })
+    }
     @State private var message: String?
     @State private var saved: URL?
 
@@ -123,12 +134,12 @@ struct FillFormsTool: View {
             Text("Click a field to type. Checkboxes and menus work too.").font(.caption).foregroundStyle(.secondary)
             if let message { Text(message).foregroundStyle(.red) }
         } actions: {
-            Button("Save Flattened") { save(flatten: true) }.buttonStyle(.glassProminent).disabled(doc == nil)
+            Button(madeFile == nil ? "Save Flattened" : "Apply & Flatten") { save(flatten: true) }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(doc == nil)
                 .help("Bakes the answers into the page so they can't be edited")
-            Button("Save Copy") { save(flatten: false) }.disabled(doc == nil)
+            Button(madeFile == nil ? "Save Copy" : "Apply Answers") { save(flatten: false) }.disabled(doc == nil)
         }
         .onAppear { if url == nil { url = files.first } }
-        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; saved = nil; message = nil }
+        .onChange(of: url, initial: true) { if doc?.documentURL != url || url == nil { doc = url.flatMap { PDFDocument(url: $0) } }; saved = nil; message = nil }
     }
 
     private func save(flatten: Bool) {
@@ -192,6 +203,7 @@ final class ImageStampAnnotation: PDFAnnotation {
 }
 
 struct SignPDFTool: View {
+    @Environment(\.madeFile) private var madeFile
     @State var files: [URL]
     @State private var url: URL?
     @State private var doc: PDFDocument?
@@ -206,6 +218,12 @@ struct SignPDFTool: View {
     @State private var placed: [(PDFPage, PDFAnnotation)] = []
     @State private var message: String?
     @State private var saved: URL?
+
+    init(files: [URL]) {
+        _files = State(initialValue: files)
+        _url = State(initialValue: files.first)
+        _doc = State(initialValue: files.first.flatMap { PDFDocument(url: $0) })
+    }
 
     var body: some View {
         ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
@@ -241,7 +259,7 @@ struct SignPDFTool: View {
                                 .background(.white.opacity(0.9), in: .rect(cornerRadius: 8))
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 8)
-                                        .strokeBorder(style == option ? Color.accentColor : .clear, lineWidth: 2)
+                                        .strokeBorder(style == option ? Color.app : .clear, lineWidth: 2)
                                 }
                         }
                         .buttonStyle(.plain)
@@ -268,10 +286,10 @@ struct SignPDFTool: View {
             Button("Undo Placement") { undo() }.disabled(placed.isEmpty)
             if let message { Text(message).foregroundStyle(.red) }
         } actions: {
-            Button("Save Signed PDF") { save() }.buttonStyle(.glassProminent).disabled(placed.isEmpty)
+            Button(madeFile == nil ? "Save Signed PDF" : "Apply Signature") { save() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(placed.isEmpty)
         }
         .onAppear { if url == nil { url = files.first } }
-        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; placed = []; saved = nil; message = nil }
+        .onChange(of: url, initial: true) { if doc?.documentURL != url || url == nil { doc = url.flatMap { PDFDocument(url: $0) } }; placed = []; saved = nil; message = nil }
     }
 
     private func useDrawn() {
@@ -451,6 +469,7 @@ struct SignatureStrokes: View {
 // MARK: - Organize PDF
 
 struct OrganizePDFTool: View {
+    @Environment(\.madeFile) private var madeFile
     struct Item: Identifiable { let id = UUID(); let page: PDFPage; var rotation = 0 }
     @State var files: [URL]
     @State private var url: URL?
@@ -458,6 +477,19 @@ struct OrganizePDFTool: View {
     @State private var document: PDFDocument? // pages hold their document only weakly
     @State private var message: String?
     @State private var saved: URL?
+
+    init(files: [URL]) {
+        _files = State(initialValue: files)
+        _url = State(initialValue: files.first)
+        let doc = files.first.flatMap { PDFDocument(url: $0) }
+        _document = State(initialValue: doc)
+        _items = State(initialValue: Self.pages(of: doc))
+    }
+
+    private static func pages(of doc: PDFDocument?) -> [Item] {
+        guard let doc else { return [] }
+        return (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map { Item(page: $0) }
+    }
 
     var body: some View {
         ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
@@ -495,14 +527,14 @@ struct OrganizePDFTool: View {
             if !items.isEmpty { Text("\(items.count) page\(items.count == 1 ? "" : "s") · drag to reorder").foregroundStyle(.secondary) }
             if let message { Text(message).foregroundStyle(.red) }
         } actions: {
-            Button("Save Copy") { save() }.buttonStyle(.glassProminent).disabled(items.isEmpty)
+            Button(madeFile == nil ? "Save Copy" : "Apply Changes") { save() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(items.isEmpty)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {
             saved = nil; message = nil
-            guard let url, let doc = PDFDocument(url: url) else { items = []; document = nil; return }
-            document = doc
-            items = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map { Item(page: $0) }
+            if url != nil, document?.documentURL == url { return }
+            document = url.flatMap { PDFDocument(url: $0) }
+            items = Self.pages(of: document)
         }
     }
 
@@ -1006,7 +1038,7 @@ struct WebPageToPDFTool: View {
                 .font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red) }
         } actions: {
-            Button("Save as PDF") { Task { await run() } }.buttonStyle(.glassProminent)
+            Button("Save as PDF") { Task { await run() } }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
                 .disabled(running || link.isEmpty)
         }
         .onAppear {
@@ -1040,18 +1072,22 @@ struct MarkdownToPDFTool: View {
     @State var files: [URL]
     @AppStorage("MarkdownToPDFTool.style") private var style = "Clean"
 
+    static func make(_ url: URL, style: String) async throws -> URL {
+        let markdown = try String(contentsOf: url, encoding: .utf8)
+        let html = Markdown.html(markdown, title: url.deletingPathExtension().lastPathComponent, style: style)
+        let (data, _) = try await WebPDFRenderer().render(html: html, baseURL: url.deletingLastPathComponent(), paginate: true)
+        let out = OutputPath.beside(url, suffix: "", ext: "pdf")
+        try data.write(to: out)
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: ["md", "markdown"].compactMap { UTType(filenameExtension: $0) } + [.plainText],
                       actionTitle: "Make PDF", files: $files) {
             Picker("Style", selection: $style) { Text("Clean").tag("Clean"); Text("Serif").tag("Serif"); Text("GitHub").tag("GitHub") }
                 .pickerStyle(.segmented)
         } process: { [style] url in
-            let markdown = try String(contentsOf: url, encoding: .utf8)
-            let html = Markdown.html(markdown, title: url.deletingPathExtension().lastPathComponent, style: style)
-            let (data, _) = try await WebPDFRenderer().render(html: html, baseURL: url.deletingLastPathComponent(), paginate: true)
-            let out = OutputPath.beside(url, suffix: "", ext: "pdf")
-            try data.write(to: out)
-            return out
+            try await Self.make(url, style: style)
         }
     }
 }
@@ -1234,7 +1270,7 @@ struct ScanDocumentTool: View {
             }
         } actions: {
             // The import menu opens from this view, which has to be in the window.
-            Button("Scan…") { receiver.showImportMenu() }.buttonStyle(.glassProminent)
+            Button("Scan…") { receiver.showImportMenu() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
                 .background { ScanReceiver(receiver: receiver).frame(width: 1, height: 1) }
             if !pages.isEmpty {
                 Button("Save Searchable PDF") { save(searchable: true) }

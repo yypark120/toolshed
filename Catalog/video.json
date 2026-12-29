@@ -406,6 +406,7 @@
         "reverse a clip with the audio",
         "run a video in reverse"
       ]
-    }
+    },
+    {"id": "split-media", "name": "Split Audio or Video", "symbol": "square.split.2x1", "summary": "Cut a recording into equal parts, set lengths, or at the pauses.", "accepts": ["public.movie", "public.audio"], "keywords": ["split", "chop", "divide", "segments", "parts", "chapters", "silence"], "objects": ["video", "audio", "recording", "podcast", "clip"], "excludes": ["pdf", "image"], "phrases": ["split a video into parts", "cut a long recording into 10 minute chunks", "split audio at silences", "divide a podcast into segments", "break a video into smaller files"]}
   ]
 }

@@ -102,6 +102,7 @@ struct ConvertImagesTool: View {
                 try Self.convert(url, to: format, quality: quality, keepMetadata: keepMetadata)
             }
         }
+        .parallel()
     }
 }
 
@@ -135,6 +136,7 @@ struct CompressImagesTool: View {
                 try Self.compress(url, quality: quality, format: format, maxSide: limitSize ? Int(maxSide) : nil)
             }
         }
+        .parallel()
     }
 }
 
@@ -180,6 +182,7 @@ struct ResizeImagesTool: View {
                 try Self.resize(url, mode: mode, pixels: pixels, percent: percent)
             }
         }
+        .parallel()
     }
 
     nonisolated static func draw(_ image: CGImage, size: CGSize) throws -> CGImage {
@@ -208,20 +211,25 @@ struct RotateImagesTool: View {
     @State var files: [URL]
     @AppStorage("RotateImagesTool.turn") private var turn: Turn = .right
 
+    static func rotate(_ url: URL, turn: Turn) async throws -> URL {
+        try await offMain {
+            let ci = CIImage(cgImage: try ImageFile.load(url)).oriented(turn.orientation)
+            guard let cg = CIContext().createCGImage(ci, from: ci.extent) else { throw ToolError("Couldn't rotate.") }
+            let type = ImageFile.outputType(for: url)
+            let out = OutputPath.beside(url, suffix: " rotated", ext: type.preferredFilenameExtension)
+            try ImageFile.write(cg, to: out, type: type, quality: 0.92, metadata: ImageFile.metadata(url))
+            return out
+        }
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Rotate", files: $files) {
             Picker("Rotate", selection: $turn) { ForEach(Turn.allCases) { Text($0.rawValue).tag($0) } }
                 .pickerStyle(.menu)
         } process: { [turn] url in
-            try await offMain {
-                let ci = CIImage(cgImage: try ImageFile.load(url)).oriented(turn.orientation)
-                guard let cg = CIContext().createCGImage(ci, from: ci.extent) else { throw ToolError("Couldn't rotate.") }
-                let type = ImageFile.outputType(for: url)
-                let out = OutputPath.beside(url, suffix: " rotated", ext: type.preferredFilenameExtension)
-                try ImageFile.write(cg, to: out, type: type, quality: 0.92, metadata: ImageFile.metadata(url))
-                return out
-            }
+            try await Self.rotate(url, turn: turn)
         }
+        .parallel()
     }
 }
 
@@ -245,6 +253,7 @@ struct RemoveMetadataTool: View {
                 try Self.clean(url)
             }
         }
+        .parallel()
         .note("Saves a clean copy with no EXIF, GPS location, camera or date info. The original is untouched.")
     }
 }
@@ -313,6 +322,21 @@ struct BlurFacesTool: View {
         }
     }
 
+    static func hideFaces(_ url: URL, style: Style, strength: Double, feather: Double) async throws -> URL {
+        try await offMain {
+            let image = try ImageFile.load(url)
+            let faces = try Self.detectFaces(image)
+            guard !faces.isEmpty else { throw ToolError("No faces found.") }
+            guard let cg = Self.render(image, faces: faces, style: style, strength: strength, feather: feather) else {
+                throw ToolError("Couldn't render.")
+            }
+            let type = ImageFile.outputType(for: url)
+            let out = OutputPath.beside(url, suffix: " faces hidden", ext: type.preferredFilenameExtension)
+            try ImageFile.write(cg, to: out, type: type, quality: 0.92)
+            return out
+        }
+    }
+
     var body: some View {
             FileBatchView(accepted: [.image], actionTitle: "Hide Faces", files: $files, preview: .resultOnly) {
                 Picker("Style", selection: $style) { ForEach(Style.allCases, id: \.self) { Text($0.rawValue) } }
@@ -322,26 +346,18 @@ struct BlurFacesTool: View {
                 Text("The preview updates as you change these. Faces are covered with soft-edged ovals.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [style, strength, feather] url in
-                try await offMain {
-                    let image = try ImageFile.load(url)
-                    let faces = try Self.detectFaces(image)
-                    guard !faces.isEmpty else { throw ToolError("No faces found.") }
-                    guard let cg = Self.render(image, faces: faces, style: style, strength: strength, feather: feather) else {
-                        throw ToolError("Couldn't render.")
-                    }
-                    let type = ImageFile.outputType(for: url)
-                    let out = OutputPath.beside(url, suffix: " faces hidden", ext: type.preferredFilenameExtension)
-                    try ImageFile.write(cg, to: out, type: type, quality: 0.92)
-                    return out
-                }
-            }
-            .stage(key: "\(style)\(strength)\(feather)", source.map(facePreview))
+            try await Self.hideFaces(url, style: style, strength: strength, feather: feather)
+        }
+            .stage(key: "\(style)\(strength)\(feather)", files.isEmpty ? nil : Group {
+                // The face layout from the start, so the page doesn't swap layouts when the photo arrives.
+                if let source { facePreview(source).transition(.opacity) } else { Color.clear }
+            })
         // New image: scan, outline each face, then fade the effect in.
         .task(id: files.first) {
             guard let url = files.first, let image = try? await offMain({ try ImageFile.load(url, maxPixel: 1400) }) else {
                 source = nil; faces = []; phase = .idle; return
             }
-            source = image; faces = []; rendered = nil
+            withAnimation(motion(.easeOut(duration: 0.2))) { source = image }; faces = []; rendered = nil
             withAnimation(motion(.easeInOut(duration: 0.3))) { phase = .scanning }
             let found = (try? await offMain { try Self.detectFaces(image) }) ?? []
             try? await Task.sleep(for: .seconds(0.9))     // let the scan read as a scan
@@ -573,7 +589,7 @@ struct ColorPickerTool: View {
                     }
                 }
             } else {
-                ProgressView().controlSize(.small)
+                LateSpinner().controlSize(.small).frame(maxWidth: .infinity, minHeight: 64)
             }
         }
     }

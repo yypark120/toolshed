@@ -1,6 +1,6 @@
 # Toolshed
 
-A personal, offline Mac toolbox: 103 tools behind one "I need to…" search bar. Everything runs on this Mac. Toolshed uploads nothing and uses no AI itself.
+A personal, offline Mac toolbox: 120 tools behind one "I need to…" search bar. Everything runs on this Mac. Toolshed uploads nothing and uses no AI itself.
 
 ## Build and run
 
@@ -26,7 +26,17 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
 
-On a tool page, Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
+Swipe with two fingers, or press ⌘[ and ⌘], to go back and forward between pages. The swipe follows the “Swipe between pages” trackpad setting. Setup has an accent color setting: the Mac’s own, one of the System Settings colors, or any color from the color wheel. Recipes starts with an example that resizes and converts photos, removes their metadata and zips them. Recipes are listed on the home screen and can be pinned to Quick Start. A tool clicked under Recent stays where it is in the list until you go somewhere else. Workspaces in the sidebar lists the PDF, video and audio workspaces with the tools each one offers. On a tool page, ⌘O chooses files, ⌘Return runs the main action (except actions that delete or rewrite files), Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
+
+## Workspaces
+
+The PDF, Video and Audio cards on the home screen open one file for several edits in a row. The strip lists the tools that take that kind of file. Pick one, apply it with its button, then pick the next. Something of another kind, such as frames, a GIF or a transcript, is saved next to the original, or to your default save folder, and leaves the file you are editing as it was. Edits are made on a temporary copy. ⌘Z and ⇧⌘Z undo and redo edits. Save (⌘S) writes the result as “name edited” next to the original, or to your default save folder.
+
+## Recipes
+
+A recipe runs several file tools in a row, such as resize, convert, then zip. To make one, press New Recipe on the home screen or under Recipes in the sidebar. Give it a name and, if you like, a description, then click tools or drag them into the list in the order they should run. Any tool that works from files and a few settings can be a step, such as trimming a video, watermarking a PDF or leveling audio. Tools you work by hand (crop a PDF page by eye, sign, redact), tools that only report something, and the password tools are not steps. The editor has a search box and suggests steps that fit what the recipe makes so far. Press Run on the finished recipe, or drop files onto it. Steps work on temporary copies, so only the final results are saved, next to the originals.
+
+A recipe can also watch a folder. While Toolshed is open, files added to that folder run through the recipe and the results go in a `Processed` folder inside it. Files already there, or added while Toolshed was closed, are left alone.
 
 Long jobs show progress and can be cancelled; each tool remembers its last settings. Media tools show a Before & after preview (video and audio play, GIFs animate, PDFs and folders show thumbnails); Blur Faces previews live, with soft-edged ovals.
 
@@ -58,7 +68,7 @@ The app binary is also a [Model Context Protocol](https://modelcontextprotocol.i
 claude mcp add --scope user toolshed -- /Applications/Toolshed.app/Contents/MacOS/Toolshed --mcp
 ```
 
-Other MCP clients take the same command with the `--mcp` argument.
+Other MCP clients take the same command with the `--mcp` argument. Setup in the app has buttons that copy these commands, and a switch that stops connected agents from running anything.
 
 An agent can convert, compress, resize and clean images, remove backgrounds, merge, split, compress and OCR PDFs, extract pages, compress video, extract audio, zip and unzip. It can also search all the tools and open one in the app for you. The file tools write new files next to the originals and never overwrite or delete.
 
@@ -66,7 +76,7 @@ The work happens on this Mac, but the agent sees the paths you give it and the r
 
 ### Command line
 
-`./build.sh release --install` also installs a `toolshed` command in `/opt/homebrew/bin` or `/usr/local/bin`, or prints the `sudo` command to run if neither is writable. It does what the MCP server does, for you or an agent in a terminal:
+`./build.sh release --install` also installs a `toolshed` command in `/opt/homebrew/bin` or `/usr/local/bin`, or prints the `sudo` command to run if neither is writable. You can also install or remove it with the switch in Setup. It does what the MCP server does, for you or an agent in a terminal:
 
 ```bash
 toolshed --help

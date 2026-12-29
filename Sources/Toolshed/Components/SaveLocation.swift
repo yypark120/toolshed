@@ -67,7 +67,7 @@ enum SaveLocation {
     /// Moves a finished result from next to its original into the chosen folder. Results the
     /// tool put anywhere else (or wrote over the original) stay where they are.
     static func place(_ output: URL, from input: URL, in choice: Choice) throws -> URL {
-        guard case .folder(let folder) = choice, output != input,
+        guard case .folder(let folder) = choice, output != input, !WorkspaceFiles.contains(output),
               same(output.deletingLastPathComponent(), input.deletingLastPathComponent()),
               !same(folder, output.deletingLastPathComponent()) else { return output }
         let target = OutputPath.unique(folder.appendingPathComponent(output.lastPathComponent))
@@ -87,7 +87,8 @@ enum SaveLocation {
 
     /// Moves a file a tool already wrote into the chosen folder (no-op for "next to the originals").
     static func move(_ output: URL, to choice: Choice) throws -> URL {
-        guard case .folder(let folder) = choice, !same(folder, output.deletingLastPathComponent()) else { return output }
+        guard case .folder(let folder) = choice, !WorkspaceFiles.contains(output),
+              !same(folder, output.deletingLastPathComponent()) else { return output }
         let target = OutputPath.unique(folder.appendingPathComponent(output.lastPathComponent))
         try FileManager.default.moveItem(at: output, to: target)
         return target

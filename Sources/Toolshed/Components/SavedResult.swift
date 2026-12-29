@@ -12,7 +12,7 @@ struct SavedFileRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                DrawnCheck()
                 Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     .draggable(url)
                 Text("in \(FileManager.default.displayName(atPath: url.deletingLastPathComponent().path))")
@@ -45,15 +45,42 @@ struct SavedResult: View {
     /// Off where the page already shows the document, as the PDF editors do.
     var preview = true
 
+    @Environment(\.madeFile) private var madeFile
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
+        Group { content }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: url == nil)
+            .onChange(of: url, initial: true) { if let url { madeFile?(url) } }
+    }
+
+    @ViewBuilder private var content: some View {
         if let current = url {
             GlassPanel(title: preview ? "Result" : nil) {
                 if preview, MediaPreview.canPreview(current) { MediaPreview(url: current, isResult: true) }
                 SavedFileRow(url: Binding(get: { url ?? current }, set: { url = $0 }), originals: originals)
             }
+            .transition(.move(edge: .top).combined(with: .opacity))
             .onChange(of: SaveUndo.shared.last) {
                 if SaveUndo.shared.last?.trashed[current] != nil { url = nil }
             }
         }
+    }
+}
+
+/// The "saved" tick, drawn on when it appears.
+struct DrawnCheck: View {
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Image(systemName: "checkmark.circle.fill").hidden() // keeps its room
+            if shown {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    .transition(.symbolEffect(.drawOn))
+            }
+        }
+        .onAppear { withAnimation(reduceMotion ? nil : .default) { shown = true } }
     }
 }

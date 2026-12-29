@@ -515,6 +515,31 @@
      "reverse a clip with the audio",
      "run a video in reverse"
     ]
+   },
+   {
+    "id": "split-media",
+    "name": "Split Audio or Video",
+    "summary": "Cut a recording into equal parts, set lengths, or at the pauses.",
+    "category": "video",
+    "keywords": [
+     "split",
+     "chop",
+     "divide",
+     "segments",
+     "parts",
+     "chapters",
+     "silence",
+     "video",
+     "audio",
+     "recording",
+     "podcast",
+     "clip",
+     "split a video into parts",
+     "cut a long recording into 10 minute chunks",
+     "split audio at silences",
+     "divide a podcast into segments",
+     "break a video into smaller files"
+    ]
    }
   ]
  },
@@ -718,6 +743,162 @@
      "fix volume that jumps up and down",
      "boost the volume of a video"
     ]
+   },
+   {
+    "id": "merge-audio",
+    "name": "Merge Audio",
+    "summary": "Join several recordings into one audio file.",
+    "category": "audio",
+    "keywords": [
+     "merge",
+     "join",
+     "combine",
+     "concatenate",
+     "append",
+     "audio",
+     "recording",
+     "song",
+     "mp3",
+     "podcast",
+     "merge audio files",
+     "join two recordings",
+     "combine mp3 files into one",
+     "stitch audio clips together",
+     "append one recording to another"
+    ]
+   },
+   {
+    "id": "bpm-finder",
+    "name": "BPM Finder",
+    "summary": "Find the tempo and key of your tracks.",
+    "category": "audio",
+    "keywords": [
+     "bpm",
+     "tempo",
+     "key",
+     "camelot",
+     "dj",
+     "beat",
+     "harmonic",
+     "song",
+     "track",
+     "music",
+     "audio",
+     "find the bpm of a song",
+     "what tempo is this track",
+     "detect the key of a song",
+     "get camelot key for dj mixing",
+     "bpm and key analyzer",
+     "how fast is this beat"
+    ]
+   },
+   {
+    "id": "audio-quality",
+    "name": "Track Quality Check",
+    "summary": "Check loudness, clipping and frequency range.",
+    "category": "audio",
+    "keywords": [
+     "quality",
+     "lufs",
+     "clipping",
+     "bitrate",
+     "fake",
+     "spectrum",
+     "dj",
+     "master",
+     "song",
+     "track",
+     "music",
+     "mp3",
+     "audio",
+     "check the quality of a song",
+     "is this a fake 320 mp3",
+     "does my track clip",
+     "measure the lufs of a track",
+     "check my master before release",
+     "is this file good enough to play in a club"
+    ]
+   },
+   {
+    "id": "audio-tags",
+    "name": "Tag Editor",
+    "summary": "Edit artist, title, BPM, key and cover art on audio files.",
+    "category": "audio",
+    "keywords": [
+     "tag",
+     "tags",
+     "metadata",
+     "id3",
+     "artist",
+     "title",
+     "album",
+     "cover",
+     "artwork",
+     "song",
+     "track",
+     "music",
+     "mp3",
+     "audio",
+     "edit mp3 tags",
+     "change the artist and title of a song",
+     "add cover art to a song",
+     "fix song metadata",
+     "edit id3 tags",
+     "rename the album of my tracks"
+    ]
+   },
+   {
+    "id": "tempo-pitch",
+    "name": "Tempo and Pitch",
+    "summary": "Speed up, slow down or change the key of audio.",
+    "category": "audio",
+    "keywords": [
+     "tempo",
+     "pitch",
+     "semitone",
+     "transpose",
+     "slow",
+     "nightcore",
+     "timestretch",
+     "key",
+     "song",
+     "track",
+     "music",
+     "beat",
+     "audio",
+     "change the pitch of a song",
+     "slow down a song without changing pitch",
+     "change the key of a track",
+     "speed up music to a bpm",
+     "transpose a song down two semitones",
+     "make a slowed version of a song"
+    ]
+   },
+   {
+    "id": "loop-chopper",
+    "name": "Loop Chopper",
+    "summary": "Cut a track into loops of 1, 2, 4, 8 or 16 bars.",
+    "category": "audio",
+    "keywords": [
+     "loop",
+     "loops",
+     "sample",
+     "bars",
+     "chop",
+     "slice",
+     "producer",
+     "song",
+     "track",
+     "music",
+     "beat",
+     "audio",
+     "cut a song into loops",
+     "chop a beat into bars",
+     "make 4 bar loops",
+     "slice a track for sampling",
+     "extract loops from a song",
+     "split a beat by bpm"
+    ]
    }
   ]
  },
@@ -919,6 +1100,36 @@
     ]
    },
    {
+    "id": "stitch-images",
+    "name": "Stitch Images",
+    "summary": "Join photos or screenshots into one: top to bottom, side by side or a grid.",
+    "category": "images",
+    "keywords": [
+     "stitch",
+     "join",
+     "combine",
+     "collage",
+     "grid",
+     "screenshots",
+     "side by side",
+     "long screenshot",
+     "image",
+     "photo",
+     "picture",
+     "screenshot",
+     "stitch screenshots together",
+     "combine two photos into one",
+     "put pictures side by side",
+     "make a photo collage",
+     "join images vertically",
+     "make one long screenshot",
+     "merge images into a single picture",
+     "photo grid",
+     "before and after side by side",
+     "stack screenshots into one image"
+    ]
+   },
+   {
     "id": "rotate-images",
     "name": "Rotate Images",
     "summary": "Rotate or flip images, in bulk.",
@@ -1066,6 +1277,76 @@
      "watermark a pdf",
      "tile my name across a photo",
      "add a logo to a pdf or photo"
+    ]
+   },
+   {
+    "id": "annotate-image",
+    "name": "Annotate Image",
+    "summary": "Draw arrows, boxes, highlights and text on a picture or screenshot.",
+    "category": "images",
+    "keywords": [
+     "annotate",
+     "markup",
+     "draw",
+     "arrow",
+     "circle",
+     "label",
+     "highlight",
+     "mark",
+     "image",
+     "screenshot",
+     "photo",
+     "picture",
+     "annotate a screenshot",
+     "draw an arrow on a picture",
+     "mark up an image",
+     "add text to a screenshot",
+     "highlight part of an image",
+     "put a box around something in a picture"
+    ]
+   },
+   {
+    "id": "upscale-image",
+    "name": "Upscale Image",
+    "summary": "Make a picture 2× or 4× larger, with some sharpening.",
+    "category": "images",
+    "keywords": [
+     "upscale",
+     "enlarge",
+     "bigger",
+     "sharpen",
+     "resolution",
+     "zoom",
+     "image",
+     "photo",
+     "picture",
+     "upscale an image",
+     "make a photo bigger without it looking blurry",
+     "enlarge a picture",
+     "increase image resolution",
+     "double the size of a photo"
+    ]
+   },
+   {
+    "id": "app-icon",
+    "name": "App Icon Generator",
+    "summary": "Turn one picture into every icon size for an app or website.",
+    "category": "images",
+    "keywords": [
+     "icon",
+     "icns",
+     "favicon",
+     "appicon",
+     "logo",
+     "xcode",
+     "app",
+     "website",
+     "image",
+     "make an app icon",
+     "create icns from a png",
+     "generate a favicon",
+     "make all the icon sizes for xcode",
+     "turn my logo into app icons"
     ]
    }
   ]
@@ -1662,6 +1943,72 @@
      "cover up sensitive info before sharing",
      "permanently remove text from a pdf"
     ]
+   },
+   {
+    "id": "compare-pdfs",
+    "name": "Compare PDFs",
+    "summary": "See what changed between two versions of a PDF.",
+    "category": "docs",
+    "keywords": [
+     "compare",
+     "diff",
+     "difference",
+     "changes",
+     "versions",
+     "revision",
+     "pdf",
+     "document",
+     "contract",
+     "compare two pdfs",
+     "what changed between two versions of a pdf",
+     "find differences in documents",
+     "diff two pdf files",
+     "check revisions in a contract"
+    ]
+   },
+   {
+    "id": "watermark-pdf",
+    "name": "Watermark PDF",
+    "summary": "Stamp text such as CONFIDENTIAL or DRAFT across every page.",
+    "category": "docs",
+    "keywords": [
+     "watermark",
+     "stamp",
+     "draft",
+     "confidential",
+     "overlay",
+     "pdf",
+     "document",
+     "page",
+     "watermark a pdf",
+     "stamp confidential on a document",
+     "add draft across every page",
+     "put a watermark on my pdf pages",
+     "mark a pdf as a copy"
+    ]
+   },
+   {
+    "id": "pdf-to-csv",
+    "name": "PDF to CSV",
+    "summary": "Pull the tables out of a PDF into a spreadsheet file.",
+    "category": "docs",
+    "keywords": [
+     "table",
+     "csv",
+     "spreadsheet",
+     "excel",
+     "rows",
+     "columns",
+     "extract",
+     "pdf",
+     "document",
+     "statement",
+     "convert pdf table to csv",
+     "get a table out of a pdf into excel",
+     "extract tables from a pdf",
+     "turn a bank statement pdf into a spreadsheet",
+     "pdf to spreadsheet"
+    ]
    }
   ]
  },
@@ -2105,6 +2452,27 @@
      "replace a name in all my notes",
      "rename a variable across files",
      "update a link in every html file"
+    ]
+   },
+   {
+    "id": "read-qr",
+    "name": "Read QR Code",
+    "summary": "Get the link or text out of a picture of a QR code or barcode.",
+    "category": "files",
+    "keywords": [
+     "qr",
+     "barcode",
+     "scan",
+     "decode",
+     "read",
+     "code",
+     "image",
+     "screenshot",
+     "read a qr code from a picture",
+     "scan a qr code in a screenshot",
+     "decode a qr code",
+     "what does this qr code say",
+     "get the link from a qr code image"
     ]
    }
   ]
@@ -2959,6 +3327,43 @@
     ]
    },
    {
+    "id": "unit-converter",
+    "name": "Unit Converter",
+    "summary": "Convert length, weight, temperature, volume, area, speed, time and data sizes.",
+    "category": "developer",
+    "keywords": [
+     "unit",
+     "units",
+     "convert",
+     "metric",
+     "imperial",
+     "fahrenheit",
+     "celsius",
+     "kg",
+     "lbs",
+     "pounds",
+     "kilograms",
+     "miles",
+     "feet",
+     "cups",
+     "measurement",
+     "temperature",
+     "distance",
+     "weight",
+     "convert units",
+     "fahrenheit to celsius",
+     "pounds to kilograms",
+     "lbs to kg",
+     "miles to kilometers",
+     "feet to meters",
+     "inches to cm",
+     "cups to milliliters",
+     "how many ounces in a gram",
+     "convert mph to km/h",
+     "gigabytes to megabytes"
+    ]
+   },
+   {
     "id": "url-encode",
     "name": "URL Encode/Decode",
     "summary": "Percent-encode text for links, decode %20-style URLs, and split a URL into its parts.",
@@ -2985,6 +3390,27 @@
      "make text safe for a link",
      "unescape a query string",
      "split a url into parts"
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "name": "Color Contrast Checker",
+    "summary": "Check whether text and background colors are readable enough (WCAG).",
+    "category": "developer",
+    "keywords": [
+     "contrast",
+     "wcag",
+     "accessibility",
+     "readability",
+     "a11y",
+     "color",
+     "text",
+     "background",
+     "check color contrast",
+     "is this text readable on this background",
+     "wcag contrast ratio",
+     "accessibility color checker",
+     "do these two colors have enough contrast"
     ]
    }
   ]

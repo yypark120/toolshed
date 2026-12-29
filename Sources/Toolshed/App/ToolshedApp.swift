@@ -23,6 +23,7 @@ struct ToolshedApp: App {
         Window("Toolshed", id: "main") {
             ContentView()
                 .environment(model)
+                .modifier(Accented())
                 .frame(minWidth: 900, minHeight: 600)
         }
         .defaultSize(width: 1180, height: 780)
@@ -31,10 +32,11 @@ struct ToolshedApp: App {
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") { AppDelegate.undo() }
                     .keyboardShortcut("z", modifiers: .command)
-                Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+                Button("Redo") { AppDelegate.redo() }
                     .keyboardShortcut("z", modifiers: [.command, .shift])
             }
             CommandGroup(after: .newItem) {
+                OpenFilesButton()
                 Button("Find a Tool…") { model.focusSearch() }
                     .keyboardShortcut("k", modifiers: .command)
             }
@@ -48,7 +50,10 @@ struct ToolshedApp: App {
                 Divider()
                 Button("Back") { model.goBack() }
                     .keyboardShortcut("[", modifiers: .command)
-                    .disabled(model.path.isEmpty)
+                    .disabled(model.history.past.isEmpty)
+                Button("Forward") { model.goForward() }
+                    .keyboardShortcut("]", modifiers: .command)
+                    .disabled(model.history.future.isEmpty)
             }
             CommandGroup(after: .help) {
                 Button("Welcome to Toolshed") { model.showMainWindow(); model.showWelcome = true }
@@ -61,17 +66,39 @@ struct ToolshedApp: App {
         }
 
         Settings {
-            SetupView().frame(width: 640, height: 720).environment(model)
+            SetupView().frame(width: 640, height: 720).environment(model).modifier(Accented())
         }
     }
 }
 
+/// ⌘O: what the open tool's "Choose…" button does.
+private struct OpenFilesButton: View {
+    @FocusedValue(\.chooseFiles) private var choose
+
+    var body: some View {
+        Button("Open…") { choose?() }
+            .keyboardShortcut("o", modifiers: .command)
+            .disabled(choose == nil)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    @MainActor static func undo() {
+    /// The main window with no sheet or text field in the way, where ⌘Z means the page's own undo.
+    @MainActor private static var onPage: Bool {
         let window = NSApp.keyWindow
-        let onMain = window?.identifier?.rawValue.hasPrefix("main") == true && window?.attachedSheet == nil
-        if onMain, !(window?.firstResponder is NSText), SaveUndo.shared.undo() { return }
+        return window?.identifier?.rawValue.hasPrefix("main") == true && window?.attachedSheet == nil
+            && !(window?.firstResponder is NSText)
+    }
+
+    @MainActor static func undo() {
+        // In a workspace ⌘Z is about its edits only, so it can't throw away a file saved from it.
+        if onPage, WorkspaceStore.shared.step(redo: false) || SaveUndo.shared.undo() { return }
         NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+    }
+
+    @MainActor static func redo() {
+        if onPage, WorkspaceStore.shared.step(redo: true) { return }
+        NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -87,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.publishRecentTools()
         // Background helpers that work while Toolshed is open.
         ClipboardHistory.shared.start()
+        RecipeStore.shared.startWatching()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }
         Task { await SpotlightIndex.updateIfNeeded(AppModel.shared.catalog) }
         // Trace card symbols ahead of time so scrolling never waits on Vision.
@@ -94,7 +122,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SelfTest.runIfRequested()
     }
 
+    /// Workspace edits live in temporary copies, so quitting with some unsaved asks first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let unsaved = WorkspaceStore.shared.sessions.values.filter(\.unsaved).map(\.original.lastPathComponent)
+        guard !unsaved.isEmpty else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit and discard unsaved edits?"
+        alert.informativeText = "Not saved: \(unsaved.sorted().joined(separator: ", ")). The original files are unchanged."
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        AppModel.shared.settleRecent()
         ControlState.publish(keepAwake: false)
     }
 

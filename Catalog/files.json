@@ -122,6 +122,7 @@
         "rename a variable across files",
         "update a link in every html file"
       ]
-    }
+    },
+    {"id": "read-qr", "name": "Read QR Code", "symbol": "qrcode.viewfinder", "summary": "Get the link or text out of a picture of a QR code or barcode.", "accepts": ["public.image"], "keywords": ["qr", "barcode", "scan", "decode", "read"], "objects": ["code", "qr", "barcode", "image", "screenshot"], "excludes": ["pdf", "video", "audio"], "phrases": ["read a qr code from a picture", "scan a qr code in a screenshot", "decode a qr code", "what does this qr code say", "get the link from a qr code image"]}
   ]
 }

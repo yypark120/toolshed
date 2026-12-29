@@ -2,6 +2,7 @@ import ImageIO
 // Headless checks for every tool's core logic. Run: ./check-tools.sh
 // Compiled together with the app's Components/ and Tools/ sources; makes its own sample media.
 import AppKit
+import AVFoundation
 import PDFKit
 import CoreImage
 import CoreText
@@ -225,6 +226,390 @@ extension Loudness {
         Double(try await measure(url, filter: chain(target: -16, evenOut: false))["input_i"] ?? "") ?? -.infinity
     }
 }
+
+// MARK: New tools and workspaces
+do {
+    let home = f("newtools")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    let pic = home.appendingPathComponent("pic.png")
+    try FileManager.default.copyItem(at: f("test.png"), to: pic)
+    let source = try ImageFile.load(pic)
+    let big = try ImageFile.load(try UpscaleImageTool.upscale(pic, factor: 2))
+    check("upscale doubles both sides", big.width == source.width * 2 && big.height == source.height * 2)
+
+    // A box in the top left corner must land there in the saved file too.
+    let green = CGColor(red: 0, green: 1, blue: 0, alpha: 1)
+    let box = AnnotateImageTool.Mark(shape: .box, start: CGPoint(x: 4, y: 4), end: CGPoint(x: 60, y: 40), color: green, width: 6)
+    let marked = NSBitmapImageRep(cgImage: try ImageFile.load(try AnnotateImageTool.render(pic, marks: [box])))
+    let edge = marked.colorAt(x: 4, y: 20)?.usingColorSpace(.sRGB)
+    check("annotation lands where it was drawn", (edge?.greenComponent ?? 0) > 0.8 && (edge?.redComponent ?? 1) < 0.4)
+
+    let one = try ImagesToPDFTool.make([pic])
+    let other = home.appendingPathComponent("other.pdf")
+    try FileManager.default.copyItem(at: try ImagesToPDFTool.make([try AnnotateImageTool.render(pic, marks: [box])]), to: other)
+    check("compare finds no change in a copy", try ComparePDFsTool.compare(one, one).allSatisfy { !$0.changed })
+    check("compare finds a change", try ComparePDFsTool.compare(one, other).contains { $0.changed })
+
+    if hasFFmpeg {
+        let joined = try await MergeAudioTool.merge([f("voice.wav"), f("voice.wav")])
+        let seconds = try await AVURLAsset(url: joined).load(.duration).seconds
+        check("merged audio is both lengths", abs(seconds - 8) < 0.3, "\(seconds)")
+        try? FileManager.default.removeItem(at: joined)
+    }
+
+    var session = try WorkspaceSession(opening: one)
+    let first = session.current
+    session.apply(other) // outside the workspace: not an edit
+    check("workspace ignores files made elsewhere", session.current == first && !session.unsaved)
+    session.apply(try SplitPDFTool.split(first, every: 1).appendingPathComponent("\(first.deletingPathExtension().lastPathComponent) part 1.pdf"))
+    check("workspace takes an edit", session.unsaved && session.current != first)
+    let out = try session.save(into: home)
+    check("workspace saves beside, never over", exists(out) && out.lastPathComponent.hasSuffix(" edited.pdf") && !session.unsaved && exists(one))
+    session.undo()
+    check("workspace undo goes back", session.current == first)
+    session.redo()
+    check("workspace redo brings it back", session.current != first && session.canUndo && !session.canRedo)
+
+    // Another running copy's files stay; what a finished one left goes.
+    let shots = WorkspaceFiles.mine.appendingPathComponent("\(UUID().uuidString)/frames")
+    try FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: shots.appendingPathComponent("1.png"))
+    let kept = f("exported"); try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+    let copy = try WorkspaceSession.export(shots, into: kept), again = try WorkspaceSession.export(shots, into: kept)
+    check("workspace export copies a folder without overwriting",
+          copy?.lastPathComponent == "frames" && again != nil && again != copy
+              && FileManager.default.fileExists(atPath: copy!.appendingPathComponent("1.png").path))
+    check("workspace export ignores files outside its copies", try WorkspaceSession.export(one, into: kept) == nil)
+    check("every workspace tool has a short name",
+          WorkspaceKind.allCases.allSatisfy { kind in kind.tools.allSatisfy { kind.shortName($0) != nil } })
+    let theirs = WorkspaceFiles.root.appendingPathComponent("\(getppid())/\(UUID().uuidString)")
+    let gone = WorkspaceFiles.root.appendingPathComponent("999999/\(UUID().uuidString)") // no process has this number
+    for folder in [theirs, gone] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    WorkspaceFiles.sweep()
+    check("a new copy of Toolshed leaves a running one's files", exists(theirs) && exists(session.current))
+    check("files left by a finished copy are cleared", !exists(gone))
+    try? FileManager.default.removeItem(at: theirs.deletingLastPathComponent())
+
+    var history = History(0)
+    history.visit(1); history.visit(2)
+    check("back then forward returns", history.back() == 1 && history.forward() == 2 && history.forward() == nil)
+    history.visit(1) // the toolbar's Back button
+    check("arriving at the last page counts as back", history.current == 1 && history.future == [2])
+    history.visit(3)
+    check("a new page drops what was ahead", history.future.isEmpty && history.past == [0, 1])
+}
+
+// MARK: QR, tables, icons, contrast, splitting
+do {
+    let home = f("more")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+
+    let code = QRCodeTool.make("https://example.com/toolshed", correction: "M")!
+    let cg = code.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+    check("reads back a QR code", try ReadQRTool.codes(in: cg) == ["https://example.com/toolshed"])
+    check("only web links open", ReadQRTool.webLink("https://example.com") != nil && ReadQRTool.webLink("file:///etc/hosts") == nil)
+
+    check("black on white is 21 to 1", abs(ColorContrastTool.ratio(.black, .white) - 21) < 0.01)
+    check("a color on itself is 1 to 1", abs(ColorContrastTool.ratio(.red, .red) - 1) < 0.01)
+
+    // A ruled table of three rows.
+    let sheet = home.appendingPathComponent("table.pdf")
+    var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+    let ctx = CGContext(sheet as CFURL, mediaBox: &box, nil)!
+    ctx.beginPDFPage(nil)
+    let rows = [["Item", "Quantity", "Price"], ["Apples", "12", "3.50"], ["Bananas", "7", "2.25"]]
+    for y in 0...3 { ctx.move(to: CGPoint(x: 80, y: 660 - y * 40)); ctx.addLine(to: CGPoint(x: 530, y: 660 - y * 40)) }
+    for x in 0...3 { ctx.move(to: CGPoint(x: 80 + x * 150, y: 660)); ctx.addLine(to: CGPoint(x: 80 + x * 150, y: 540)) }
+    ctx.strokePath()
+    for (r, row) in rows.enumerated() {
+        for (c, cell) in row.enumerated() {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: cell, attributes: [.font: NSFont.systemFont(ofSize: 18)]))
+            ctx.textPosition = CGPoint(x: 92 + c * 150, y: 634 - r * 40)
+            CTLineDraw(line, ctx)
+        }
+    }
+    ctx.endPDFPage()
+    ctx.closePDF()
+    do {
+        let csv = try String(contentsOf: try await PDFToCSVTool.export(sheet), encoding: .utf8)
+        check("pdf table becomes csv rows", csv.contains("Item,Quantity,Price") && csv.contains("Bananas,7,2.25"), csv)
+    } catch { check("pdf table becomes csv rows", false, error.localizedDescription) }
+    check("csv quotes commas and defuses formulas", PDFToCSVTool.csv([["a,b", "=1+1", "-5"]]) == "\"a,b\",'=1+1,-5\r\n")
+
+    let pic = home.appendingPathComponent("logo.png")
+    try FileManager.default.copyItem(at: f("test.png"), to: pic)
+    let icons = try await AppIconTool.make(pic, rounded: true, background: .white)
+    let all = ["AppIcon.icns", "favicon.ico", "apple-touch-icon.png", "icon-512.png", "AppIcon.appiconset/Contents.json",
+               "AppIcon.appiconset/icon_512x512@2x.png", "AppIcon.appiconset/ios_1024.png"]
+    check("app icons are all written", all.allSatisfy { exists(icons.appendingPathComponent($0)) })
+    let mac = try ImageFile.load(icons.appendingPathComponent("AppIcon.appiconset/icon_512x512@2x.png"))
+    check("mac icon has see-through corners", mac.width == 1024 && NSBitmapImageRep(cgImage: mac).colorAt(x: 2, y: 2)?.alphaComponent == 0)
+
+    let stamped = try WatermarkPDFTool.apply(sheet, spec: WatermarkSpec(text: "DRAFT", logo: nil, position: .diagonal, size: 0.5, opacity: 0.3, dark: true))
+    check("watermarks every page", PDFDocument(url: stamped)?.string?.contains("DRAFT") == true)
+
+    if hasFFmpeg {
+        let tone = home.appendingPathComponent("tone.wav")
+        try await FFmpeg.run(["-f", "lavfi", "-i", "sine=d=3", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-f", "lavfi", "-i", "sine=d=3",
+                              "-filter_complex", "[1:a]atrim=duration=2[gap];[0:a][gap][2:a]concat=n=3:v=0:a=1", tone.path])
+        let halves = try await SplitMediaTool.split(tone, mode: .parts, parts: 4, minutes: 1)
+        check("splits into equal parts", try FileManager.default.contentsOfDirectory(atPath: halves.path).count == 4)
+        // One keyframe in the whole clip, so copying couldn't cut it.
+        let film = home.appendingPathComponent("film.mp4")
+        try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc=d=6", "-c:v", "libx264", "-pix_fmt", "yuv420p", film.path])
+        let cut = try await SplitMediaTool.split(film, mode: .parts, parts: 2, minutes: 1)
+        let second = await FFmpeg.duration(cut.appendingPathComponent("film part 2.mp4"))
+        check("video parts don't repeat footage", abs(second - 3) < 0.2, "\(second)")
+        let middles = try await SplitMediaTool.silences(tone)
+        check("finds the pause", middles.count == 1 && abs(middles[0] - 4) < 0.3, "\(middles)")
+    }
+}
+
+// MARK: Several files at once
+do {
+    let home = f("batch")
+    let inputs = (1...9).map { home.appendingPathComponent("batch \($0).png") }
+    var running = 0, most = 0, last: [FileOutcome] = []
+    let stopped = await FileBatch.each(inputs, atOnce: 3) { url in
+        running += 1; most = max(most, running)
+        try await Task.sleep(for: .milliseconds(url == inputs[0] ? 60 : 10))
+        running -= 1
+        if url == inputs[4] { throw ToolError("no") }
+        return url
+    } finished: { _, results in last = results }
+    check("batch runs several at once", !stopped && most == 3, "\(most)")
+    check("batch keeps the inputs' order", last.map(\.input) == inputs && last.filter { if case .failure = $0.result { true } else { false } }.count == 1)
+    check("same names run one at a time", !FileBatch.distinctNames([home.appendingPathComponent("a.png"), home.appendingPathComponent("A.jpg")]))
+}
+
+// MARK: DJ tools
+do {
+    let home = f("dj")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    let rate = 44_100.0
+    /// Writes `seconds` of sound, one value per sample.
+    func wav(_ name: String, seconds: Double, _ value: (Double) -> Float) throws -> URL {
+        let url = home.appendingPathComponent(name)
+        let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(seconds * rate))!
+        buffer.frameLength = buffer.frameCapacity
+        for i in 0..<Int(buffer.frameLength) {
+            let v = value(Double(i) / rate)
+            buffer.floatChannelData![0][i] = v
+            buffer.floatChannelData![1][i] = v
+        }
+        let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate,
+                                   AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false])
+        try file.write(from: buffer)
+        return url
+    }
+    // A kick every beat at 128 BPM under an A minor chord.
+    let track = try wav("track.wav", seconds: 30) { t in
+        let beat = t.truncatingRemainder(dividingBy: 60.0 / 128)
+        let kick = beat < 0.12 ? sin(2 * Double.pi * 55 * beat) * exp(-beat * 35) : 0
+        let chord = [220.0, 261.63, 329.63, 440].reduce(0) { $0 + sin(2 * Double.pi * $1 * t) }
+        return Float(kick * 0.6 + chord * 0.06)
+    }
+    let found = try await TrackAnalysis.make(track)
+    check("finds the tempo", abs(found.bpm - 128) < 0.6, "\(found.bpm)")
+    check("finds the first beat", found.firstBeat < 0.06, "\(found.firstBeat)")
+    check("finds the key", found.key == "A minor" && found.camelot == "8A", "\(found.key) \(found.camelot)")
+    check("tempo is precise", abs(found.bpm - 128) < 0.15, "\(found.bpm)")
+    for bpm in [87.0, 100, 140, 174] {
+        let clicks = try wav("clicks \(Int(bpm)).wav", seconds: 30) { t in
+            let beat = t.truncatingRemainder(dividingBy: 60.0 / bpm)
+            return Float(beat < 0.1 ? sin(2 * Double.pi * 60 * beat) * exp(-beat * 40) : 0)
+        }
+        let got = try await TrackAnalysis.make(clicks).bpm
+        // A slow click with nothing between the beats really is slow.
+        check("tempo of a \(Int(bpm)) BPM click", abs(got - bpm) < 0.2, "\(got)")
+    }
+    let hats = try wav("hats.wav", seconds: 30) { t in
+        let beat = 60.0 / 128, into = t.truncatingRemainder(dividingBy: beat)
+        let kick = into < 0.12 ? sin(2 * Double.pi * 55 * into) * exp(-into * 35) : 0
+        let off = (t + beat / 2).truncatingRemainder(dividingBy: beat)
+        let hat = sin(t * 12.9898 * 44_100).truncatingRemainder(dividingBy: 1) * exp(-off * 40)
+        return Float(kick * 0.6 + hat * 0.4)
+    }
+    let downbeat = try await TrackAnalysis.make(hats).firstBeat
+    check("first beat follows the kick, not the off-beat hats", downbeat < 0.06, "\(downbeat)")
+    check("camelot wheel", TrackAnalysis.camelot(root: 0, minor: false) == "8B" && TrackAnalysis.camelot(root: 7, minor: false) == "9B"
+          && TrackAnalysis.camelot(root: 5, minor: false) == "7B" && TrackAnalysis.camelot(root: 4, minor: true) == "9A")
+
+    check("cuts whole loops only", LoopCutter.starts(bpm: 120, bars: 4, firstBeat: 0, duration: 30).count == 3)
+    let loops = try LoopCutter.export(track, bpm: 128, bars: 4, firstBeat: 0)
+    let names = try FileManager.default.contentsOfDirectory(atPath: loops.path).sorted()
+    let one = try AVAudioFile(forReading: loops.appendingPathComponent(names[0]))
+    check("loops are exactly four bars", names.count == 4 && abs(Double(one.length) / rate - 7.5) < 0.001, "\(names.count) \(one.length)")
+
+    let slow = home.appendingPathComponent("slow.wav")
+    try TimePitch.render(track, speed: 0.8, semitones: 2, to: slow, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate,
+                         AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false])
+    let slowFile = try AVAudioFile(forReading: slow)
+    check("tempo change sets the length", abs(Double(slowFile.length) / rate - 37.5) < 0.1, "\(Double(slowFile.length) / rate)")
+    let slower = try await TrackAnalysis.make(slow)
+    check("slowed track has the slower tempo", abs(slower.bpm - 102.4) < 1, "\(slower.bpm)")
+
+    let profile = try await AudioProfile.make(track)
+    let still = [Float](repeating: 0.5, count: AudioProfile.bandCount)
+    let silent = [Float](repeating: 0, count: AudioProfile.bandCount)
+    let calm = AudioProfile.smoothed(still + silent + silent)
+    check("levels fall gradually", abs(calm[AudioProfile.bandCount] - 0.4) < 0.001 && calm[2 * AudioProfile.bandCount] > 0.3)
+    let between = AudioProfile(peaks: [], levels: still + silent, duration: 1).bands(at: 0.5 / AudioProfile.framesPerSecond)
+    check("levels blend between frames", between.count == AudioProfile.bandCount && abs(between[0] - 0.25) < 0.001)
+    check("player profile covers the track", profile.peaks.count == 600 && abs(profile.duration - 30) < 0.1 && !profile.bands(at: 1).isEmpty)
+
+    if hasFFmpeg {
+        var seed: UInt64 = 7
+        let noise = try wav("noise.wav", seconds: 5) { _ in
+            seed = seed &* 6364136223846793005 &+ 1
+            return Float(Double(seed >> 40) / Double(1 << 24)) * 0.5 - 0.25
+        }
+        let dull = home.appendingPathComponent("dull.wav")
+        try await FFmpeg.run(["-i", noise.path, "-af", "lowpass=f=15000,lowpass=f=15000,lowpass=f=15000,lowpass=f=15000", dull.path])
+        let full = try await AudioQuality.make(noise), cut = try await AudioQuality.make(dull)
+        check("sees the full range", full.cutoff > 21_000, "\(full.cutoff)")
+        check("sees a cut-off top end", cut.cutoff < 19_000 && cut.bandwidth.0 != .good, "\(cut.cutoff)")
+        check("clean noise doesn't clip", full.clipped == 0)
+        let square = try wav("loud.wav", seconds: 3) { sin(2 * Double.pi * 100 * $0) > 0 ? 1 : -1 }
+        let loud = try await AudioQuality.make(square)
+        check("counts clipping", loud.clipped > 500, "\(loud.clipped)")
+
+        var tags = AudioTags()
+        tags.title = "Night Drive"; tags.artist = "Someone"; tags.bpm = "128"; tags.key = "8A"
+        for ext in ["mp3", "flac", "aiff"] {
+            let song = home.appendingPathComponent("song.\(ext)")
+            try await FFmpeg.run(["-i", track.path, "-t", "2", song.path])
+            let out = try await AudioTags.write(tags, artwork: nil, to: song)
+            let back = await AudioTags.read(out)
+            check("\(ext) keeps tags, BPM and key", back.title == "Night Drive" && back.artist == "Someone" && back.bpm == "128" && back.key == "8A",
+                  "\(back)")
+        }
+        let cover = home.appendingPathComponent("cover.png")
+        try FileManager.default.copyItem(at: f("test.png"), to: cover)
+        let covered = try await AudioTags.write(tags, artwork: cover, to: home.appendingPathComponent("song.mp3"))
+        let streams = try await Shell.run(FFmpeg.probe!, ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", covered.path])
+        check("adds cover art", String(decoding: streams, as: UTF8.self).contains("video"))
+    }
+}
+
+// MARK: Recipes
+do {
+    let home = f("recipes")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    let a = home.appendingPathComponent("a.png"), b = home.appendingPathComponent("b.png"), note = home.appendingPathComponent("note.txt")
+    try FileManager.default.copyItem(at: f("test.png"), to: a)
+    try FileManager.default.copyItem(at: f("test.png"), to: b)
+    try "hi".write(to: note, atomically: true, encoding: .utf8)
+    var resize = Recipe.Step(.resizeImage); resize.number = 100
+    let zipped = Recipe(name: "shrink", steps: [resize, Recipe.Step(.convertImage), Recipe.Step(.zip)])
+    let one = await zipped.run([a, b, note])
+    check("recipe saves only the final file", one.saved.count == 1 && one.saved.first?.pathExtension == "zip", "\(one.saved) \(one.failures)")
+    check("recipe refuses the wrong kind of file", one.failures.count == 1)
+    let left = try FileManager.default.contentsOfDirectory(atPath: home.path).sorted()
+    check("recipe leaves no intermediates", left.count == 4 && left.contains("a.png") && left.contains("b.png"), "\(left)")
+    let pdfs = Recipe(name: "pdf", steps: [Recipe.Step(.imagesToPDF), Recipe.Step(.splitPDF), Recipe.Step(.numberPages), Recipe.Step(.mergePDFs)])
+    let two = await pdfs.run([a, b], into: home.appendingPathComponent("out"))
+    check("recipe chains through a folder of files", two.saved.count == 1 && PDFDocument(url: two.saved[0])?.pageCount == 2, "\(two.saved) \(two.failures)")
+    let inbox = home.appendingPathComponent("inbox")
+    try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: a, to: inbox.appendingPathComponent("old.png"))
+    let watching = Recipe(name: "watch", steps: [resize], watchFolder: inbox.path)
+    await MainActor.run { RecipeStore.shared.save(watching) }
+    try FileManager.default.copyItem(at: a, to: inbox.appendingPathComponent("new.png"))
+    for _ in 0..<3 { await MainActor.run { RecipeStore.shared.scanWatchedFolders() } }
+    for _ in 0..<50 where await MainActor.run(body: { RecipeStore.shared.reports[watching.id] == nil }) {
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    for _ in 0..<3 { await MainActor.run { RecipeStore.shared.scanWatchedFolders() } }
+    let made = (try? FileManager.default.contentsOfDirectory(atPath: inbox.appendingPathComponent("Processed").path)) ?? []
+    check("watched folder runs new files once", made.count == 1 && made[0].hasPrefix("new"), "\(made)")
+    await MainActor.run { RecipeStore.shared.delete(watching) }
+    check("the example recipe is ready to run", Recipe.example.problem == nil
+          && Recipe.example.steps.allSatisfy { $0.kind.choices.isEmpty || $0.kind.choices.contains($0.choice) })
+    var building = Recipe()
+    let first = building.suggestedKinds
+    building.steps = [Recipe.Step(.imagesToPDF)]
+    check("suggestions fit what the recipe makes", !first.isEmpty && !building.suggestedKinds.isEmpty
+          && building.suggestedKinds.allSatisfy(building.nextKinds.contains))
+    let shared = await Recipe.example.run([a, b], into: home.appendingPathComponent("example"))
+    check("the example recipe makes one zip", shared.saved.count == 1 && shared.saved.first?.pathExtension == "zip", "\(shared.saved) \(shared.failures)")
+    // Every step, run once on a sample of what it takes.
+    let samples = home.appendingPathComponent("steps")
+    try FileManager.default.createDirectory(at: samples, withIntermediateDirectories: true)
+    func sample(_ name: String) -> URL { samples.appendingPathComponent(name) }
+    try FileManager.default.copyItem(at: a, to: sample("p.png"))
+    try FileManager.default.copyItem(at: two.saved[0], to: sample("d.pdf"))
+    try "# Title\n\nhello world".write(to: sample("t.md"), atomically: true, encoding: .utf8)
+    try "hello world".write(to: sample("w.txt"), atomically: true, encoding: .utf8)
+    try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc=size=320x240:rate=15:duration=3", "-f", "lavfi", "-i", "sine=duration=3",
+                          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", sample("v.mp4").path])
+    try await FFmpeg.run(["-f", "lavfi", "-i", "sine=duration=8", sample("s.wav").path])
+    try await FFmpeg.run(["-f", "lavfi", "-i", "sine=duration=8", sample("s.mp3").path])
+    try FileManager.default.copyItem(at: try await ZipUnzipTool.zip([sample("t.md"), sample("w.txt")]), to: sample("z.zip"))
+    let inputs: [Recipe.FileKind: String] = [.image: "p.png", .pdf: "d.pdf", .video: "v.mp4", .audio: "s.wav",
+                                             .document: "w.txt", .text: "t.md", .archive: "z.zip", .any: "p.png"]
+    // These need speech recognition, which a command-line check can't ask permission for.
+    let asks: Set<Recipe.Kind> = [.transcribe, .addSubtitles]
+    for kind in Recipe.Kind.allCases where !asks.contains(kind) {
+        var step = Recipe.Step(kind)
+        if kind == .batchRename { step.text = "new " }
+        if kind == .findReplace { step.text = "hello"; step.text2 = "goodbye" }
+        if kind == .tempoPitch { step.number = 110 }
+        if kind == .trimVideo || kind == .trimAudio { step.text2 = "0:02" }
+        if kind == .deletePages { step.text = "2" }
+        let input = sample(kind == .tagTempo ? "s.mp3" : inputs[kind.inputs[0]]!)
+        // Merging takes two files.
+        var given = [input]
+        if kind == .mergeVideos || kind == .mergeAudio || kind == .stitchImages {
+            let second = sample("2 " + input.lastPathComponent)
+            try FileManager.default.copyItem(at: input, to: second)
+            given.append(second)
+        }
+        let out = await Recipe(name: "one", steps: [step]).run(given, into: home.appendingPathComponent("made/\(kind.rawValue)"))
+        // The samples have no face, maybe no subject, no table, no margins, and nothing left to compress.
+        let nothingToDo: [Recipe.Kind: String] = [.blurFaces: "No faces", .removeBackground: "subject", .pdfToCSV: "No tables",
+                                                  .cropPDF: "no white margins", .compressVideo: "Already compact"]
+        let expected = nothingToDo[kind].map { why in out.failures.contains { $0.contains(why) } } == true
+            || [.convertDocuments, .wordToPDF, .powerpointToPDF, .excelToPDF].contains(kind) && LibreOffice.path == nil
+        check("recipe step \(kind.rawValue)", !out.saved.isEmpty || expected, "\(out.failures)")
+    }
+    var chain = Recipe(steps: [Recipe.Step(.trimVideo), Recipe.Step(.extractAudio), Recipe.Step(.convertAudio)])
+    chain.steps[0].text2 = "0:02"
+    check("a chain across kinds is allowed", chain.problem == nil)
+    check("a kept kind still counts", Recipe(steps: [Recipe.Step(.watermark), Recipe.Step(.mergePDFs)]).problem == nil
+          && !Recipe(steps: [Recipe.Step(.watermark), Recipe.Step(.mergePDFs)]).accepts(sample("p.png")))
+    check("recipe rejects steps that don't fit", Recipe(steps: [Recipe.Step(.mergePDFs), Recipe.Step(.resizeImage)]).problem != nil)
+}
+
+// MARK: Stitch and units
+do {
+    let sizes = [CGSize(width: 100, height: 50), CGSize(width: 200, height: 200)]
+    let column = StitchImagesTool.arrange(sizes, layout: .column, gap: 10)
+    check("stitch column takes the narrowest width", column.size == CGSize(width: 100, height: 160), "\(column.size)")
+    let row = StitchImagesTool.arrange(sizes, layout: .row, gap: 0)
+    check("stitch row takes the shortest height", row.size == CGSize(width: 150, height: 50), "\(row.size)")
+    let grid = StitchImagesTool.arrange(sizes + sizes + [sizes[0]], layout: .grid, gap: 4)
+    check("stitch grid has three columns for five", grid.size == CGSize(width: 308, height: 104), "\(grid.size)")
+    let dir = f("stitch"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let a = dir.appendingPathComponent("a.png"), b = dir.appendingPathComponent("b.png")
+    try FileManager.default.copyItem(at: f("test.png"), to: a)
+    try FileManager.default.copyItem(at: f("test.png"), to: b)
+    let one = try ImageFile.load(a)
+    let made = try ImageFile.load(try StitchImagesTool.stitch([a, b], layout: .column, gap: 0))
+    check("stitch writes one picture", made.width == one.width && made.height == one.height * 2, "\(made.width)×\(made.height)")
+} catch { check("stitch", false, "\(error)") }
+func converted(_ v: Double, _ category: Units.Category, _ from: String, _ to: String) -> String {
+    Units.text(Units.convert(v, from: category.units.first { $0.id == from }!, to: category.units.first { $0.id == to }!))
+}
+check("freezing point", converted(32, .temperature, "°F", "°C") == "0" || abs(Double(converted(32, .temperature, "°F", "°C"))!) < 1e-6,
+      converted(32, .temperature, "°F", "°C"))
+check("body temperature", converted(37, .temperature, "°C", "°F") == "98.6", converted(37, .temperature, "°C", "°F"))
+check("absolute zero", converted(0, .temperature, "K", "°C") == "-273.15")
+check("a mile in kilometers", converted(1, .length, "mi", "km") == "1.609344")
+check("pounds to kilograms", converted(10, .weight, "lb", "kg") == "4.5359237")
+check("every category opens on two of its units", Units.Category.allCases.allSatisfy { c in
+    let ids = c.units.map(\.id); return ids.contains(c.usual.from) && ids.contains(c.usual.to) && Set(ids).count == ids.count })
 
 // MARK: Files and Mac
 do {

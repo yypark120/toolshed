@@ -188,6 +188,17 @@ struct OpenReverseVideoIntent: AppIntent {
     }
 }
 
+struct OpenSplitMediaIntent: AppIntent {
+    static let title: LocalizedStringResource = "Split Audio or Video"
+    static let description = IntentDescription("Cut a recording into equal parts, set lengths, or at the pauses.", categoryName: "Video", searchKeywords: ["split", "chop", "divide", "segments", "parts", "chapters", "silence", "video", "audio", "recording", "podcast", "clip"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "split-media")
+        return .result()
+    }
+}
+
 struct OpenCleanAudioIntent: AppIntent {
     static let title: LocalizedStringResource = "Clean Up Audio"
     static let description = IntentDescription("Reduce background noise, hiss and hum, and even out loudness.", categoryName: "Audio", searchKeywords: ["noise", "background", "hiss", "hum", "denoise", "clean", "clear", "enhance", "reduce", "echo", "static", "wind", "crisp", "audio", "voice", "recording"])
@@ -250,6 +261,72 @@ struct OpenEvenLoudnessIntent: AppIntent {
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "even-loudness")
+        return .result()
+    }
+}
+
+struct OpenMergeAudioIntent: AppIntent {
+    static let title: LocalizedStringResource = "Merge Audio"
+    static let description = IntentDescription("Join several recordings into one audio file.", categoryName: "Audio", searchKeywords: ["merge", "join", "combine", "concatenate", "append", "audio", "recording", "song", "mp3", "podcast"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "merge-audio")
+        return .result()
+    }
+}
+
+struct OpenBpmFinderIntent: AppIntent {
+    static let title: LocalizedStringResource = "BPM Finder"
+    static let description = IntentDescription("Find the tempo and key of your tracks.", categoryName: "Audio", searchKeywords: ["bpm", "tempo", "key", "camelot", "dj", "beat", "harmonic", "song", "track", "music", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "bpm-finder")
+        return .result()
+    }
+}
+
+struct OpenAudioQualityIntent: AppIntent {
+    static let title: LocalizedStringResource = "Track Quality Check"
+    static let description = IntentDescription("Check loudness, clipping and frequency range.", categoryName: "Audio", searchKeywords: ["quality", "lufs", "clipping", "bitrate", "fake", "spectrum", "dj", "master", "song", "track", "music", "mp3", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "audio-quality")
+        return .result()
+    }
+}
+
+struct OpenAudioTagsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Tag Editor"
+    static let description = IntentDescription("Edit artist, title, BPM, key and cover art on audio files.", categoryName: "Audio", searchKeywords: ["tag", "tags", "metadata", "id3", "artist", "title", "album", "cover", "artwork", "song", "track", "music", "mp3", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "audio-tags")
+        return .result()
+    }
+}
+
+struct OpenTempoPitchIntent: AppIntent {
+    static let title: LocalizedStringResource = "Tempo and Pitch"
+    static let description = IntentDescription("Speed up, slow down or change the key of audio.", categoryName: "Audio", searchKeywords: ["tempo", "pitch", "semitone", "transpose", "slow", "nightcore", "timestretch", "key", "song", "track", "music", "beat", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "tempo-pitch")
+        return .result()
+    }
+}
+
+struct OpenLoopChopperIntent: AppIntent {
+    static let title: LocalizedStringResource = "Loop Chopper"
+    static let description = IntentDescription("Cut a track into loops of 1, 2, 4, 8 or 16 bars.", categoryName: "Audio", searchKeywords: ["loop", "loops", "sample", "bars", "chop", "slice", "producer", "song", "track", "music", "beat", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "loop-chopper")
         return .result()
     }
 }
@@ -320,6 +397,17 @@ struct OpenResizeImagesIntent: AppIntent {
     }
 }
 
+struct OpenStitchImagesIntent: AppIntent {
+    static let title: LocalizedStringResource = "Stitch Images"
+    static let description = IntentDescription("Join photos or screenshots into one: top to bottom, side by side or a grid.", categoryName: "Images", searchKeywords: ["stitch", "join", "combine", "collage", "grid", "screenshots", "side by side", "long screenshot", "image", "photo", "picture", "screenshot"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "stitch-images")
+        return .result()
+    }
+}
+
 struct OpenRotateImagesIntent: AppIntent {
     static let title: LocalizedStringResource = "Rotate Images"
     static let description = IntentDescription("Rotate or flip images, in bulk.", categoryName: "Images", searchKeywords: ["rotate", "flip", "mirror", "sideways", "orientation", "degrees", "turn", "straighten", "image"])
@@ -371,6 +459,39 @@ struct OpenWatermarkIntent: AppIntent {
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "watermark")
+        return .result()
+    }
+}
+
+struct OpenAnnotateImageIntent: AppIntent {
+    static let title: LocalizedStringResource = "Annotate Image"
+    static let description = IntentDescription("Draw arrows, boxes, highlights and text on a picture or screenshot.", categoryName: "Images", searchKeywords: ["annotate", "markup", "draw", "arrow", "circle", "label", "highlight", "mark", "image", "screenshot", "photo", "picture"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "annotate-image")
+        return .result()
+    }
+}
+
+struct OpenUpscaleImageIntent: AppIntent {
+    static let title: LocalizedStringResource = "Upscale Image"
+    static let description = IntentDescription("Make a picture 2× or 4× larger, with some sharpening.", categoryName: "Images", searchKeywords: ["upscale", "enlarge", "bigger", "sharpen", "resolution", "zoom", "image", "photo", "picture"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "upscale-image")
+        return .result()
+    }
+}
+
+struct OpenAppIconIntent: AppIntent {
+    static let title: LocalizedStringResource = "App Icon Generator"
+    static let description = IntentDescription("Turn one picture into every icon size for an app or website.", categoryName: "Images", searchKeywords: ["icon", "icns", "favicon", "appicon", "logo", "xcode", "app", "website", "image"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "app-icon")
         return .result()
     }
 }
@@ -628,6 +749,39 @@ struct OpenRedactPdfIntent: AppIntent {
     }
 }
 
+struct OpenComparePdfsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Compare PDFs"
+    static let description = IntentDescription("See what changed between two versions of a PDF.", categoryName: "Docs", searchKeywords: ["compare", "diff", "difference", "changes", "versions", "revision", "pdf", "document", "contract"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "compare-pdfs")
+        return .result()
+    }
+}
+
+struct OpenWatermarkPdfIntent: AppIntent {
+    static let title: LocalizedStringResource = "Watermark PDF"
+    static let description = IntentDescription("Stamp text such as CONFIDENTIAL or DRAFT across every page.", categoryName: "Docs", searchKeywords: ["watermark", "stamp", "draft", "confidential", "overlay", "pdf", "document", "page"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "watermark-pdf")
+        return .result()
+    }
+}
+
+struct OpenPdfToCsvIntent: AppIntent {
+    static let title: LocalizedStringResource = "PDF to CSV"
+    static let description = IntentDescription("Pull the tables out of a PDF into a spreadsheet file.", categoryName: "Docs", searchKeywords: ["table", "csv", "spreadsheet", "excel", "rows", "columns", "extract", "pdf", "document", "statement"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "pdf-to-csv")
+        return .result()
+    }
+}
+
 struct OpenTranscribeIntent: AppIntent {
     static let title: LocalizedStringResource = "Transcribe"
     static let description = IntentDescription("Turn speech in audio or video into text or subtitles (.srt), on-device.", categoryName: "Text & Speech", searchKeywords: ["text", "write", "dictate", "notes", "words", "audio", "video", "recording", "voicememo", "meeting", "lecture", "podcast", "interview", "voice"])
@@ -778,6 +932,17 @@ struct OpenFindReplaceFilesIntent: AppIntent {
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "find-replace-files")
+        return .result()
+    }
+}
+
+struct OpenReadQrIntent: AppIntent {
+    static let title: LocalizedStringResource = "Read QR Code"
+    static let description = IntentDescription("Get the link or text out of a picture of a QR code or barcode.", categoryName: "Files", searchKeywords: ["qr", "barcode", "scan", "decode", "read", "code", "image", "screenshot"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "read-qr")
         return .result()
     }
 }
@@ -1123,6 +1288,17 @@ struct OpenColorConverterIntent: AppIntent {
     }
 }
 
+struct OpenUnitConverterIntent: AppIntent {
+    static let title: LocalizedStringResource = "Unit Converter"
+    static let description = IntentDescription("Convert length, weight, temperature, volume, area, speed, time and data sizes.", categoryName: "Developer", searchKeywords: ["unit", "units", "convert", "metric", "imperial", "fahrenheit", "celsius", "kg", "lbs", "pounds", "kilograms", "miles", "feet", "cups", "measurement", "temperature"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "unit-converter")
+        return .result()
+    }
+}
+
 struct OpenUrlEncodeIntent: AppIntent {
     static let title: LocalizedStringResource = "URL Encode/Decode"
     static let description = IntentDescription("Percent-encode text for links, decode %20-style URLs, and split a URL into its parts.", categoryName: "Developer", searchKeywords: ["encode", "decode", "percent", "escape", "unescape", "encoding", "query", "parameter", "urlencode", "urldecode", "link", "text"])
@@ -1130,6 +1306,17 @@ struct OpenUrlEncodeIntent: AppIntent {
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "url-encode")
+        return .result()
+    }
+}
+
+struct OpenColorContrastIntent: AppIntent {
+    static let title: LocalizedStringResource = "Color Contrast Checker"
+    static let description = IntentDescription("Check whether text and background colors are readable enough (WCAG).", categoryName: "Developer", searchKeywords: ["contrast", "wcag", "accessibility", "readability", "a11y", "color", "text", "background"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "color-contrast")
         return .result()
     }
 }
@@ -1200,23 +1387,34 @@ enum ToolIntentDonation {
         case "add-subtitles": OpenAddSubtitlesIntent()
         case "stabilize-video": OpenStabilizeVideoIntent()
         case "reverse-video": OpenReverseVideoIntent()
+        case "split-media": OpenSplitMediaIntent()
         case "clean-audio": OpenCleanAudioIntent()
         case "record-audio": OpenRecordAudioIntent()
         case "trim-audio": OpenTrimAudioIntent()
         case "extract-audio": OpenExtractAudioIntent()
         case "convert-audio": OpenConvertAudioIntent()
         case "even-loudness": OpenEvenLoudnessIntent()
+        case "merge-audio": OpenMergeAudioIntent()
+        case "bpm-finder": OpenBpmFinderIntent()
+        case "audio-quality": OpenAudioQualityIntent()
+        case "audio-tags": OpenAudioTagsIntent()
+        case "tempo-pitch": OpenTempoPitchIntent()
+        case "loop-chopper": OpenLoopChopperIntent()
         case "blur-faces": OpenBlurFacesIntent()
         case "beautify-screenshot": OpenBeautifyScreenshotIntent()
         case "remove-background": OpenRemoveBackgroundIntent()
         case "convert-images": OpenConvertImagesIntent()
         case "compress-images": OpenCompressImagesIntent()
         case "resize-images": OpenResizeImagesIntent()
+        case "stitch-images": OpenStitchImagesIntent()
         case "rotate-images": OpenRotateImagesIntent()
         case "remove-metadata": OpenRemoveMetadataIntent()
         case "color-picker": OpenColorPickerIntent()
         case "crop-images": OpenCropImagesIntent()
         case "watermark": OpenWatermarkIntent()
+        case "annotate-image": OpenAnnotateImageIntent()
+        case "upscale-image": OpenUpscaleImageIntent()
+        case "app-icon": OpenAppIconIntent()
         case "scan-document": OpenScanDocumentIntent()
         case "fill-forms": OpenFillFormsIntent()
         case "ocr-pdf": OpenOcrPdfIntent()
@@ -1240,6 +1438,9 @@ enum ToolIntentDonation {
         case "markdown-to-pdf": OpenMarkdownToPdfIntent()
         case "page-numbers": OpenPageNumbersIntent()
         case "redact-pdf": OpenRedactPdfIntent()
+        case "compare-pdfs": OpenComparePdfsIntent()
+        case "watermark-pdf": OpenWatermarkPdfIntent()
+        case "pdf-to-csv": OpenPdfToCsvIntent()
         case "transcribe": OpenTranscribeIntent()
         case "extract-text": OpenExtractTextIntent()
         case "capture-text": OpenCaptureTextIntent()
@@ -1254,6 +1455,7 @@ enum ToolIntentDonation {
         case "zip-unzip": OpenZipUnzipIntent()
         case "organize-downloads": OpenOrganizeDownloadsIntent()
         case "find-replace-files": OpenFindReplaceFilesIntent()
+        case "read-qr": OpenReadQrIntent()
         case "speed-test": OpenSpeedTestIntent()
         case "clipboard-history": OpenClipboardHistoryIntent()
         case "storage-explorer": OpenStorageExplorerIntent()
@@ -1285,7 +1487,9 @@ enum ToolIntentDonation {
         case "password-generator": OpenPasswordGeneratorIntent()
         case "csv-json": OpenCsvJsonIntent()
         case "color-converter": OpenColorConverterIntent()
+        case "unit-converter": OpenUnitConverterIntent()
         case "url-encode": OpenUrlEncodeIntent()
+        case "color-contrast": OpenColorContrastIntent()
         default: nil
         }
         guard let intent else { return }

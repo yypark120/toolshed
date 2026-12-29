@@ -30,6 +30,8 @@ struct FileBatchView<Options: View>: View {
     private var stageReplacesResults = false
     private var stageKey: AnyHashable?
     private var workingText = "Working…"
+    /// How many files may be processed at once (see `parallel`).
+    private var atOnce = 1
 
     @State private var width = CGFloat.infinity
     @State private var showingResult = true
@@ -42,6 +44,8 @@ struct FileBatchView<Options: View>: View {
     @State private var selectedInput: URL?
     @State private var selectedOutput: URL?
     @Environment(\.toolName) private var toolName
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.madeFile) private var madeFile
     /// Results moved to the Trash, with where each one went, so Put Back can return them.
     @State private var trashed: [(input: URL, saved: URL, inTrash: URL)] = []
     @State private var moveError: String?
@@ -91,6 +95,7 @@ struct FileBatchView<Options: View>: View {
                 selectedOutput = nil
                 trashed += back.map { (input: $0.0, saved: $0.1, inTrash: $0.2) }
             }
+            .focusedSceneValue(\.chooseFiles, running ? nil : choose)
             .onChange(of: stageKey) { showingResult = false }
             .onChange(of: selectedInput) {
                 if let selectedInput { selectedOutput = outputFor(selectedInput) }
@@ -109,39 +114,43 @@ struct FileBatchView<Options: View>: View {
     private var ownStageIsResult: Bool { stageReplacesResults && ownStage != nil && failures == 0 }
     private var failures: Int { outputs.filter { if case .failure = $0.result { true } else { false } }.count }
 
+    private var showsInputPreview: Bool {
+        if running { return ownStage == nil || stageReplacesResults }
+        return outputs.isEmpty && !files.isEmpty && ownStage == nil
+    }
+
     private var mainArea: some View {
         VStack(spacing: 12) {
             if !trashed.isEmpty { trashBanner }
-            if running {
-                progressBlock
-                if let ownStage, !stageReplacesResults {
-                    ownStage
-                } else {
-                    inputPreview(mode == .each && files.indices.contains(current) ? files[current] : shownInput)
-                }
-            } else if let ownStage, ownStageIsResult {
+            if running { progressBlock.transition(.opacity) }
+            // One place in the view tree for the input preview, so starting a run doesn't reload it.
+            if showsInputPreview {
+                inputPreview(running && mode == .each && files.indices.contains(current) ? files[current] : shownInput)
+            } else if let ownStage, running || ownStageIsResult {
                 ownStage
             } else if !outputs.isEmpty {
-                if let ownStage, !stageReplacesResults {
-                    Picker("Show", selection: $showingResult) {
-                        Text("Preview").tag(false)
-                        Text("Result").tag(true)
+                Group {
+                    if let ownStage, !stageReplacesResults {
+                        Picker("Show", selection: $showingResult) {
+                            Text("Preview").tag(false)
+                            Text("Result").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                        if showingResult { results } else { ownStage }
+                    } else {
+                        results
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    if showingResult { results } else { ownStage }
-                } else {
-                    results
                 }
+                .transition(.opacity)
             } else if files.isEmpty {
                 dropPrompt
             } else if let ownStage {
                 ownStage
-            } else {
-                inputPreview(shownInput)
             }
         }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: running)
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(.rect)
@@ -155,7 +164,7 @@ struct FileBatchView<Options: View>: View {
     @ViewBuilder private var dropHighlight: some View {
         if isTargeted {
             RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.accentColor, lineWidth: 3)
+                .strokeBorder(Color.app, lineWidth: 3)
                 .padding(8)
                 .allowsHitTesting(false)
         }
@@ -260,7 +269,7 @@ struct FileBatchView<Options: View>: View {
                     OutcomeRow(outcome: outcome)
                         .frame(minHeight: OutcomeRow.height - 8)
                         .padding(.vertical, 2).padding(.horizontal, 8)
-                        .background(isShown(outcome) && outputs.count > 1 ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
+                        .background(isShown(outcome) && outputs.count > 1 ? Color.app.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
                         .contentShape(.rect)
                         .onTapGesture {
                             if case .success(let u) = outcome.result { selectedOutput = u }
@@ -294,13 +303,16 @@ struct FileBatchView<Options: View>: View {
         .controlSize(.large)
     }
 
+    /// A workspace edits one file, already named in its title, unless the tool joins several.
+    private var listsFiles: Bool { madeFile == nil || mode == .combine }
+
     private var column: some View {
         VStack(alignment: .leading, spacing: 0) {
             if wide { actionBar.padding(12) }
             noteView
-            filesSection
+            if listsFiles { filesSection }
             if hasOptions {
-                Divider()
+                if listsFiles { Divider() }
                 optionsSection
             }
         }
@@ -315,7 +327,7 @@ struct FileBatchView<Options: View>: View {
             HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     noteView.padding(.top, 8)
-                    filesSection
+                    if listsFiles { filesSection }
                 }
                 if hasOptions {
                     Divider()
@@ -503,6 +515,7 @@ struct FileBatchView<Options: View>: View {
             let failed = outputs.filter { if case .failure = $0.result { true } else { false } }.count
             JobActivity.end(tool: toolName, saved: successes, failed: failed - (stopped ? 1 : 0),
                             cancelled: stopped || Task.isCancelled, started: started)
+            if let out = successes.first { madeFile?(out) }
         }
         /// Runs one unit and moves its result to the chosen folder.
         func produce(_ input: URL, _ work: () async throws -> URL) async throws -> URL {
@@ -516,6 +529,17 @@ struct FileBatchView<Options: View>: View {
             catch { outputs = [FileOutcome(input: first, result: .failure(error))] }
         case .each:
             let process = perRun?(inputs) ?? self.process
+            if atOnce > 1, inputs.count > 1, FileBatch.distinctNames(inputs) {
+                stopped = await FileBatch.each(inputs, atOnce: atOnce) { url in
+                    try SaveLocation.place(try await process(url), from: url, in: destination)
+                } finished: { done, results in
+                    current = min(done, inputs.count - 1)
+                    progress = Double(done) / Double(inputs.count)
+                    JobActivity.report(progress)
+                    outputs = results
+                }
+                break
+            }
             for (i, url) in inputs.enumerated() {
                 current = i
                 if Task.isCancelled { break }
@@ -551,6 +575,14 @@ extension FileBatchView {
         copy.stageKey = key
         copy.ownStage = content.map { AnyView($0.frame(maxWidth: .infinity, maxHeight: .infinity)) }
         copy.stageReplacesResults = replacesResults
+        return copy
+    }
+
+    /// Lets several files run at once. Only for tools whose work on one file is independent of the others
+    /// and leaves the main actor (`offMain`).
+    func parallel() -> Self {
+        var copy = self
+        copy.atOnce = min(6, max(2, ProcessInfo.processInfo.activeProcessorCount - 2))
         return copy
     }
 
@@ -730,5 +762,44 @@ enum OutputPath {
             n += 1
         }
         return candidate
+    }
+}
+
+/// Running a batch several files at a time.
+@MainActor
+enum FileBatch {
+    /// Outputs are named after their input, so two inputs with one name could pick the same output
+    /// at the same moment. Those batches run one at a time.
+    nonisolated static func distinctNames(_ inputs: [URL]) -> Bool {
+        Set(inputs.map { $0.deletingPathExtension().lastPathComponent.lowercased() }).count == inputs.count
+    }
+
+    /// Runs `work` on every input, `atOnce` at a time, and reports the outcomes so far in the inputs'
+    /// order. Returns true if it was cancelled before every file had been started.
+    static func each(_ inputs: [URL], atOnce: Int, work: @escaping (URL) async throws -> URL,
+                     finished: (Int, [FileOutcome]) -> Void) async -> Bool {
+        var slots = [FileOutcome?](repeating: nil, count: inputs.count)
+        var next = 0, done = 0
+        await withTaskGroup(of: (Int, Result<URL, Error>).self) { group in
+            func start() {
+                guard next < inputs.count, !Task.isCancelled else { return }
+                let i = next
+                next += 1
+                group.addTask { @MainActor in
+                    do { return (i, .success(try await work(inputs[i]))) }
+                    catch { return (i, .failure(error)) }
+                }
+            }
+            for _ in 0..<atOnce { start() }
+            while let (i, result) = await group.next() {
+                slots[i] = FileOutcome(input: inputs[i], result: result)
+                done += 1
+                finished(done, slots.compactMap { $0 })
+                start()
+            }
+        }
+        guard next < inputs.count else { return false }
+        finished(done, slots.compactMap { $0 } + [FileOutcome(input: inputs[next], result: .failure(FileOutcome.cancelled))])
+        return true
     }
 }

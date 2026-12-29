@@ -42,7 +42,10 @@ private struct Workspace {
 
     /// The made files as action results; a folder (split, unzip) gives back the files inside it.
     func results(_ outputs: [URL]) -> [IntentFile] {
-        outputs.flatMap { out -> [URL] in
+        // ⌘Z takes back what was saved beside the originals, as after a run in the app.
+        let kept = outputs.filter { !$0.path.hasPrefix(scratch.path) }
+        if !kept.isEmpty { Task { @MainActor in SaveUndo.shared.record(kept) } }
+        return outputs.flatMap { out -> [URL] in
             var isFolder: ObjCBool = false
             FileManager.default.fileExists(atPath: out.path, isDirectory: &isFolder)
             guard isFolder.boolValue else { return [out] }

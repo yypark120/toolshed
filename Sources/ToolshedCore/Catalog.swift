@@ -48,6 +48,14 @@ public struct Tool: Identifiable, Hashable, Sendable {
     public let phrases: [String]
 }
 
+extension Tool {
+    /// Something that isn't in the catalog but is listed and pinned like a tool (a recipe).
+    public init(id: String, name: String, symbol: String, summary: String, category: ToolCategory) {
+        self.init(id: id, name: name, symbol: symbol, summary: summary, category: category,
+                  accepts: [], keywords: [], objects: [], excludes: [], phrases: [])
+    }
+}
+
 public struct Synonyms: Codable, Sendable {
     public var multiword: [String: String]
     public var words: [String: String]

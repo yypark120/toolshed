@@ -180,7 +180,9 @@ if [[ "$ACTION" == "--install" ]]; then
     fi
     if [[ -w "$file" || ( ! -e "$file" && -d "$dir" && -w "$dir" ) ]]; then DEST="$file"; break; fi
   done
-  if [[ -n "$FOREIGN" ]]; then
+  if [[ "$(defaults read local.toolshed.app commandLineOff 2>/dev/null)" == 1 ]]; then
+    echo "toolshed command: turned off in Setup"
+  elif [[ -n "$FOREIGN" ]]; then
     echo "toolshed command: not installed, because $FOREIGN exists and isn't Toolshed's"
   elif [[ -n "$DEST" ]]; then
     cp build/toolshed "$DEST" && chmod 755 "$DEST"
