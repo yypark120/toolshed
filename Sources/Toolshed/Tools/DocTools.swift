@@ -563,13 +563,10 @@ struct OCRPDFTool: View {
     @State var files: [URL]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Adds an invisible text layer to scanned pages so you can search, select and copy. Pages that already have text are left as they are.")
-                .foregroundStyle(.secondary)
-            FileBatchView(accepted: [.pdf], actionTitle: "Make Searchable", files: $files) { url in
-                try await offMain { try Self.makeSearchable(url) }
-            }
+        FileBatchView(accepted: [.pdf], actionTitle: "Make Searchable", files: $files) { url in
+            try await offMain { try Self.makeSearchable(url) }
         }
+        .note("Adds an invisible text layer to scanned pages so you can search, select and copy. Pages that already have text are left as they are.")
     }
 
     /// The page is redrawn with CoreGraphics to add the text, so links, bookmarks and crop are written
@@ -680,7 +677,7 @@ struct CompressPDFTool: View {
         Requires(tool: "gs", package: "ghostscript") {
             FileBatchView(accepted: [.pdf], actionTitle: "Compress", files: $files) {
                 Picker("Level", selection: $level) { ForEach(Level.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                 Text("Biggest gains on scans and photo-heavy PDFs. Text-only PDFs are usually already small.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [level] url in

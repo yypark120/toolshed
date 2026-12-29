@@ -33,6 +33,7 @@ enum SelfTest {
     /// `TOOLSHED_OPEN="search:shrink this video"` types a search on the home page instead,
     /// and `TOOLSHED_OPEN="category:video"` opens a category page.
     static func openRequestedTool() {
+        applyScreenshotSettings()
         guard let spec = ProcessInfo.processInfo.environment["TOOLSHED_OPEN"] else { return }
         if spec.hasPrefix("search:") {
             Task { try? await Task.sleep(for: .seconds(1)); AppModel.shared.query = String(spec.dropFirst(7)) }
@@ -51,6 +52,23 @@ enum SelfTest {
             AutoRunHook.report = { _ in }
         }
         Task { try? await Task.sleep(for: .seconds(1)); AppModel.shared.openTool(id: id, files: files) }
+    }
+
+    /// `TOOLSHED_APPEARANCE=light|dark` and `TOOLSHED_WINDOW=900x600`, also for screenshots.
+    private static func applyScreenshotSettings() {
+        let env = ProcessInfo.processInfo.environment
+        if let look = env["TOOLSHED_APPEARANCE"] { NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua) }
+        let size = (env["TOOLSHED_WINDOW"] ?? "").split(separator: "x").compactMap { Double($0) }
+        guard size.count == 2 else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(0.5))
+            guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) else { return }
+            var frame = window.frame
+            frame.origin.y += frame.height - size[1]
+            frame.size = CGSize(width: size[0], height: size[1])
+            window.setFrame(frame, display: true)
+            window.center()
+        }
     }
 
     /// Pages that would scan personal folders or prompt for access just by opening.

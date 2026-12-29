@@ -763,18 +763,13 @@ struct FixDamagedAppTool: View {
     @State var files: [URL]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            GlassPanel {
-                Label("Only do this for apps you trust", systemImage: "exclamationmark.shield").font(.headline)
-                Text("macOS calls downloaded, unsigned apps \"damaged\". This removes the download quarantine flag (`xattr -dr com.apple.quarantine`) so the app opens. It turns off Gatekeeper's check for that one app.")
-                    .foregroundStyle(.secondary)
-            }
-            FileBatchView(accepted: [.applicationBundle], actionTitle: "Remove Quarantine", files: $files) { url in
-                do { try await Shell.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", url.path]) }
-                catch { try await Shell.runAsAdmin("/usr/bin/xattr -dr com.apple.quarantine \(Shell.quote(url.path))") }
-                return url
-            }
+        FileBatchView(accepted: [.applicationBundle], actionTitle: "Remove Quarantine", files: $files) { url in
+            do { try await Shell.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", url.path]) }
+            catch { try await Shell.runAsAdmin("/usr/bin/xattr -dr com.apple.quarantine \(Shell.quote(url.path))") }
+            return url
         }
+        .note("Only do this for apps you trust. macOS calls downloaded, unsigned apps \"damaged\". This removes the download quarantine flag (`xattr -dr com.apple.quarantine`) so the app opens. It turns off Gatekeeper's check for that one app.",
+              symbol: "exclamationmark.shield")
     }
 }
 
@@ -791,17 +786,14 @@ struct ResetPermissionsTool: View {
     @AppStorage("ResetPermissionsTool.service") private var service = "All"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Makes the app ask for permission again next time, which fixes most \"I allowed it but it still doesn't work\" problems.")
-                .foregroundStyle(.secondary)
-            FileBatchView(accepted: [.applicationBundle], actionTitle: "Reset", files: $files) {
-                Picker("Permission", selection: $service) { ForEach(Self.services, id: \.1) { Text($0.0).tag($0.1) } }
-            } process: { [service] url in
-                guard let id = Bundle(url: url)?.bundleIdentifier else { throw ToolError("Couldn't read the app's identifier.") }
-                try await Shell.run("/usr/bin/tccutil", ["reset", service, id])
-                return url
-            }
+        FileBatchView(accepted: [.applicationBundle], actionTitle: "Reset", files: $files) {
+            Picker("Permission", selection: $service) { ForEach(Self.services, id: \.1) { Text($0.0).tag($0.1) } }
+        } process: { [service] url in
+            guard let id = Bundle(url: url)?.bundleIdentifier else { throw ToolError("Couldn't read the app's identifier.") }
+            try await Shell.run("/usr/bin/tccutil", ["reset", service, id])
+            return url
         }
+        .note("Makes the app ask for permission again next time, which fixes most \"I allowed it but it still doesn't work\" problems.")
     }
 }
 

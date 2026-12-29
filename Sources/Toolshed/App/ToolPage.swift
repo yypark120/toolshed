@@ -11,7 +11,19 @@ struct ToolPage: View {
 
     private var visitKey: String { "\(tool.id)|\(model.pageToken)" }
 
-    var body: some View {
+    @ViewBuilder private var toolView: some View {
+        if let loaded, loaded.key == visitKey {
+            if let view = ToolRegistry.view(for: tool.id, files: loaded.files) {
+                // A fresh identity per visit, so the tool's own state starts clean too.
+                view.id(visitKey).environment(\.toolName, tool.name)
+            } else {
+                NotBuiltView(tool: tool)
+            }
+        }
+    }
+
+    /// Text and editor tools: a header, then the tool, scrolling as one page.
+    private var scrollingPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 // A System Settings pane header: the icon, the name, one line on what it does.
@@ -30,18 +42,26 @@ struct ToolPage: View {
                 .padding(.top, 8)
                 .padding(.bottom, 6)
 
-                if let loaded, loaded.key == visitKey {
-                    if let view = ToolRegistry.view(for: tool.id, files: loaded.files) {
-                        // A fresh identity per visit, so the tool's own state starts clean too.
-                        view.id(visitKey).environment(\.toolName, tool.name)
-                    } else {
-                        NotBuiltView(tool: tool)
-                    }
-                }
+                toolView
             }
             .padding(32)
             .frame(maxWidth: 960, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    var body: some View {
+        Group {
+            if ToolRegistry.isOnePage(tool.id) {
+                // One screen: the window's title bar carries the name and the one-line description.
+                // A ZStack, so the page exists (and runs its `.task`) before the tool is loaded into it.
+                ZStack { toolView }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .navigationSubtitle(tool.summary)
+                    .environment(\.onePage, true)
+            } else {
+                scrollingPage
+            }
         }
         .navigationTitle(tool.name)
         .toolbar {

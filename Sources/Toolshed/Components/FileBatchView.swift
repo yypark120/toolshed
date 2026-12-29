@@ -23,7 +23,15 @@ struct FileBatchView<Options: View>: View {
     var combine: ([URL]) async throws -> URL = { $0[0] }
     /// Makes `process` afresh for one run, for tools that share work between the files.
     var perRun: (@MainActor ([URL]) -> (URL) async throws -> URL)? = nil
+    /// A line or two about this tool, shown with its controls (see `note`).
+    private var noteText: (text: String, symbol: String?)? = nil
+    /// The tool's own main-area content, shown instead of the file preview (see `stage`).
+    private var ownStage: AnyView? = nil
+    private var stageReplacesResults = false
+    private var workingText = "Working…"
 
+    @State private var width = CGFloat.infinity
+    @State private var showingResult = true
     @State private var running = false
     @State private var job: Task<Void, Never>?
     @State private var progress: Double?
@@ -51,171 +59,341 @@ struct FileBatchView<Options: View>: View {
     /// (The tools that take apps, Reset Permissions and Remove Quarantine, work on the app where it is.)
     private var changesInPlace: Bool { movesInputs || savesNothing || accepted == [.applicationBundle] }
 
+    /// Below this width of the page there's no room for a column beside the main area.
+    private static var columnBreakpoint: CGFloat { 640 }
+    private var wide: Bool { width >= Self.columnBreakpoint }
+    private var hasOptions: Bool { !(Options.self == EmptyView.self) }
+
+    /// One screen, nothing scrolls as a whole: the main area (drop, preview, progress, result) with
+    /// an inspector holding the action, the files and the options. Narrow pages stack them instead.
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                if files.isEmpty {
-                    dropPrompt
+        mainArea
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !wide { actionBar.padding(.horizontal, 16).padding(.top, 12) }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !wide { bottomTray }
+            }
+            .inspector(isPresented: .constant(wide)) {
+                column
+                    .inspectorColumnWidth(min: 260, ideal: 300, max: 380)
+                    // Holds the main action, so dragging the divider can't close it.
+                    .interactiveDismissDisabled()
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onChange(of: SaveUndo.shared.last) {
+                // ⌘Z trashed some of these results: offer the same Put Back as the Trash button.
+                guard let undone = SaveUndo.shared.last?.trashed else { return }
+                let back = trashablePairs.compactMap { pair in undone[pair.saved].map { (pair.input, pair.saved, $0) } }
+                guard !back.isEmpty else { return }
+                outputs.removeAll { if case .success(let u) = $0.result { undone[u] != nil } else { false } }
+                selectedOutput = nil
+                trashed += back.map { (input: $0.0, saved: $0.1, inTrash: $0.2) }
+            }
+            .onChange(of: selectedInput) {
+                if let selectedInput { selectedOutput = outputFor(selectedInput) }
+            }
+            .quickLookable(shownOutput ?? shownInput, in: shownOutput == nil ? files : successes, priority: 2)
+            .task {
+                // Developer self-test (TOOLSHED_SELFTEST_RUN): press the main button by itself.
+                guard !files.isEmpty, AutoRunHook.shouldRun() else { return }
+                job = Task { await run(in: .besideOriginals); AutoRunHook.report(outputs) }
+            }
+    }
+
+    // MARK: Main area
+
+    /// A tool's own stage that stands for the result (a transcript) stays up unless something failed.
+    private var ownStageIsResult: Bool { stageReplacesResults && ownStage != nil && failures == 0 }
+    private var failures: Int { outputs.filter { if case .failure = $0.result { true } else { false } }.count }
+
+    private var mainArea: some View {
+        VStack(spacing: 12) {
+            if !trashed.isEmpty { trashBanner }
+            if running {
+                progressBlock
+                if let ownStage, !stageReplacesResults {
+                    ownStage
                 } else {
-                    fileList
+                    inputPreview(mode == .each && files.indices.contains(current) ? files[current] : shownInput)
                 }
-            }
-            .overlay {
-                if isTargeted {
-                    RoundedRectangle(cornerRadius: 20)
-                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
-                }
-            }
-            .dropDestination(for: URL.self) { urls, _ in
-                add(urls); return true
-            } isTargeted: { isTargeted = $0 }
-
-            if !(Options.self == EmptyView.self) {
-                GlassPanel(title: "Options") { options }
-            }
-
-            HStack(spacing: 12) {
-                if running {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let progress {
-                            ProgressView(value: progress)
-                        } else {
-                            ProgressView().progressViewStyle(.linear)
-                        }
-                        Text(statusText).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            } else if let ownStage, ownStageIsResult {
+                ownStage
+            } else if !outputs.isEmpty {
+                if let ownStage, !stageReplacesResults {
+                    Picker("Show", selection: $showingResult) {
+                        Text("Preview").tag(false)
+                        Text("Result").tag(true)
                     }
-                    Button("Cancel") { job?.cancel() }
-                        .buttonStyle(.glass)
-                        .controlSize(.large)
-                        .keyboardShortcut(.escape, modifiers: [])
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    if showingResult { results } else { ownStage }
                 } else {
-                    // One clear call to action, centered, like a product page's Buy button.
-                    Spacer()
-                    Button { job = Task { await run() } } label: {
-                        Text(actionTitle).frame(minWidth: 160)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(files.isEmpty)
-                    Spacer()
+                    results
                 }
-            }
-
-            if preview != .none, !running || shownOutput == nil {
-                BeforeAfter(input: shownInput, output: running ? nil : shownOutput, mode: preview)
-            }
-
-            if !trashed.isEmpty {
-                GlassPanel {
-                    HStack {
-                        Image(systemName: "trash").foregroundStyle(.secondary)
-                        Text("Moved \(trashed.count == 1 ? "the result" : "\(trashed.count) results") to the Trash.")
-                        Spacer()
-                        Button("Put Back", action: putBack).buttonStyle(.glass)
-                    }
-                }
-            }
-
-            if !outputs.isEmpty {
-                GlassPanel {
-                    HStack {
-                        Text("Results").font(.title3.weight(.semibold))
-                        Spacer()
-                        if !trashable.isEmpty {
-                            Button(trashable.count == 1 ? "Move To…" : "Move All To…", systemImage: "folder") { Task { await moveResults() } }
-                                .buttonStyle(.glass)
-                                .disabled(running)
-                            Button(trashable.count == 1 ? "Move to Trash" : "Move All to Trash", systemImage: "trash", action: trashResults)
-                                .buttonStyle(.glass)
-                                .help("Throw away \(trashable.count == 1 ? "this result" : "these results"); the originals aren't touched")
-                        }
-                        if successes.count > 1 { SendToMenu(files: successes, label: "Send All To") }
-                    }
-                    // Lazy: an eager stack re-lays-out every row after each file, which stalls large batches.
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        ForEach(outputs) { outcome in
-                            OutcomeRow(outcome: outcome)
-                                .padding(.vertical, 2).padding(.horizontal, 6)
-                                .background(isShown(outcome) ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
-                                .contentShape(.rect)
-                                .onTapGesture {
-                                    if case .success(let u) = outcome.result { selectedOutput = u }
-                                    selectedInput = outcome.input
-                                }
-                        }
-                    }
-                    if let moveError { Text(moveError).font(.caption).foregroundStyle(.red) }
-                    if let saved = trashable.first {
-                        Text("Saved in \(FileManager.default.displayName(atPath: saved.deletingLastPathComponent().path)).")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text(outputs.count > 1 ? "Click a result to preview it, or drag it to Finder or another app."
-                                            : "Drag the result to Finder or another app.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+            } else if files.isEmpty {
+                dropPrompt
+            } else if let ownStage {
+                ownStage
+            } else {
+                inputPreview(shownInput)
             }
         }
-        .onChange(of: SaveUndo.shared.last) {
-            // ⌘Z trashed some of these results: offer the same Put Back as the Trash button.
-            guard let undone = SaveUndo.shared.last?.trashed else { return }
-            let back = trashablePairs.compactMap { pair in undone[pair.saved].map { (pair.input, pair.saved, $0) } }
-            guard !back.isEmpty else { return }
-            outputs.removeAll { if case .success(let u) = $0.result { undone[u] != nil } else { false } }
-            selectedOutput = nil
-            trashed += back.map { (input: $0.0, saved: $0.1, inTrash: $0.2) }
-        }
-        .quickLookable(shownOutput ?? shownInput, in: shownOutput == nil ? files : successes, priority: 2)
-        .task {
-            // Developer self-test (TOOLSHED_SELFTEST_RUN): press the main button by itself.
-            guard !files.isEmpty, AutoRunHook.shouldRun() else { return }
-            job = Task { await run(in: .besideOriginals); AutoRunHook.report(outputs) }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(.rect)
+        .overlay { dropHighlight }
+        .dropDestination(for: URL.self) { urls, _ in
+            // A result dragged out and let go over the page isn't a new input.
+            let new = urls.filter { url in !successes.contains { $0.path == url.path } }
+            add(new); return !new.isEmpty
+        } isTargeted: { isTargeted = $0 }
+    }
+
+    @ViewBuilder private var dropHighlight: some View {
+        if isTargeted {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Color.accentColor, lineWidth: 3)
+                .padding(8)
+                .allowsHitTesting(false)
         }
     }
 
     private var dropPrompt: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "arrow.down.document")
-                .font(.system(size: 34, weight: .light))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(Color.accentColor)
-            Text(allowsMultiple ? "Drop files here" : "Drop a file here").font(.title3.weight(.semibold))
+        ContentUnavailableView {
+            Label(allowsMultiple ? "Drop Files Here" : "Drop a File Here", systemImage: "arrow.down.document")
+        } actions: {
             Button(allowsMultiple ? "Choose Files…" : "Choose File…", action: choose)
-                .buttonStyle(.glass)
+                .controlSize(.large)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.quinary, in: .rect(cornerRadius: 12))
     }
 
-    private var fileList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("\(files.count) file\(files.count == 1 ? "" : "s")").font(.headline)
-                if mode == .combine { Text("· drag to reorder").foregroundStyle(.secondary) }
-                Spacer()
-                Button("Add…", action: choose).buttonStyle(.glass).disabled(running)
-                Button("Clear") { files = []; outputs = [] }.buttonStyle(.glass).disabled(running)
-            }
-            List {
-                ForEach(files, id: \.self) { url in
-                    HStack {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
-                            .resizable().frame(width: 20, height: 20)
-                            .onTapGesture { selectedInput = url }
-                        Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                            .fontWeight(files.count > 1 && url == shownInput ? .semibold : .regular)
-                            .onTapGesture { selectedInput = url; selectedOutput = outputFor(url) }
-                        Spacer()
-                        Text(FileSize.string(url)).foregroundStyle(.secondary).monospacedDigit()
-                        Button { files.removeAll { $0 == url } } label: { Image(systemName: "xmark") }
-                            .buttonStyle(.borderless).disabled(running)
-                    }
-                }
-                .onMove { files.move(fromOffsets: $0, toOffset: $1) }
-            }
-            .scrollContentBackground(.hidden)
-            .frame(height: min(CGFloat(files.count) * 32 + 12, 220))
+    @ViewBuilder private func inputPreview(_ url: URL?) -> some View {
+        if preview != .none, let url {
+            MediaPreview(url: url, height: nil)
+        } else {
+            Spacer(minLength: 0)
         }
+    }
+
+    private var progressBlock: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let progress {
+                ProgressView(value: progress)
+            } else {
+                ProgressView().progressViewStyle(.linear)
+            }
+            HStack {
+                Text(statusText).monospacedDigit()
+                Spacer()
+                if mode == .each, files.indices.contains(current) {
+                    Text(files[current].lastPathComponent).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .font(.callout).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var trashBanner: some View {
+        HStack {
+            Image(systemName: "trash").foregroundStyle(.secondary)
+            Text("Moved \(trashed.count == 1 ? "the result" : "\(trashed.count) results") to the Trash.")
+            Spacer()
+            Button("Put Back", action: putBack)
+        }
+        .padding(10)
+        .background(.quinary, in: .rect(cornerRadius: 10))
+    }
+
+    private var results: some View {
+        VStack(spacing: 10) {
+            if !trashable.isEmpty || successes.count > 1 {
+                // Full titles where they fit, then short ones, then icons.
+                ViewThatFits(in: .horizontal) {
+                    resultActions(short: false).labelStyle(.titleAndIcon)
+                    resultActions(short: true).labelStyle(.titleAndIcon)
+                    resultActions(short: false).labelStyle(.iconOnly)
+                }
+            }
+            let input = preview == .full ? shownInput : nil
+            if preview != .none, BeforeAfter.shows(input: input, output: shownOutput) {
+                BeforeAfter(input: input, output: shownOutput)
+            }
+            outcomeList
+            if let moveError { Text(moveError).font(.caption).foregroundStyle(.red) }
+            if !successes.isEmpty {
+                Text([trashable.first.map { "Saved in \(FileManager.default.displayName(atPath: $0.deletingLastPathComponent().path))." },
+                      outputs.count > 1 ? "Click a result to preview it, or drag it out." : "Drag the result to Finder or another app."]
+                    .compactMap { $0 }.joined(separator: " "))
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func resultActions(short: Bool) -> some View {
+        let all = trashable.count > 1 && !short
+        return HStack {
+            if !trashable.isEmpty {
+                Button(all ? "Move All To…" : "Move To…", systemImage: "folder") { Task { await moveResults() } }
+                    .disabled(running)
+                    .help("Move \(trashable.count == 1 ? "the result" : "all \(trashable.count) results") to another folder")
+                Button(all ? "Move All to Trash" : short && successes.count > 1 ? "Trash" : "Move to Trash", systemImage: "trash", action: trashResults)
+                    .help("Throw away \(trashable.count == 1 ? "this result" : "these results"); the originals aren't touched")
+            }
+            if successes.count > 1 { SendToMenu(files: successes, label: short ? "Send To" : "Send All To", glass: false) }
+        }
+        .fixedSize()
+    }
+
+    /// Scrolls on its own past a few files, so the preview keeps its room.
+    private var outcomeList: some View {
+        ScrollView {
+            // Lazy: an eager stack re-lays-out every row after each file, which stalls large batches.
+            LazyVStack(alignment: .leading, spacing: 4) {
+                ForEach(outputs) { outcome in
+                    OutcomeRow(outcome: outcome)
+                        .frame(minHeight: OutcomeRow.height - 8)
+                        .padding(.vertical, 2).padding(.horizontal, 8)
+                        .background(isShown(outcome) && outputs.count > 1 ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
+                        .contentShape(.rect)
+                        .onTapGesture {
+                            if case .success(let u) = outcome.result { selectedOutput = u }
+                            selectedInput = outcome.input
+                        }
+                }
+            }
+            .padding(4)
+        }
+        .frame(height: min(CGFloat(outputs.count), wide ? 3.5 : 1.5) * (OutcomeRow.height + 4) + 4)
+        .background(.quinary, in: .rect(cornerRadius: 10))
+    }
+
+    // MARK: Controls
+
+    /// The one prominent button, at the top where it can't slide off the screen with the window's edge.
+    private var actionBar: some View {
+        Group {
+            if running {
+                Button { job?.cancel() } label: { Text("Cancel").frame(maxWidth: .infinity) }
+                    .buttonStyle(.glass)
+                    .keyboardShortcut(.escape, modifiers: [])
+            } else {
+                Button { job = Task { await run() } } label: { Text(actionTitle).frame(maxWidth: .infinity) }
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(files.isEmpty)
+                    .help("\(actionTitle) (⌘Return)")
+            }
+        }
+        .controlSize(.large)
+    }
+
+    private var column: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if wide { actionBar.padding(12) }
+            noteView
+            filesSection
+            if hasOptions {
+                Divider()
+                optionsSection
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .dropDestination(for: URL.self) { urls, _ in
+            add(urls); return true
+        } isTargeted: { isTargeted = $0 }
+    }
+
+    /// The narrow layout: files and options side by side under the main area.
+    private var bottomTray: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    noteView.padding(.top, 8)
+                    filesSection
+                }
+                if hasOptions {
+                    Divider()
+                    optionsSection
+                }
+            }
+            .frame(height: 220, alignment: .top)
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            add(urls); return true
+        } isTargeted: { isTargeted = $0 }
+    }
+
+    @ViewBuilder private var noteView: some View {
+        if let noteText {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let symbol = noteText.symbol { Image(systemName: symbol).accessibilityHidden(true) }
+                Text(noteText.text)
+            }
+            .font(.callout).foregroundStyle(.secondary)
+            .padding(.horizontal, 12).padding(.bottom, 10)
+        }
+    }
+
+    private var filesSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(files.isEmpty ? "Files" : "\(files.count) file\(files.count == 1 ? "" : "s")").font(.headline)
+                Spacer()
+                Button("Add…", action: choose).disabled(running)
+                Button("Clear") { files = []; outputs = [] }.disabled(running || files.isEmpty)
+            }
+            .padding(.horizontal, 12)
+            if files.isEmpty {
+                Text("No files yet").font(.callout).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.bottom, 10)
+            } else {
+                if mode == .combine, files.count > 1 {
+                    Text("Drag to reorder.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 12)
+                }
+                // Selecting a row (click or arrow keys) shows that file in the main area.
+                List(selection: $selectedInput) {
+                    ForEach(files, id: \.self) { url in
+                        HStack {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                                .resizable().frame(width: 18, height: 18)
+                                .accessibilityHidden(true)
+                            Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle).help(url.path)
+                            Spacer(minLength: 4)
+                            Text(FileSize.string(url)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                                .lineLimit(1).fixedSize()
+                            Button { files.removeAll { $0 == url } } label: { Image(systemName: "xmark") }
+                                .buttonStyle(.borderless).disabled(running)
+                                .help("Remove from the list")
+                                .accessibilityLabel("Remove \(url.lastPathComponent)")
+                        }
+                        .tag(url)
+                    }
+                    .onMove { files.move(fromOffsets: $0, toOffset: $1) }
+                }
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 40, maxHeight: hasOptions && wide ? min(CGFloat(files.count) * 28 + 20, 180) : .infinity)
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    private var optionsSection: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Options").font(.headline).accessibilityAddTraits(.isHeader)
+                options
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: .infinity)
     }
 
     private var successes: [URL] {
@@ -291,7 +469,7 @@ struct FileBatchView<Options: View>: View {
         var parts: [String] = []
         if mode == .each, files.count > 1 { parts.append("File \(min(current + 1, files.count)) of \(files.count)") }
         if let progress { parts.append("\(Int(progress * 100))%") }
-        return parts.isEmpty ? "Working…" : parts.joined(separator: " · ")
+        return parts.isEmpty ? workingText : parts.joined(separator: " · ")
     }
 
     /// Runs one unit of work with progress reporting wired to the bar above.
@@ -310,6 +488,7 @@ struct FileBatchView<Options: View>: View {
         let destination = override ?? (changesInPlace ? .besideOriginals : SaveLocation.defaultChoice)
 
         running = true
+        showingResult = false
         outputs = []
         trashed = []
         moveError = nil
@@ -322,6 +501,7 @@ struct FileBatchView<Options: View>: View {
             SaveUndo.shared.record(trashable, since: started)
             if movesInputs, !successes.isEmpty { SaveUndo.shared.forget() }
             running = false; progress = nil; job = nil
+            showingResult = true
             let failed = outputs.filter { if case .failure = $0.result { true } else { false } }.count
             JobActivity.end(tool: toolName, saved: successes, failed: failed - (stopped ? 1 : 0),
                             cancelled: stopped || Task.isCancelled, started: started)
@@ -356,6 +536,32 @@ struct FileBatchView<Options: View>: View {
     }
 }
 
+/// What a tool adds to the one-screen layout.
+extension FileBatchView {
+    /// A line or two about the tool, shown above its files.
+    func note(_ text: String, symbol: String? = nil) -> Self {
+        var copy = self
+        copy.noteText = (text, symbol)
+        return copy
+    }
+
+    /// Shows `content` in the main area in place of the file preview, unless it is nil. With
+    /// `replacesResults` it also stands in for the result, unless a file failed.
+    func stage<V: View>(replacesResults: Bool = false, _ content: V?) -> Self {
+        var copy = self
+        copy.ownStage = content.map { AnyView($0.frame(maxWidth: .infinity, maxHeight: .infinity)) }
+        copy.stageReplacesResults = replacesResults
+        return copy
+    }
+
+    /// What the progress bar says when there is no percentage.
+    func working(_ text: String) -> Self {
+        var copy = self
+        copy.workingText = text
+        return copy
+    }
+}
+
 extension FileBatchView where Options == EmptyView {
     init(accepted: [UTType], mode: Mode = .each, actionTitle: String = "Run", allowsMultiple: Bool = true,
          files: Binding<[URL]>, preview: PreviewMode = .full,
@@ -386,6 +592,8 @@ enum SendTo {
 struct SendToMenu: View {
     let files: [URL]
     var label = "Send To"
+    /// Glass is for controls floating over content; inside a one-screen page the standard button is used.
+    var glass = true
 
     var body: some View {
         let targets = SendTo.targets(files)
@@ -398,10 +606,17 @@ struct SendToMenu: View {
                 Label(label, systemImage: "arrow.turn.up.right")
             }
             .menuStyle(.button)
-            .buttonStyle(.glass)
+            .modifier(GlassIf(on: glass))
             .fixedSize()
             .help("Open \(files.count == 1 ? "this file" : "these files") in another tool")
         }
+    }
+}
+
+private struct GlassIf: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.buttonStyle(.glass) } else { content.buttonStyle(.bordered) }
     }
 }
 
@@ -413,6 +628,7 @@ struct FileOutcome: Identifiable {
 }
 
 private struct OutcomeRow: View {
+    static let height: CGFloat = 40
     let outcome: FileOutcome
     private var input: URL { outcome.input }
 
@@ -422,9 +638,15 @@ private struct OutcomeRow: View {
             case .success(let out):
                 // The icon and name are a handle: drag them out like a file in Finder.
                 HStack {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: out.path)).resizable().frame(width: 20, height: 20)
-                    Text(out.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: out.path)).resizable().frame(width: 24, height: 24)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(out.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        Text(sizeChange(out)).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    }
                 }
+                // The name and sizes come first; the buttons drop to icons before these truncate.
+                .layoutPriority(1)
                 .draggable(out) {
                     Label(out.lastPathComponent, systemImage: "doc")
                         .padding(6).background(.regularMaterial, in: .rect(cornerRadius: 6))
@@ -433,18 +655,33 @@ private struct OutcomeRow: View {
                     Button("Quick Look") { QuickLookState.shared.open(out) }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([out]) }
                 }
-                Text(sizeChange(out)).foregroundStyle(.secondary).monospacedDigit()
-                Spacer()
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([out]) }
-                    .buttonStyle(.glass)
-                SendToMenu(files: [out])
+                Spacer(minLength: 4)
+                ViewThatFits(in: .horizontal) {
+                    actions(out).labelStyle(.titleAndIcon)
+                    actions(out).labelStyle(.iconOnly)
+                }
             case .failure(let error):
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Text(input.lastPathComponent).lineLimit(1)
-                Text(error.localizedDescription).foregroundStyle(.secondary).lineLimit(2)
-                Spacer()
+                    .frame(width: 24)
+                    .accessibilityLabel("Failed")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(input.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    Text(error.localizedDescription).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        .help(error.localizedDescription)
+                        .textSelection(.enabled)
+                }
+                Spacer(minLength: 0)
             }
         }
+    }
+
+    private func actions(_ out: URL) -> some View {
+        HStack {
+            Button("Show in Finder", systemImage: "magnifyingglass") { NSWorkspace.shared.activateFileViewerSelecting([out]) }
+                .help("Show in Finder")
+            SendToMenu(files: [out], glass: false)
+        }
+        .fixedSize()
     }
 
     private func sizeChange(_ out: URL) -> String {

@@ -34,7 +34,6 @@ struct CropImagesTool: View {
                 .pickerStyle(.segmented).labelsHidden()
             if mode == .ratio {
                 Picker("Shape", selection: $ratio) { ForEach(Ratio.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented)
                 Picker("Keep", selection: $anchor) { ForEach(Anchor.allCases) { Text($0.rawValue).tag($0) } }
                 HStack {
                     Text("Width")

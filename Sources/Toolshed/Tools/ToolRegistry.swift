@@ -117,6 +117,20 @@ enum ToolRegistry {
         "login-items": { _ in AnyView(LoginItemsTool()) },
     ]
 
+    /// Tools built on `FileBatchView`, which lays out one screen and doesn't want a scrolling page.
+    private static let onePage: Set<String> = [
+        "convert-images", "compress-images", "resize-images", "rotate-images", "remove-metadata", "remove-background",
+        "blur-faces", "crop-images", "watermark", "beautify-screenshot", "transcribe",
+        "merge-pdfs", "images-to-pdf", "pdf-to-images", "split-pdf", "delete-pages", "extract-pages", "add-password",
+        "remove-password", "crop-pdf", "ocr-pdf", "compress-pdf", "convert-documents", "word-to-pdf",
+        "powerpoint-to-pdf", "excel-to-pdf", "markdown-to-pdf", "page-numbers",
+        "compress-video", "convert-video", "resize-video", "crop-rotate-video", "trim-video", "trim-audio",
+        "merge-videos", "replace-audio", "video-to-gif", "change-speed", "extract-frames", "convert-audio",
+        "clean-audio", "add-subtitles", "stabilize-video", "reverse-video", "even-loudness", "mute-video", "extract-audio",
+        "batch-rename", "zip-unzip", "fix-damaged-app", "reset-permissions",
+    ]
+    static func isOnePage(_ id: String) -> Bool { onePage.contains(id) }
+
     static func view(for id: String, files: [URL]) -> AnyView? { builders[id].map { $0(files) } }
     static func isBuilt(_ id: String) -> Bool { builders[id] != nil }
 
