@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
         NSApp.servicesProvider = FinderServices()
         NotificationHandler.install()
+        QuickLookState.shared.install()
         // Background helpers that work while Toolshed is open.
         ClipboardHistory.shared.start()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }

@@ -23,6 +23,11 @@ struct SavedFileRow: View {
             }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
         }
+        .contextMenu {
+            Button("Quick Look") { QuickLookState.shared.open(url) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+        .quickLookable(url, priority: 1)
     }
 
     private func move() async {
@@ -41,7 +46,7 @@ struct SavedResult: View {
     var body: some View {
         if let current = url {
             GlassPanel(title: "Result") {
-                if MediaPreview.canPreview(current) { MediaPreview(url: current) }
+                if MediaPreview.canPreview(current) { MediaPreview(url: current, isResult: true) }
                 SavedFileRow(url: Binding(get: { url ?? current }, set: { url = $0 }), originals: originals)
             }
         }

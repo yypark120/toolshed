@@ -156,6 +156,7 @@ struct FileBatchView<Options: View>: View {
                 }
             }
         }
+        .quickLookable(shownOutput ?? shownInput, in: shownOutput == nil ? files : successes, priority: 2)
         .task {
             // Developer self-test (TOOLSHED_SELFTEST_RUN): press the main button by itself.
             guard !files.isEmpty, AutoRunHook.shouldRun() else { return }
@@ -416,6 +417,10 @@ private struct OutcomeRow: View {
                 .draggable(out) {
                     Label(out.lastPathComponent, systemImage: "doc")
                         .padding(6).background(.regularMaterial, in: .rect(cornerRadius: 6))
+                }
+                .contextMenu {
+                    Button("Quick Look") { QuickLookState.shared.open(out) }
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([out]) }
                 }
                 Text(sizeChange(out)).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()

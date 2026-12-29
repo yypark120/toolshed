@@ -14,6 +14,8 @@ struct MediaPreview: View {
 
     let url: URL
     var height: CGFloat = 230
+    /// A file a tool made: it can be dragged out, and Space prefers it over the original.
+    var isResult = false
 
     @State private var player: AVPlayer?
     @State private var image: NSImage?
@@ -42,15 +44,21 @@ struct MediaPreview: View {
             }
             .frame(height: height)
             .clipShape(.rect(cornerRadius: 12))
+            // Players keep their own drags; the name below still drags them out.
+            .draggableFile(url, enabled: isResult && kind != .video && kind != .audio)
             HStack(spacing: 6) {
                 Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 Text(detail).foregroundStyle(.secondary).monospacedDigit()
             }
             .font(.caption)
+            .contentShape(.rect)
+            .draggableFile(url, enabled: isResult)
         }
         .frame(maxWidth: .infinity)
+        .quickLookable(url, priority: isResult ? 1 : 0)
         .contextMenu {
+            Button("Quick Look") { QuickLookState.shared.open(url) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             Button("Open") { NSWorkspace.shared.open(url) }
         }
@@ -194,7 +202,7 @@ struct BeforeAfter: View {
                     if showOutput, let output {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Result").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            MediaPreview(url: output)
+                            MediaPreview(url: output, isResult: true)
                         }
                     }
                 }
