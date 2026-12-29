@@ -698,8 +698,8 @@ struct RecordScreenTool: View {
         }
         .task {
             await model.load()
-            if AppModel.shared.recordRequested {
-                AppModel.shared.recordRequested = false
+            if Handoff.recordRequested {
+                Handoff.recordRequested = false
                 await model.start()
             }
         }

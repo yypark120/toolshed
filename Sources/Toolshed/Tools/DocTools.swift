@@ -969,7 +969,7 @@ struct WebPageToPDFTool: View {
         }
         .onAppear {
             // Only fills the field: a shared link is fetched when you press the button.
-            if !AppModel.shared.pendingLink.isEmpty { link = AppModel.shared.pendingLink; AppModel.shared.pendingLink = "" }
+            if !Handoff.link.isEmpty { link = Handoff.link; Handoff.link = "" }
         }
     }
 

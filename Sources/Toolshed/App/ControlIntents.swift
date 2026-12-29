@@ -1,39 +1,8 @@
 import AppIntents
-#if !WIDGET_EXTENSION
-import WidgetKit
-#endif
 
 // This file is compiled into both the app and the widget extension, as App Intents used by controls
 // and widgets must be. `openAppWhenRun` makes each one run in the app, so the extension's copy of
 // `perform` does nothing.
-
-/// What the app tells the widget extension, through the app group named in both Info.plists.
-enum ControlState {
-    struct RecentTool: Codable, Hashable { let id, name, symbol: String }
-
-    static var defaults: UserDefaults? {
-        (Bundle.main.object(forInfoDictionaryKey: "ToolshedAppGroup") as? String).flatMap(UserDefaults.init(suiteName:))
-    }
-    static var keepAwake: Bool { defaults?.bool(forKey: "keepAwake") == true }
-    static var recentTools: [RecentTool] {
-        (defaults?.data(forKey: "recentTools")).flatMap { try? JSONDecoder().decode([RecentTool].self, from: $0) } ?? []
-    }
-
-    #if !WIDGET_EXTENSION
-    static func publish(keepAwake: Bool) {
-        defaults?.set(keepAwake, forKey: "keepAwake")
-        reload()
-    }
-    static func publish(recentTools: [RecentTool]) {
-        defaults?.set(try? JSONEncoder().encode(recentTools), forKey: "recentTools")
-        reload()
-    }
-    private static func reload() {
-        WidgetCenter.shared.reloadAllTimelines()
-        ControlCenter.shared.reloadAllControls()
-    }
-    #endif
-}
 
 struct SetKeepAwakeIntent: SetValueIntent {
     static let title: LocalizedStringResource = "Set Keep Awake"
@@ -61,7 +30,7 @@ struct RecordScreenControlIntent: AppIntent {
         if let recorder = ScreenRecorderModel.active, recorder.recording {
             await recorder.stop()
         } else {
-            AppModel.shared.recordRequested = true
+            Handoff.recordRequested = true
             AppModel.shared.openTool(id: "record-screen")
         }
         #endif

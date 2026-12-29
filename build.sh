@@ -109,9 +109,9 @@ printf '["AppIntent","AppEnum","AppEntity","AppShortcutsProvider","EntityQuery",
 build_extension Extensions/Widgets ToolshedWidgets -D WIDGET_EXTENSION -wmo \
   -Xfrontend -const-gather-protocols-file -Xfrontend "$WIDGET_OBJ/protocols.json" \
   -Xfrontend -emit-const-values-path -Xfrontend "$WIDGET_OBJ/widgets.swiftconstvalues" \
-  Sources/Toolshed/App/ControlIntents.swift
+  Sources/Toolshed/App/ControlIntents.swift Sources/Toolshed/Components/ControlState.swift
 if [[ -n "${DEVELOPER_DIR:-}" ]]; then
-  print -l "$PWD/Extensions/Widgets"/*.swift "$PWD/Sources/Toolshed/App/ControlIntents.swift" > "$WIDGET_OBJ/sources.txt"
+  print -l "$PWD/Extensions/Widgets"/*.swift "$PWD/Sources/Toolshed/App/ControlIntents.swift" "$PWD/Sources/Toolshed/Components/ControlState.swift" > "$WIDGET_OBJ/sources.txt"
   print "$WIDGET_OBJ/widgets.swiftconstvalues" > "$WIDGET_OBJ/constvals.txt"
   RES="$APP/Contents/PlugIns/ToolshedWidgets.appex/Contents/Resources"
   mkdir -p "$RES"
