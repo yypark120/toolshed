@@ -217,7 +217,7 @@ struct RedactPDFTool: View {
             }
         } actions: {
             Button(saving ? "Saving…" : "Save Redacted PDF") { Task { await save() } }
-                .buttonStyle(.glassProminent).disabled(marks.isEmpty || saving)
+                .buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(marks.isEmpty || saving)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {

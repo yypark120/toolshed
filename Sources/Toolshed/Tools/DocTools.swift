@@ -123,7 +123,7 @@ struct FillFormsTool: View {
             Text("Click a field to type. Checkboxes and menus work too.").font(.caption).foregroundStyle(.secondary)
             if let message { Text(message).foregroundStyle(.red) }
         } actions: {
-            Button("Save Flattened") { save(flatten: true) }.buttonStyle(.glassProminent).disabled(doc == nil)
+            Button("Save Flattened") { save(flatten: true) }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(doc == nil)
                 .help("Bakes the answers into the page so they can't be edited")
             Button("Save Copy") { save(flatten: false) }.disabled(doc == nil)
         }
@@ -268,7 +268,7 @@ struct SignPDFTool: View {
             Button("Undo Placement") { undo() }.disabled(placed.isEmpty)
             if let message { Text(message).foregroundStyle(.red) }
         } actions: {
-            Button("Save Signed PDF") { save() }.buttonStyle(.glassProminent).disabled(placed.isEmpty)
+            Button("Save Signed PDF") { save() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(placed.isEmpty)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; placed = []; saved = nil; message = nil }
@@ -495,7 +495,7 @@ struct OrganizePDFTool: View {
             if !items.isEmpty { Text("\(items.count) page\(items.count == 1 ? "" : "s") · drag to reorder").foregroundStyle(.secondary) }
             if let message { Text(message).foregroundStyle(.red) }
         } actions: {
-            Button("Save Copy") { save() }.buttonStyle(.glassProminent).disabled(items.isEmpty)
+            Button("Save Copy") { save() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(items.isEmpty)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {
@@ -1006,7 +1006,7 @@ struct WebPageToPDFTool: View {
                 .font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red) }
         } actions: {
-            Button("Save as PDF") { Task { await run() } }.buttonStyle(.glassProminent)
+            Button("Save as PDF") { Task { await run() } }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
                 .disabled(running || link.isEmpty)
         }
         .onAppear {
@@ -1234,7 +1234,7 @@ struct ScanDocumentTool: View {
             }
         } actions: {
             // The import menu opens from this view, which has to be in the window.
-            Button("Scan…") { receiver.showImportMenu() }.buttonStyle(.glassProminent)
+            Button("Scan…") { receiver.showImportMenu() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
                 .background { ScanReceiver(receiver: receiver).frame(width: 1, height: 1) }
             if !pages.isEmpty {
                 Button("Save Searchable PDF") { save(searchable: true) }

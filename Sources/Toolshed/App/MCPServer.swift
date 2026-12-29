@@ -30,7 +30,29 @@ enum MCPServer {
             feed.finish()
         }
         Task { @MainActor in
-            for await line in lines { await handle(line) }
+            // Tools run one at a time, in order. Everything else is answered at once, so a ping or a
+            // cancel doesn't wait behind a long job.
+            var jobs: [String: Task<Void, Never>] = [:]
+            var last: Task<Void, Never>?
+            for await line in lines {
+                let message = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
+                let params = message?["params"] as? [String: Any]
+                switch message?["method"] as? String {
+                case "notifications/cancelled":
+                    if let id = params?["requestId"] { jobs["\(id)"]?.cancel() }
+                case "tools/call":
+                    let previous = last
+                    let job = Task { @MainActor in
+                        await previous?.value
+                        if !Task.isCancelled { await handle(line) }
+                    }
+                    last = job
+                    if let id = message?["id"] { jobs["\(id)"] = job }
+                default:
+                    await handle(line)
+                }
+            }
+            await last?.value
             exit(0)
         }
         RunLoop.main.run()
@@ -65,9 +87,9 @@ enum MCPServer {
                 let lines = try await action.run(Arguments(raw: params["arguments"] as? [String: Any] ?? [:]))
                 var result: [String: Any] = ["content": [["type": "text", "text": lines.map(\.text).joined(separator: "\n")]]]
                 if lines.contains(where: \.failed) { result["isError"] = true } // any file, like the CLI's exit status
-                reply(id, result)
+                if !Task.isCancelled { reply(id, result) } // a cancelled request gets no answer
             } catch {
-                reply(id, ["content": [["type": "text", "text": error.localizedDescription]], "isError": true])
+                if !Task.isCancelled { reply(id, ["content": [["type": "text", "text": error.localizedDescription]], "isError": true]) }
             }
         default:
             send(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found"]])
@@ -116,6 +138,7 @@ enum MCPServer {
                              _ work: (URL) async throws -> URL) async throws -> [Line] {
         var lines: [Line] = []
         for url in try args.files() {
+            try Task.checkCancellation()
             do {
                 if let type, UTType(filenameExtension: url.pathExtension)?.conforms(to: type) != true {
                     throw ToolError("Not an image file.")

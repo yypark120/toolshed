@@ -95,6 +95,11 @@ extension ToolLayout where Actions == EmptyView {
     }
 }
 
+extension FocusedValues {
+    /// Opens the file chooser of the tool on screen.
+    @Entry var chooseFiles: (() -> Void)? = nil
+}
+
 extension EnvironmentValues {
     /// Set inside a tool's inspector, where rows have too little width for two columns.
     @Entry var inInspector = false
@@ -163,6 +168,7 @@ struct ChosenItem: View {
             Spacer(minLength: 4)
             Button("Choose…", action: choose).fixedSize()
         }
+        .focusedSceneValue(\.chooseFiles, choose)
     }
 
     /// An open panel that returns what was picked.

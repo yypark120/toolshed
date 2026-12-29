@@ -268,7 +268,7 @@ struct WifiPasswordTool: View {
                 .font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red) }
         } actions: {
-            Button("Show Password") { Task { await reveal() } }.buttonStyle(.glassProminent).disabled(selected.isEmpty)
+            Button("Show Password") { Task { await reveal() } }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(selected.isEmpty)
         }
         .task { await loadNetworks() }
         .onChange(of: selected) { password = nil }
@@ -344,7 +344,7 @@ struct DiskSpeedTool: View {
             Picker("Test size", selection: $sizeGB) { Text("1 GB").tag(1); Text("2 GB").tag(2); Text("5 GB").tag(5) }.pickerStyle(.segmented)
             Text("Writes a temporary file, reads it back with caching off, then deletes it.").font(.caption).foregroundStyle(.secondary)
         } actions: {
-            Button("Start Test") { Task { await run() } }.buttonStyle(.glassProminent).disabled(running || volume == nil)
+            Button("Start Test") { Task { await run() } }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(running || volume == nil)
         }
         .onAppear {
             volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeIsBrowsableKey], options: [.skipHiddenVolumes]) ?? []

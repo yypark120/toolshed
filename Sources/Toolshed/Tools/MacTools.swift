@@ -37,7 +37,7 @@ struct QRCodeTool: View {
             }.pickerStyle(.segmented).labelsHidden()
         } actions: {
             Button("Save PNG…", systemImage: "square.and.arrow.down") { save(image) }
-                .buttonStyle(.glassProminent).disabled(image == nil)
+                .buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(image == nil)
             Button("Copy Image", systemImage: "doc.on.doc") {
                 guard let image else { return }
                 NSPasteboard.general.clearContents()

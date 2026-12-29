@@ -226,6 +226,41 @@ extension Loudness {
     }
 }
 
+// MARK: Recipes
+do {
+    let home = f("recipes")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    let a = home.appendingPathComponent("a.png"), b = home.appendingPathComponent("b.png"), note = home.appendingPathComponent("note.txt")
+    try FileManager.default.copyItem(at: f("test.png"), to: a)
+    try FileManager.default.copyItem(at: f("test.png"), to: b)
+    try "hi".write(to: note, atomically: true, encoding: .utf8)
+    var resize = Recipe.Step(.resizeImage); resize.number = 100
+    let zipped = Recipe(name: "shrink", steps: [resize, Recipe.Step(.convertImage), Recipe.Step(.zip)])
+    let one = await zipped.run([a, b, note])
+    check("recipe saves only the final file", one.saved.count == 1 && one.saved.first?.pathExtension == "zip", "\(one.saved) \(one.failures)")
+    check("recipe refuses the wrong kind of file", one.failures.count == 1)
+    let left = try FileManager.default.contentsOfDirectory(atPath: home.path).sorted()
+    check("recipe leaves no intermediates", left.count == 4 && left.contains("a.png") && left.contains("b.png"), "\(left)")
+    let pdfs = Recipe(name: "pdf", steps: [Recipe.Step(.imagesToPDF), Recipe.Step(.splitPDF), Recipe.Step(.numberPages), Recipe.Step(.mergePDFs)])
+    let two = await pdfs.run([a, b], into: home.appendingPathComponent("out"))
+    check("recipe chains through a folder of files", two.saved.count == 1 && PDFDocument(url: two.saved[0])?.pageCount == 2, "\(two.saved) \(two.failures)")
+    let inbox = home.appendingPathComponent("inbox")
+    try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: a, to: inbox.appendingPathComponent("old.png"))
+    let watching = Recipe(name: "watch", steps: [resize], watchFolder: inbox.path)
+    await MainActor.run { RecipeStore.shared.save(watching) }
+    try FileManager.default.copyItem(at: a, to: inbox.appendingPathComponent("new.png"))
+    for _ in 0..<3 { await MainActor.run { RecipeStore.shared.scanWatchedFolders() } }
+    for _ in 0..<50 where await MainActor.run(body: { RecipeStore.shared.reports[watching.id] == nil }) {
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    for _ in 0..<3 { await MainActor.run { RecipeStore.shared.scanWatchedFolders() } }
+    let made = (try? FileManager.default.contentsOfDirectory(atPath: inbox.appendingPathComponent("Processed").path)) ?? []
+    check("watched folder runs new files once", made.count == 1 && made[0].hasPrefix("new"), "\(made)")
+    await MainActor.run { RecipeStore.shared.delete(watching) }
+    check("recipe rejects steps that don't fit", Recipe(steps: [Recipe.Step(.mergePDFs), Recipe.Step(.resizeImage)]).problem != nil)
+}
+
 // MARK: Files and Mac
 do {
     let dir = f("zipme"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

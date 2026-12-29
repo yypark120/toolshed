@@ -40,7 +40,7 @@ enum JobActivity {
         running = max(0, running - 1)
         progress = nil
         defer { updateDock() }
-        guard !cancelled, !NSApp.isActive, Date().timeIntervalSince(started) >= notifyAfter else { return }
+        guard !cancelled, let app = NSApp, !app.isActive, Date().timeIntervalSince(started) >= notifyAfter else { return }
         unseen += 1
         NSApp.requestUserAttention(.informationalRequest)
         guard UserDefaults.standard.object(forKey: notifyKey) as? Bool ?? true else { return }
@@ -64,7 +64,7 @@ enum JobActivity {
     /// Asks for notification permission the first time a job starts, while you're looking,
     /// rather than when one finishes and you're not.
     private static func askOnce() {
-        guard !UserDefaults.standard.bool(forKey: "askedNotifications") else { return }
+        guard Bundle.main.bundleIdentifier != nil, !UserDefaults.standard.bool(forKey: "askedNotifications") else { return } // no bundle in the headless checks
         UserDefaults.standard.set(true, forKey: "askedNotifications")
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
@@ -78,7 +78,7 @@ enum JobActivity {
     }
 
     private static func updateDock() {
-        let tile = NSApp.dockTile
+        guard let tile = NSApp?.dockTile else { return } // none in the headless checks
         if running > 0 {
             tile.badgeLabel = progress.map { "\(Int($0 * 100))%" } ?? "…"
         } else {

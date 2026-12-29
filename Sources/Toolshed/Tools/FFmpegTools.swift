@@ -925,7 +925,7 @@ struct DownloadVideoTool: View {
                 if let error { Text(error).foregroundStyle(.red).lineLimit(6).textSelection(.enabled) }
             } actions: {
                 Button("Download") { Task { await download() } }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
                     .disabled(running || URL(string: link)?.scheme?.hasPrefix("http") != true)
             }
         }

@@ -19,8 +19,9 @@ struct ContentView: View {
             NavigationStack(path: $model.path) {
                 Group {
                     switch model.sidebar ?? .home {
-                    case .home: HomeView()
+                    case .home, .recent, .pinned: HomeView()
                     case .category(let c): CategoryView(category: c)
+                    case .recipes: RecipesView()
                     case .setup: SetupView()
                     }
                 }
@@ -59,6 +60,7 @@ struct Sidebar: View {
             set: { if let item = $0 { model.sidebarClicked(item) } })
         List(selection: selection) {
             Label("All Tools", systemImage: "square.grid.2x2").tag(SidebarItem.home)
+            Label("Recipes", systemImage: RecipesView.symbol).tag(SidebarItem.recipes)
 
             Section("Categories") {
                 ForEach(ToolCategory.allCases) { category in
@@ -67,13 +69,27 @@ struct Sidebar: View {
                 }
             }
 
+            if !model.pinnedTools.isEmpty {
+                Section("Pinned") {
+                    ForEach(model.pinnedTools) { tool in
+                        Label(tool.name, systemImage: tool.symbol)
+                            .tag(SidebarItem.pinned(tool.id))
+                            .contextMenu { Button("Unpin") { model.togglePin(tool) } }
+                    }
+                }
+            }
+
             if !model.recentTools.isEmpty {
                 Section("Recent") {
                     ForEach(model.recentTools) { tool in
-                        Button { model.open(tool) } label: {
-                            Label(tool.name, systemImage: tool.symbol)
-                        }
-                        .buttonStyle(.plain)
+                        Label(tool.name, systemImage: tool.symbol)
+                            .tag(SidebarItem.recent(tool.id))
+                            .contextMenu {
+                                Button(model.isPinned(tool) ? "Unpin" : "Pin") { model.togglePin(tool) }
+                                Button("Remove from Recent") { model.removeRecent(tool) }
+                                Divider()
+                                Button("Clear Recents") { model.removeRecent() }
+                            }
                     }
                 }
             }
