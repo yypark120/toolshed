@@ -340,13 +340,16 @@ struct BlurFacesTool: View {
                     return out
                 }
             }
-            .stage(key: "\(style)\(strength)\(feather)", source.map(facePreview))
+            .stage(key: "\(style)\(strength)\(feather)", files.isEmpty ? nil : Group {
+                // The face layout from the start, so the page doesn't swap layouts when the photo arrives.
+                if let source { facePreview(source).transition(.opacity) } else { Color.clear }
+            })
         // New image: scan, outline each face, then fade the effect in.
         .task(id: files.first) {
             guard let url = files.first, let image = try? await offMain({ try ImageFile.load(url, maxPixel: 1400) }) else {
                 source = nil; faces = []; phase = .idle; return
             }
-            source = image; faces = []; rendered = nil
+            withAnimation(motion(.easeOut(duration: 0.2))) { source = image }; faces = []; rendered = nil
             withAnimation(motion(.easeInOut(duration: 0.3))) { phase = .scanning }
             let found = (try? await offMain { try Self.detectFaces(image) }) ?? []
             try? await Task.sleep(for: .seconds(0.9))     // let the scan read as a scan
@@ -578,7 +581,7 @@ struct ColorPickerTool: View {
                     }
                 }
             } else {
-                ProgressView().controlSize(.small)
+                LateSpinner().controlSize(.small).frame(maxWidth: .infinity, minHeight: 64)
             }
         }
     }

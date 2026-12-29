@@ -44,6 +44,7 @@ struct FileBatchView<Options: View>: View {
     @State private var selectedInput: URL?
     @State private var selectedOutput: URL?
     @Environment(\.toolName) private var toolName
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.madeFile) private var madeFile
     /// Results moved to the Trash, with where each one went, so Put Back can return them.
     @State private var trashed: [(input: URL, saved: URL, inTrash: URL)] = []
@@ -113,39 +114,43 @@ struct FileBatchView<Options: View>: View {
     private var ownStageIsResult: Bool { stageReplacesResults && ownStage != nil && failures == 0 }
     private var failures: Int { outputs.filter { if case .failure = $0.result { true } else { false } }.count }
 
+    private var showsInputPreview: Bool {
+        if running { return ownStage == nil || stageReplacesResults }
+        return outputs.isEmpty && !files.isEmpty && ownStage == nil
+    }
+
     private var mainArea: some View {
         VStack(spacing: 12) {
             if !trashed.isEmpty { trashBanner }
-            if running {
-                progressBlock
-                if let ownStage, !stageReplacesResults {
-                    ownStage
-                } else {
-                    inputPreview(mode == .each && files.indices.contains(current) ? files[current] : shownInput)
-                }
-            } else if let ownStage, ownStageIsResult {
+            if running { progressBlock.transition(.opacity) }
+            // One place in the view tree for the input preview, so starting a run doesn't reload it.
+            if showsInputPreview {
+                inputPreview(running && mode == .each && files.indices.contains(current) ? files[current] : shownInput)
+            } else if let ownStage, running || ownStageIsResult {
                 ownStage
             } else if !outputs.isEmpty {
-                if let ownStage, !stageReplacesResults {
-                    Picker("Show", selection: $showingResult) {
-                        Text("Preview").tag(false)
-                        Text("Result").tag(true)
+                Group {
+                    if let ownStage, !stageReplacesResults {
+                        Picker("Show", selection: $showingResult) {
+                            Text("Preview").tag(false)
+                            Text("Result").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                        if showingResult { results } else { ownStage }
+                    } else {
+                        results
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    if showingResult { results } else { ownStage }
-                } else {
-                    results
                 }
+                .transition(.opacity)
             } else if files.isEmpty {
                 dropPrompt
             } else if let ownStage {
                 ownStage
-            } else {
-                inputPreview(shownInput)
             }
         }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: running)
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(.rect)

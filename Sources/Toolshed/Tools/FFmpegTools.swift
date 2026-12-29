@@ -206,12 +206,20 @@ struct PlayerView: NSViewRepresentable {
         view.controlsStyle = compact ? .inline : .floating
         view.showsFrameSteppingButtons = !compact
         view.videoGravity = .resizeAspect
+        // Invisible until it has a frame, so it never flashes black over the still underneath.
+        view.alphaValue = 0
+        context.coordinator.ready = view.observe(\.isReadyForDisplay, options: [.initial, .new]) { view, _ in
+            Task { @MainActor in if view.isReadyForDisplay { view.alphaValue = 1 } }
+        }
         return view
     }
 
     func updateNSView(_ view: AVPlayerView, context: Context) {
         if view.player !== player { view.player = player }
     }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var ready: NSKeyValueObservation? }
 }
 
 // MARK: - Trim (video and audio)
@@ -230,10 +238,20 @@ struct TrimTool: View {
 
     private var trimPlayer: some View {
         VStack(spacing: 10) {
-            PlayerView(player: player, compact: kind == .audio)
-                .frame(maxHeight: kind == .video ? .infinity : 44)
-                .clipShape(.rect(cornerRadius: 12))
-                .onDisappear { player.pause() }
+            Group {
+                if kind == .audio {
+                    AudioPlayerView(player: player, url: files.first).frame(maxHeight: 280)
+                } else {
+                    ZStack {
+                        if let still = files.first.flatMap({ PreviewCache.still($0, kind: .video) }) {
+                            Image(nsImage: still).resizable().scaledToFit()
+                        }
+                        PlayerView(player: player)
+                    }
+                    .clipShape(.rect(cornerRadius: 12))
+                }
+            }
+            .onDisappear { player.pause() }
             HStack {
                 Button("Set Start Here") { start = Timecode.format(player.currentTime().seconds) }
                 Button("Set End Here") { end = Timecode.format(player.currentTime().seconds) }

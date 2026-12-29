@@ -354,6 +354,111 @@ do {
     check("same names run one at a time", !FileBatch.distinctNames([home.appendingPathComponent("a.png"), home.appendingPathComponent("A.jpg")]))
 }
 
+// MARK: DJ tools
+do {
+    let home = f("dj")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    let rate = 44_100.0
+    /// Writes `seconds` of sound, one value per sample.
+    func wav(_ name: String, seconds: Double, _ value: (Double) -> Float) throws -> URL {
+        let url = home.appendingPathComponent(name)
+        let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(seconds * rate))!
+        buffer.frameLength = buffer.frameCapacity
+        for i in 0..<Int(buffer.frameLength) {
+            let v = value(Double(i) / rate)
+            buffer.floatChannelData![0][i] = v
+            buffer.floatChannelData![1][i] = v
+        }
+        let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate,
+                                   AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false])
+        try file.write(from: buffer)
+        return url
+    }
+    // A kick every beat at 128 BPM under an A minor chord.
+    let track = try wav("track.wav", seconds: 30) { t in
+        let beat = t.truncatingRemainder(dividingBy: 60.0 / 128)
+        let kick = beat < 0.12 ? sin(2 * Double.pi * 55 * beat) * exp(-beat * 35) : 0
+        let chord = [220.0, 261.63, 329.63, 440].reduce(0) { $0 + sin(2 * Double.pi * $1 * t) }
+        return Float(kick * 0.6 + chord * 0.06)
+    }
+    let found = try await TrackAnalysis.make(track)
+    check("finds the tempo", abs(found.bpm - 128) < 0.6, "\(found.bpm)")
+    check("finds the first beat", found.firstBeat < 0.06, "\(found.firstBeat)")
+    check("finds the key", found.key == "A minor" && found.camelot == "8A", "\(found.key) \(found.camelot)")
+    check("tempo is precise", abs(found.bpm - 128) < 0.15, "\(found.bpm)")
+    for bpm in [87.0, 100, 140, 174] {
+        let clicks = try wav("clicks \(Int(bpm)).wav", seconds: 30) { t in
+            let beat = t.truncatingRemainder(dividingBy: 60.0 / bpm)
+            return Float(beat < 0.1 ? sin(2 * Double.pi * 60 * beat) * exp(-beat * 40) : 0)
+        }
+        let got = try await TrackAnalysis.make(clicks).bpm
+        // A slow click with nothing between the beats really is slow.
+        check("tempo of a \(Int(bpm)) BPM click", abs(got - bpm) < 0.2, "\(got)")
+    }
+    let hats = try wav("hats.wav", seconds: 30) { t in
+        let beat = 60.0 / 128, into = t.truncatingRemainder(dividingBy: beat)
+        let kick = into < 0.12 ? sin(2 * Double.pi * 55 * into) * exp(-into * 35) : 0
+        let off = (t + beat / 2).truncatingRemainder(dividingBy: beat)
+        let hat = sin(t * 12.9898 * 44_100).truncatingRemainder(dividingBy: 1) * exp(-off * 40)
+        return Float(kick * 0.6 + hat * 0.4)
+    }
+    let downbeat = try await TrackAnalysis.make(hats).firstBeat
+    check("first beat follows the kick, not the off-beat hats", downbeat < 0.06, "\(downbeat)")
+    check("camelot wheel", TrackAnalysis.camelot(root: 0, minor: false) == "8B" && TrackAnalysis.camelot(root: 7, minor: false) == "9B"
+          && TrackAnalysis.camelot(root: 5, minor: false) == "7B" && TrackAnalysis.camelot(root: 4, minor: true) == "9A")
+
+    check("cuts whole loops only", LoopCutter.starts(bpm: 120, bars: 4, firstBeat: 0, duration: 30).count == 3)
+    let loops = try LoopCutter.export(track, bpm: 128, bars: 4, firstBeat: 0)
+    let names = try FileManager.default.contentsOfDirectory(atPath: loops.path).sorted()
+    let one = try AVAudioFile(forReading: loops.appendingPathComponent(names[0]))
+    check("loops are exactly four bars", names.count == 4 && abs(Double(one.length) / rate - 7.5) < 0.001, "\(names.count) \(one.length)")
+
+    let slow = home.appendingPathComponent("slow.wav")
+    try TimePitch.render(track, speed: 0.8, semitones: 2, to: slow, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate,
+                         AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false])
+    let slowFile = try AVAudioFile(forReading: slow)
+    check("tempo change sets the length", abs(Double(slowFile.length) / rate - 37.5) < 0.1, "\(Double(slowFile.length) / rate)")
+    let slower = try await TrackAnalysis.make(slow)
+    check("slowed track has the slower tempo", abs(slower.bpm - 102.4) < 1, "\(slower.bpm)")
+
+    let profile = try await AudioProfile.make(track)
+    check("player profile covers the track", profile.peaks.count == 600 && abs(profile.duration - 30) < 0.1 && !profile.bands(at: 1).isEmpty)
+
+    if hasFFmpeg {
+        var seed: UInt64 = 7
+        let noise = try wav("noise.wav", seconds: 5) { _ in
+            seed = seed &* 6364136223846793005 &+ 1
+            return Float(Double(seed >> 40) / Double(1 << 24)) * 0.5 - 0.25
+        }
+        let dull = home.appendingPathComponent("dull.wav")
+        try await FFmpeg.run(["-i", noise.path, "-af", "lowpass=f=15000,lowpass=f=15000,lowpass=f=15000,lowpass=f=15000", dull.path])
+        let full = try await AudioQuality.make(noise), cut = try await AudioQuality.make(dull)
+        check("sees the full range", full.cutoff > 21_000, "\(full.cutoff)")
+        check("sees a cut-off top end", cut.cutoff < 19_000 && cut.bandwidth.0 != .good, "\(cut.cutoff)")
+        check("clean noise doesn't clip", full.clipped == 0)
+        let square = try wav("loud.wav", seconds: 3) { sin(2 * Double.pi * 100 * $0) > 0 ? 1 : -1 }
+        let loud = try await AudioQuality.make(square)
+        check("counts clipping", loud.clipped > 500, "\(loud.clipped)")
+
+        var tags = AudioTags()
+        tags.title = "Night Drive"; tags.artist = "Someone"; tags.bpm = "128"; tags.key = "8A"
+        for ext in ["mp3", "flac", "aiff"] {
+            let song = home.appendingPathComponent("song.\(ext)")
+            try await FFmpeg.run(["-i", track.path, "-t", "2", song.path])
+            let out = try await AudioTags.write(tags, artwork: nil, to: song)
+            let back = await AudioTags.read(out)
+            check("\(ext) keeps tags, BPM and key", back.title == "Night Drive" && back.artist == "Someone" && back.bpm == "128" && back.key == "8A",
+                  "\(back)")
+        }
+        let cover = home.appendingPathComponent("cover.png")
+        try FileManager.default.copyItem(at: f("test.png"), to: cover)
+        let covered = try await AudioTags.write(tags, artwork: cover, to: home.appendingPathComponent("song.mp3"))
+        let streams = try await Shell.run(FFmpeg.probe!, ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", covered.path])
+        check("adds cover art", String(decoding: streams, as: UTF8.self).contains("video"))
+    }
+}
+
 // MARK: Recipes
 do {
     let home = f("recipes")

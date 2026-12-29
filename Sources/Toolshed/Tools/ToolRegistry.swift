@@ -55,6 +55,11 @@ enum ToolRegistry {
         "webpage-to-pdf": { _ in AnyView(WebPageToPDFTool()) },
         "markdown-to-pdf": { AnyView(MarkdownToPDFTool(files: $0)) },
         "page-numbers": { AnyView(PageNumbersTool(files: $0)) },
+        "bpm-finder": { AnyView(BPMFinderTool(files: $0)) },
+        "audio-quality": { AnyView(AudioQualityTool(files: $0)) },
+        "audio-tags": { AnyView(TagEditorTool(files: $0)) },
+        "tempo-pitch": { AnyView(TempoPitchTool(files: $0)) },
+        "loop-chopper": { AnyView(LoopChopperTool(files: $0)) },
         "redact-pdf": { AnyView(RedactPDFTool(files: $0)) },
         // Video & audio (FFmpeg)
         "compress-video": { AnyView(CompressVideoTool(files: $0)) },

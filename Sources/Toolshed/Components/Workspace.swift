@@ -24,7 +24,7 @@ enum WorkspaceKind: String, CaseIterable, Identifiable {
                     "merge-pdfs", "ocr-pdf", "compress-pdf", "add-password"]
         case .video: ["trim-video", "crop-rotate-video", "change-speed", "resize-video", "mute-video",
                       "replace-audio", "add-subtitles", "stabilize-video", "reverse-video", "compress-video", "convert-video"]
-        case .audio: ["trim-audio", "clean-audio", "even-loudness", "merge-audio", "convert-audio"]
+        case .audio: ["trim-audio", "clean-audio", "even-loudness", "tempo-pitch", "merge-audio", "audio-tags", "convert-audio"]
         }
     }
 
@@ -36,7 +36,7 @@ enum WorkspaceKind: String, CaseIterable, Identifiable {
          "change-speed": "Speed", "resize-video": "Resize", "mute-video": "Mute", "replace-audio": "Soundtrack",
          "add-subtitles": "Subtitles", "stabilize-video": "Stabilize", "reverse-video": "Reverse",
          "compress-video": "Compress", "convert-video": "Convert", "trim-audio": "Trim", "clean-audio": "Clean Up",
-         "even-loudness": "Loudness", "merge-audio": "Merge", "convert-audio": "Convert"][id]
+         "even-loudness": "Loudness", "merge-audio": "Merge", "convert-audio": "Convert", "tempo-pitch": "Tempo", "audio-tags": "Tags"][id]
     }
 
     func accepts(_ url: URL) -> Bool { UTType(filenameExtension: url.pathExtension)?.conforms(to: type) == true }
