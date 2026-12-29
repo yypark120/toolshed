@@ -55,7 +55,11 @@ enum SaveLocation {
         if always.state == .on { defaultFolder = same(folder, originals) ? nil : folder }
         var moved: [URL: URL] = [:]
         do {
-            for file in files { moved[file] = try move(file, to: .folder(folder)) }
+            for file in files {
+                let new = try move(file, to: .folder(folder))
+                moved[file] = new
+                SaveUndo.shared.moved(file, to: new)
+            }
         } catch { return (moved, error.localizedDescription) }
         return (moved, nil)
     }

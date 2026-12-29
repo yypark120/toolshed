@@ -4,6 +4,41 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>Toolshed</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<!-- Puts Toolshed in "Open With" and lets the Dock icon take drops. Alternate: never the default app. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>File for a Toolshed tool</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+				<string>public.image</string>
+				<string>public.movie</string>
+				<string>public.audio</string>
+				<string>public.plain-text</string>
+				<string>public.rtf</string>
+				<string>public.json</string>
+				<string>public.comma-separated-values-text</string>
+				<string>public.zip-archive</string>
+				<string>public.archive</string>
+				<string>public.folder</string>
+				<string>com.apple.application-bundle</string>
+				<string>org.openxmlformats.wordprocessingml.document</string>
+				<string>org.openxmlformats.spreadsheetml.sheet</string>
+				<string>org.openxmlformats.presentationml.presentation</string>
+				<string>com.microsoft.word.doc</string>
+				<string>com.microsoft.excel.xls</string>
+				<string>com.microsoft.powerpoint.ppt</string>
+				<string>org.oasis-open.opendocument.text</string>
+				<string>net.daringfireball.markdown</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>Toolshed</string>
 	<key>CFBundleIconFile</key>

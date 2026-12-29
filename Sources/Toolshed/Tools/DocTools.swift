@@ -64,8 +64,9 @@ struct PDFPickerHeader: View {
 }
 
 /// Runs a save, keeping the file it made for the tool to show. Returns the error, if any.
-func keepResult(in saved: inout URL?, of action: () throws -> URL) -> String? {
-    do { saved = try action(); return nil }
+@MainActor func keepResult(in saved: inout URL?, of action: () throws -> URL) -> String? {
+    let started = Date()
+    do { saved = try action(); SaveUndo.shared.record([saved].compactMap { $0 }, since: started); return nil }
     catch { return error.localizedDescription }
 }
 
@@ -984,6 +985,7 @@ struct WebPageToPDFTool: View {
                                        in: SaveLocation.folder(for: choice, home: SaveLocation.downloads), ext: "pdf")
             try data.write(to: out)
             saved = out
+            SaveUndo.shared.record([out])
         } catch { self.error = error.localizedDescription }
     }
 }
@@ -1214,5 +1216,6 @@ struct ScanDocumentTool: View {
             try? FileManager.default.moveItem(at: ocr, to: out)
         }
         saved = out
+        SaveUndo.shared.record([out])
     }
 }

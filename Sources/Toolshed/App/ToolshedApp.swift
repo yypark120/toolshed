@@ -30,6 +30,13 @@ struct ToolshedApp: App {
         }
         .defaultSize(width: 1180, height: 780)
         .commands {
+            // ⌘Z undoes typing where there is typing to undo, and otherwise the last save.
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") { AppDelegate.undo() }
+                    .keyboardShortcut("z", modifiers: .command)
+                Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+            }
             CommandGroup(after: .newItem) {
                 Button("Find a Tool…") { model.focusSearch() }
                     .keyboardShortcut("k", modifiers: .command)
@@ -63,6 +70,13 @@ struct ToolshedApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static func undo() {
+        let window = NSApp.keyWindow
+        let onMain = window?.identifier?.rawValue.hasPrefix("main") == true && window?.attachedSheet == nil
+        if onMain, !(window?.firstResponder is NSText), SaveUndo.shared.undo() { return }
+        NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A SwiftPM executable isn't launched as a regular app until we ask for it.
         NSApp.setActivationPolicy(.regular)
@@ -100,7 +114,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///   toolshed://tool/<id>          opens that tool
     ///   toolshed://search?q=<text>    opens the home search with that text typed
     ///   toolshed://category/<name>    opens a category page (video, audio, images, …)
+    /// Files arrive the same way, from a drop on the Dock icon or Finder's "Open With".
     func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        if !files.isEmpty { Task { @MainActor in AppModel.shared.suggestTools(for: files) } }
         for url in urls where url.scheme?.lowercased() == "toolshed" {
             let target = url.host()?.lowercased() ?? ""
             let arg = url.pathComponents.dropFirst().first ?? ""

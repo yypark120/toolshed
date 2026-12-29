@@ -49,6 +49,9 @@ struct SavedResult: View {
                 if MediaPreview.canPreview(current) { MediaPreview(url: current, isResult: true) }
                 SavedFileRow(url: Binding(get: { url ?? current }, set: { url = $0 }), originals: originals)
             }
+            .onChange(of: SaveUndo.shared.last) {
+                if SaveUndo.shared.last?.trashed[current] != nil { url = nil }
+            }
         }
     }
 }

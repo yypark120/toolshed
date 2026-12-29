@@ -157,6 +157,7 @@ struct TranscribeTool: View {
             do {
                 try content.write(to: out, atomically: true, encoding: .utf8)
                 saved = try SaveLocation.move(out, to: choice)
+                SaveUndo.shared.record([saved].compactMap { $0 })
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -433,6 +434,8 @@ struct TextToSpeechTool: View {
         guard panel.runModal() == .OK, let out = panel.url else { return }
         let input = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-tts-\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: input) }
+        // The save panel can replace a file, and undo mustn't throw away a name the user already had.
+        let replacing = FileManager.default.fileExists(atPath: out.path)
         do {
             try text.write(to: input, atomically: true, encoding: .utf8)
             let voice = AVSpeechSynthesisVoice(identifier: voiceID)
@@ -442,6 +445,7 @@ struct TextToSpeechTool: View {
             try await Shell.run("/usr/bin/say", ["-v", name, "-r", "\(wpm)", "-o", out.path, "--data-format=aac", "-f", input.path])
             message = nil
             saved = out
+            if !replacing { SaveUndo.shared.record([out]) }
         } catch { message = error.localizedDescription }
     }
 }
@@ -486,7 +490,8 @@ final class AudioRecorderModel {
     }
 
     func stop() {
-        recorder?.stop(); recorder = nil
+        if recorder != nil, let lastFile { recorder?.stop(); SaveUndo.shared.record([lastFile]) }
+        recorder = nil
         timer?.invalidate(); timer = nil
         level = 0
     }
@@ -523,6 +528,7 @@ struct RecordAudioTool: View {
                     Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         .draggable(file).quickLookable(file, priority: 1)
                     Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
+                        .onChange(of: SaveUndo.shared.last) { if SaveUndo.shared.last?.trashed[file] != nil { model.lastFile = nil } }
                 }
             }
         }
@@ -611,8 +617,10 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate, SCStreamDe
     }
 
     func stop() async {
+        let wasRecording = stream != nil
         try? await stream?.stopCapture()
         stream = nil; recording = false; started = nil
+        if wasRecording, let lastFile { SaveUndo.shared.record([lastFile]) }
     }
 
     nonisolated func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
@@ -676,6 +684,7 @@ struct RecordScreenTool: View {
                     Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         .draggable(file).quickLookable(file, priority: 1)
                     Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
+                        .onChange(of: SaveUndo.shared.last) { if SaveUndo.shared.last?.trashed[file] != nil { model.lastFile = nil } }
                 }
                 Button(model.recording ? "Stop Recording" : "Start Recording") {
                     Task { model.recording ? await model.stop() : await model.start() }
