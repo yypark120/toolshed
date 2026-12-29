@@ -7,10 +7,23 @@ import UniformTypeIdentifiers
 
 // MARK: - PDF viewer shared by Fill Forms and Sign
 
-final class ClickablePDFView: PDFView {
+/// What the PDF views in tools have in common.
+class ToolPDFView: PDFView {
     // PDFView claims file drags for itself, which would keep them from the page's drop target.
     override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
 
+    // A resize rescales the page but keeps the scroll offset in points, which can leave a blank
+    // part of it showing. Keep the same spot of the page at the top instead.
+    override func setFrameSize(_ newSize: NSSize) {
+        let top = newSize == frame.size || frame.isEmpty ? nil : currentDestination
+        super.setFrameSize(newSize)
+        guard let top, !newSize.equalTo(.zero) else { return }
+        layoutDocumentView()
+        go(to: top)
+    }
+}
+
+final class ClickablePDFView: ToolPDFView {
     var onClick: ((PDFPage, CGPoint) -> Void)?
     override func mouseDown(with event: NSEvent) {
         if let onClick {
