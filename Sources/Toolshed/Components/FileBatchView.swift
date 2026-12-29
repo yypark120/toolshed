@@ -156,6 +156,15 @@ struct FileBatchView<Options: View>: View {
                 }
             }
         }
+        .onChange(of: SaveUndo.shared.last) {
+            // ⌘Z trashed some of these results: offer the same Put Back as the Trash button.
+            guard let undone = SaveUndo.shared.last?.trashed else { return }
+            let back = trashablePairs.compactMap { pair in undone[pair.saved].map { (pair.input, pair.saved, $0) } }
+            guard !back.isEmpty else { return }
+            outputs.removeAll { if case .success(let u) = $0.result { undone[u] != nil } else { false } }
+            selectedOutput = nil
+            trashed += back.map { (input: $0.0, saved: $0.1, inTrash: $0.2) }
+        }
         .quickLookable(shownOutput ?? shownInput, in: shownOutput == nil ? files : successes, priority: 2)
         .task {
             // Developer self-test (TOOLSHED_SELFTEST_RUN): press the main button by itself.
@@ -310,6 +319,7 @@ struct FileBatchView<Options: View>: View {
         var stopped = false
         JobActivity.begin()
         defer {
+            SaveUndo.shared.record(trashable, since: started)
             running = false; progress = nil; job = nil
             let failed = outputs.filter { if case .failure = $0.result { true } else { false } }.count
             JobActivity.end(tool: toolName, saved: successes, failed: failed - (stopped ? 1 : 0),

@@ -265,6 +265,7 @@ struct RedactPDFTool: View {
         do {
             let out = try SaveLocation.move(try await offMain { try Self.redact(url, marks: marks, keepSearchable: searchable) }, to: choice)
             saved = out
+            SaveUndo.shared.record([out])
             message = nil
         } catch { message = error.localizedDescription }
     }

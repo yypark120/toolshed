@@ -922,6 +922,7 @@ struct DownloadVideoTool: View {
                         MediaPreview(url: saved[0], isResult: true)
                         ForEach($saved, id: \.self) { $url in SavedFileRow(url: $url) }
                     }
+                    .onChange(of: SaveUndo.shared.last) { saved.removeAll { SaveUndo.shared.last?.trashed[$0] != nil } }
                 }
             }
         }
@@ -945,10 +946,13 @@ struct DownloadVideoTool: View {
         case .audio: args += ["-x", "--audio-format", "mp3", "--audio-quality", "0"]
         }
         do {
+            let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
             let out = try await Shell.run(ytdlp, args + ["--", link])
             let paths = String(decoding: out, as: UTF8.self).split(separator: "\n").map { URL(fileURLWithPath: String($0)) }
             let found = paths.filter { FileManager.default.fileExists(atPath: $0.path) }
+            // yt-dlp dates files by upload, so what's new is told apart by name, not creation date.
             saved = found + saved
+            SaveUndo.shared.record(found.filter { !existing.contains($0.lastPathComponent) })
             if found.isEmpty { error = "Nothing was downloaded." }
         } catch { self.error = error.localizedDescription }
     }
