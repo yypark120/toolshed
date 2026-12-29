@@ -56,6 +56,8 @@ struct CompressVideoTool: View {
                         Text("About")
                         TextField("MB", value: $targetMB, format: .number).frame(width: 70)
                         Text("MB")
+                    }
+                    HStack {
                         ForEach([8.0, 10, 25, 50], id: \.self) { mb in
                             Button("\(Int(mb)) MB") { targetMB = mb }.buttonStyle(.glass)
                         }
@@ -156,8 +158,8 @@ struct CropRotateVideoTool: View {
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Apply", files: $files) {
-                Picker("Rotate", selection: $turn) { ForEach(Turn.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
-                Picker("Crop", selection: $crop) { ForEach(Crop.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+                Picker("Rotate", selection: $turn) { ForEach(Turn.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.menu)
+                Picker("Crop", selection: $crop) { ForEach(Crop.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.menu)
                 Text("Aspect-ratio crops keep the center of the frame.").font(.caption).foregroundStyle(.secondary)
             } process: { [turn, crop] url in
                 var filters: [String] = []
@@ -226,31 +228,32 @@ struct TrimTool: View {
     @State private var player = AVPlayer()
     @State private var duration = 0.0
 
+    private var trimPlayer: some View {
+        VStack(spacing: 10) {
+            PlayerView(player: player, compact: kind == .audio)
+                .frame(maxHeight: kind == .video ? .infinity : 60)
+                .clipShape(.rect(cornerRadius: 12))
+                .onDisappear { player.pause() }
+            HStack {
+                Button("Set Start Here") { start = Timecode.format(player.currentTime().seconds) }
+                Button("Set End Here") { end = Timecode.format(player.currentTime().seconds) }
+                Spacer()
+                Text("Length \(Timecode.format(duration))").foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
-            VStack(spacing: 16) {
-                if files.first != nil {
-                    GlassPanel {
-                        PlayerView(player: player, compact: kind == .audio)
-                            .frame(height: kind == .video ? 300 : 60)
-                            .clipShape(.rect(cornerRadius: 12))
-                        HStack {
-                            Button("Set Start Here") { start = Timecode.format(player.currentTime().seconds) }.buttonStyle(.glass)
-                            Button("Set End Here") { end = Timecode.format(player.currentTime().seconds) }.buttonStyle(.glass)
-                            Spacer()
-                            Text("Length \(Timecode.format(duration))").foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
-                }
                 FileBatchView(accepted: kind == .video ? [.movie] : [.audio], actionTitle: "Trim",
                               allowsMultiple: false, files: $files, preview: .resultOnly) {
                     HStack {
-                        TextField("Start", text: $start).frame(width: 90)
+                        TextField("Start", text: $start).frame(maxWidth: 90)
                         Text("to")
-                        TextField("End (blank = end)", text: $end).frame(width: 130)
-                        Text("e.g. 1:05 or 65.5").font(.caption).foregroundStyle(.secondary)
+                        TextField("End (blank = end)", text: $end).frame(maxWidth: 130)
                     }
                     .textFieldStyle(.roundedBorder)
+                    Text("e.g. 1:05 or 65.5").font(.caption).foregroundStyle(.secondary)
                     Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
                         .pickerStyle(.segmented)
                     if mode == .keep {
@@ -260,7 +263,7 @@ struct TrimTool: View {
                     try await Self.trim(url, start: Timecode.parse(start) ?? 0, end: Timecode.parse(end),
                                         mode: mode, fast: fast, kind: kind)
                 }
-            }
+                .stage(files.isEmpty ? nil : trimPlayer)
         }
         .task(id: files.first) {
             player.pause()
@@ -339,30 +342,27 @@ struct MergeVideosTool: View {
 
     var body: some View {
         Requires(tool: "ffmpeg") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Joins clips in the order shown. Clips from the same camera merge instantly; mixed sources get re-encoded to the first clip's size.")
-                    .foregroundStyle(.secondary)
-                FileBatchView(accepted: [.movie], mode: .combine, actionTitle: "Merge", files: $files, combine: { urls in
-                    guard urls.count >= 2 else { throw ToolError("Add at least two videos.") }
-                    let out = OutputPath.named("Merged", in: urls[0].deletingLastPathComponent(), ext: "mp4")
-                    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-concat-\(UUID().uuidString).txt")
-                    defer { try? FileManager.default.removeItem(at: temp) }
-                    let list = urls.map { "file '\($0.path.replacingOccurrences(of: "'", with: "'\\''"))'" }.joined(separator: "\n")
-                    try list.write(to: temp, atomically: true, encoding: .utf8)
-                    // Stream copy is only safe when every clip has the same codecs, size and frame rate;
-                    // otherwise FFmpeg can "succeed" and still write a broken file.
-                    if await Self.allCompatible(urls) {
-                        do {
-                            try await FFmpeg.run(["-f", "concat", "-safe", "0", "-i", temp.path, "-c", "copy", "-movflags", "+faststart", out.path])
-                        } catch {
-                            try await Self.reencode(urls, to: out)
-                        }
-                    } else {
+            FileBatchView(accepted: [.movie], mode: .combine, actionTitle: "Merge", files: $files, combine: { urls in
+                guard urls.count >= 2 else { throw ToolError("Add at least two videos.") }
+                let out = OutputPath.named("Merged", in: urls[0].deletingLastPathComponent(), ext: "mp4")
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-concat-\(UUID().uuidString).txt")
+                defer { try? FileManager.default.removeItem(at: temp) }
+                let list = urls.map { "file '\($0.path.replacingOccurrences(of: "'", with: "'\\''"))'" }.joined(separator: "\n")
+                try list.write(to: temp, atomically: true, encoding: .utf8)
+                // Stream copy is only safe when every clip has the same codecs, size and frame rate;
+                // otherwise FFmpeg can "succeed" and still write a broken file.
+                if await Self.allCompatible(urls) {
+                    do {
+                        try await FFmpeg.run(["-f", "concat", "-safe", "0", "-i", temp.path, "-c", "copy", "-movflags", "+faststart", out.path])
+                    } catch {
                         try await Self.reencode(urls, to: out)
                     }
-                    return out
-                })
-            }
+                } else {
+                    try await Self.reencode(urls, to: out)
+                }
+                return out
+            })
+            .note("Joins clips in the order shown. Clips from the same camera merge instantly; mixed sources get re-encoded to the first clip's size.")
         }
     }
 
@@ -428,36 +428,34 @@ struct ReplaceAudioTool: View {
 
     var body: some View {
         Requires(tool: "ffmpeg") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Drop one video and one audio file.").foregroundStyle(.secondary)
-                FileBatchView(accepted: [.movie, .audio], mode: .combine, actionTitle: "Add Audio", files: $files) {
-                    Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
-                    if mode == .mix {
-                        Slider(value: $originalVolume, in: 0...1) { Text("Original volume \(Int(originalVolume * 100))%") }
-                    }
-                    Toggle("Loop the audio if it's shorter than the video", isOn: $loop)
-                } combine: { [mode, originalVolume, loop] urls in
-                    let video = urls.first { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true }
-                    let audio = urls.first { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .audio) == true }
-                    guard let video, let audio else { throw ToolError("Add one video and one audio file.") }
-                    let out = OutputPath.beside(video, suffix: " with audio", ext: "mp4")
-                    var args = ["-i", video.path]
-                    if loop { args += ["-stream_loop", "-1"] }
-                    args += ["-i", audio.path]
-                    let videoHasAudio = await FFmpeg.hasAudio(video)
-                    if mode == .mix, videoHasAudio {
-                        args += ["-filter_complex", "[0:a]volume=\(originalVolume)[a0];[1:a]volume=1.0[a1];[a0][a1]amix=inputs=2:duration=first:normalize=0[a]",
-                                 "-map", "0:v", "-map", "[a]"]
-                    } else {
-                        // Stop at the video's end when looping; otherwise keep the whole video
-                        // (the new audio just ends early if it's shorter).
-                        args += ["-map", "0:v", "-map", "1:a"] + (loop ? ["-shortest"] : [])
-                    }
-                    args += ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out.path]
-                    try await FFmpeg.run(args)
-                    return out
+            FileBatchView(accepted: [.movie, .audio], mode: .combine, actionTitle: "Add Audio", files: $files) {
+                Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+                if mode == .mix {
+                    Slider(value: $originalVolume, in: 0...1) { Text("Original volume \(Int(originalVolume * 100))%") }
                 }
+                Toggle("Loop the audio if it's shorter than the video", isOn: $loop)
+            } combine: { [mode, originalVolume, loop] urls in
+                let video = urls.first { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true }
+                let audio = urls.first { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .audio) == true }
+                guard let video, let audio else { throw ToolError("Add one video and one audio file.") }
+                let out = OutputPath.beside(video, suffix: " with audio", ext: "mp4")
+                var args = ["-i", video.path]
+                if loop { args += ["-stream_loop", "-1"] }
+                args += ["-i", audio.path]
+                let videoHasAudio = await FFmpeg.hasAudio(video)
+                if mode == .mix, videoHasAudio {
+                    args += ["-filter_complex", "[0:a]volume=\(originalVolume)[a0];[1:a]volume=1.0[a1];[a0][a1]amix=inputs=2:duration=first:normalize=0[a]",
+                             "-map", "0:v", "-map", "[a]"]
+                } else {
+                    // Stop at the video's end when looping; otherwise keep the whole video
+                    // (the new audio just ends early if it's shorter).
+                    args += ["-map", "0:v", "-map", "1:a"] + (loop ? ["-shortest"] : [])
+                }
+                args += ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out.path]
+                try await FFmpeg.run(args)
+                return out
             }
+            .note("Drop one video and one audio file.")
         }
     }
 }
@@ -476,9 +474,9 @@ struct VideoToGIFTool: View {
             FileBatchView(accepted: [.movie], actionTitle: "Make GIF", files: $files) {
                 Slider(value: $width, in: 240...1080, step: 20) { Text("Width \(Int(width)) px") }
                 Slider(value: $fps, in: 5...30, step: 1) { Text("\(Int(fps)) fps") }
-                HStack {
-                    TextField("Start (optional)", text: $start).frame(width: 130)
-                    TextField("Length in seconds (optional)", text: $length).frame(width: 200)
+                VStack {
+                    TextField("Start (optional)", text: $start).frame(maxWidth: 130)
+                    TextField("Length in seconds (optional)", text: $length).frame(maxWidth: 200)
                 }.textFieldStyle(.roundedBorder)
                 Text("Tip: GIFs get big fast. Under 10 seconds at 480 px is a good size for chat.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -505,7 +503,7 @@ struct ChangeSpeedTool: View {
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Change Speed", files: $files) {
-                HStack {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], alignment: .leading, spacing: 6) {
                     ForEach([0.25, 0.5, 0.75, 1.25, 1.5, 2, 4, 8], id: \.self) { s in
                         Button("\(s.formatted())×") { speed = s }
                             .buttonStyle(.glass).tint(speed == s ? .accentColor : nil)
@@ -831,12 +829,12 @@ struct ConvertAudioTool: View {
             FileBatchView(accepted: [.audio, .movie], actionTitle: "Convert", files: $files) {
                 Picker("Format", selection: $format) {
                     ForEach(["mp3", "m4a", "wav", "flac", "aiff", "opus"], id: \.self) { Text($0.uppercased()).tag($0) }
-                }.pickerStyle(.segmented)
+                }.pickerStyle(.menu)
                 if ["mp3", "m4a", "opus"].contains(format) {
                     // Opus stops at 256, so 320 isn't offered for it.
                     Picker("Quality", selection: Binding(get: { format == "opus" ? min(kbps, 256) : kbps }, set: { kbps = $0 })) {
                         ForEach(format == "opus" ? [128, 192, 256] : [128, 192, 256, 320], id: \.self) { Text("\($0) kbps").tag($0) }
-                    }.pickerStyle(.segmented)
+                    }.pickerStyle(.menu)
                 }
             } process: { [format, kbps] url in
                 let out = OutputPath.beside(url, suffix: url.pathExtension.lowercased() == format ? " converted" : "", ext: format)

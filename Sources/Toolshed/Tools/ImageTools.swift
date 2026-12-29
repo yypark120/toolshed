@@ -168,7 +168,7 @@ struct ResizeImagesTool: View {
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Resize", files: $files) {
             Picker("Resize by", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
             if mode == .percent {
                 Slider(value: $percent, in: 5...200, step: 5) { Text("\(Int(percent))%") }
             } else {
@@ -211,7 +211,7 @@ struct RotateImagesTool: View {
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Rotate", files: $files) {
             Picker("Rotate", selection: $turn) { ForEach(Turn.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
         } process: { [turn] url in
             try await offMain {
                 let ci = CIImage(cgImage: try ImageFile.load(url)).oriented(turn.orientation)
@@ -240,15 +240,12 @@ struct RemoveMetadataTool: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Saves a clean copy with no EXIF, GPS location, camera or date info. The original is untouched.")
-                .foregroundStyle(.secondary)
-            FileBatchView(accepted: [.image], actionTitle: "Remove Metadata", files: $files) { url in
-                try await offMain {
-                    try Self.clean(url)
-                }
+        FileBatchView(accepted: [.image], actionTitle: "Remove Metadata", files: $files) { url in
+            try await offMain {
+                try Self.clean(url)
             }
         }
+        .note("Saves a clean copy with no EXIF, GPS location, camera or date info. The original is untouched.")
     }
 }
 
@@ -298,22 +295,21 @@ struct BlurFacesTool: View {
     @State private var phase: Phase = .idle
     @State private var showOriginal = false
 
-    var body: some View {
-        VStack(spacing: 16) {
-            if let source {
-                GlassPanel {
-                    HStack {
-                        Text("Preview").font(.headline)
-                        Spacer()
-                        Text(statusText).foregroundStyle(.secondary).contentTransition(.numericText())
-                        Toggle("Show original", isOn: $showOriginal).toggleStyle(.button).buttonStyle(.glass)
-                            .disabled(phase != .applied)
-                    }
-                    FacePreview(image: showOriginal ? source : (phase == .applied ? (rendered ?? source) : source),
-                                faces: faces, phase: phase)
-                        .frame(maxHeight: 420)
-                }
+    private func facePreview(_ source: CGImage) -> some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text(statusText).foregroundStyle(.secondary).contentTransition(.numericText())
+                Spacer()
+                Toggle("Show original", isOn: $showOriginal).toggleStyle(.button)
+                    .disabled(phase != .applied)
             }
+            FacePreview(image: showOriginal ? source : (phase == .applied ? (rendered ?? source) : source),
+                        faces: faces, phase: phase)
+                .frame(maxHeight: .infinity)
+        }
+    }
+
+    var body: some View {
             FileBatchView(accepted: [.image], actionTitle: "Hide Faces", files: $files, preview: .resultOnly) {
                 Picker("Style", selection: $style) { ForEach(Style.allCases, id: \.self) { Text($0.rawValue) } }
                     .pickerStyle(.segmented)
@@ -335,7 +331,7 @@ struct BlurFacesTool: View {
                     return out
                 }
             }
-        }
+            .stage(source.map(facePreview))
         // New image: scan, outline each face, then fade the effect in.
         .task(id: files.first) {
             guard let url = files.first, let image = try? await offMain({ try ImageFile.load(url, maxPixel: 1400) }) else {

@@ -149,12 +149,9 @@ struct ExtractAudioTool: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Saves the soundtrack as an M4A (AAC) file. For MP3, use Convert Audio afterwards.")
-                .foregroundStyle(.secondary)
-            FileBatchView(accepted: [.movie], actionTitle: "Extract Audio", files: $files) { url in
-                try await Self.extract(url)
-            }
+        FileBatchView(accepted: [.movie], actionTitle: "Extract Audio", files: $files) { url in
+            try await Self.extract(url)
         }
+        .note("Saves the soundtrack as an M4A (AAC) file. For MP3, use Convert Audio afterwards.")
     }
 }

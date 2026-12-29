@@ -23,12 +23,6 @@ struct BeautifyScreenshotTool: View {
     @State private var source: (url: URL, modified: Date?, image: CGImage)?
 
     var body: some View {
-        VStack(spacing: 16) {
-            if let preview {
-                GlassPanel(title: "Preview") {
-                    Image(nsImage: preview).resizable().scaledToFit().frame(maxHeight: 300).frame(maxWidth: .infinity)
-                }
-            }
             FileBatchView(accepted: [.image], actionTitle: "Beautify", files: $files, preview: .resultOnly) {
                 HStack {
                     ForEach(Self.backgrounds.indices, id: \.self) { i in
@@ -50,15 +44,15 @@ struct BeautifyScreenshotTool: View {
                     return out
                 }
             }
-        }
+            .stage(preview.map { Image(nsImage: $0).resizable().scaledToFit() })
         .task(id: "\(files.first?.path ?? "")\(background)\(padding)\(radius)\(shadow)") {
             let url = files.first
             let modified = url.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }
             if source?.url != url || source?.modified != modified {
-                source = url.flatMap { url in (try? ImageFile.load(url, maxPixel: 900)).map { (url, modified, $0) } }
+                source = url.flatMap { url in (try? ImageFile.load(url, maxPixel: 1600)).map { (url, modified, $0) } }
             }
             guard let image = source?.image,
-                  let cg = try? Self.render(image, background: background, padding: padding, radius: radius * 900 / Double(max(image.width, image.height, 900)), shadow: shadow)
+                  let cg = try? Self.render(image, background: background, padding: padding, radius: radius * 1600 / Double(max(image.width, image.height, 1600)), shadow: shadow)
             else { preview = nil; return }
             preview = NSImage(cgImage: cg, size: .zero)
         }
@@ -105,7 +99,6 @@ struct TranscribeTool: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
             FileBatchView(accepted: [.audio, .movie], actionTitle: "Transcribe", allowsMultiple: false, files: $files, savesNothing: true) {
                 Picker("Language", selection: $localeID) {
                     ForEach(SFSpeechRecognizer.supportedLocales().sorted { $0.identifier < $1.identifier }, id: \.identifier) { l in
@@ -118,23 +111,36 @@ struct TranscribeTool: View {
                 try await transcribe(url)
                 return url
             }
-            if running { ProgressView("Transcribing… long recordings take a while").frame(maxWidth: .infinity) }
+            .working("Transcribing… long recordings take a while")
+            .stage(replacesResults: true, text.isEmpty && saved == nil && error == nil ? nil : transcript)
+    }
+
+    private var transcript: some View {
+        VStack(spacing: 10) {
             if let error { Text(error).foregroundStyle(.red) }
             SavedResult(url: $saved, originals: source?.deletingLastPathComponent())
             if !text.isEmpty {
-                GlassPanel {
-                    HStack {
-                        Text("Transcript").font(.headline)
-                        Spacer()
-                        CopyButton(text: text)
-                        Button("Save .txt") { save(text, ext: "txt") }.buttonStyle(.glass)
-                        Button("Save Subtitles (.srt)") { save(srt(), ext: "srt") }.buttonStyle(.glassProminent)
-                            .disabled(segments.isEmpty)
-                    }
-                    CodeEditor(text: $text).frame(minHeight: 260)
+                ViewThatFits(in: .horizontal) {
+                    transcriptActions.labelStyle(.titleAndIcon)
+                    transcriptActions.labelStyle(.iconOnly)
                 }
+                CodeEditor(text: $text).frame(minHeight: 100, maxHeight: .infinity)
+                // Still playable, for checking the words against the recording.
+                if let source { MediaPreview(url: source, height: 110) }
             }
         }
+    }
+
+    private var transcriptActions: some View {
+        HStack {
+            Text("Transcript").font(.headline).fixedSize()
+            Spacer()
+            CopyButton(text: text)
+            Button("Save .txt") { save(text, ext: "txt") }
+            Button("Save Subtitles (.srt)") { save(srt(), ext: "srt") }
+                .disabled(segments.isEmpty)
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func transcribe(_ url: URL) async throws {

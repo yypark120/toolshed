@@ -202,7 +202,7 @@ struct AddSubtitlesTool: View {
     var body: some View {
         FileBatchView(accepted: [.movie], actionTitle: "Add Subtitles", files: $files) {
             Picker("Subtitles", selection: $source) { ForEach(Source.allCases, id: \.self) { Text($0.rawValue) } }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
             if source == .speech {
                 Picker("Language", selection: $localeID) {
                     ForEach(Speech.locales, id: \.identifier) { l in
@@ -224,7 +224,7 @@ struct AddSubtitlesTool: View {
             Picker("Style", selection: $style) { ForEach(Style.allCases, id: \.self) { Text($0.rawValue) } }
             if style == .burned {
                 Picker("Text size", selection: $size) { ForEach(Size.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).frame(width: 280)
+                    .pickerStyle(.segmented)
             }
             if style == .soft, FFmpeg.path == nil {
                 Text("Needs FFmpeg: brew install ffmpeg. Burned-in subtitles work without it.").font(.caption).foregroundStyle(.orange)
@@ -346,7 +346,7 @@ struct StabilizeVideoTool: View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Stabilize", files: $files) {
                 Picker("Strength", selection: $strength) { ForEach(Strength.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).frame(width: 300)
+                    .pickerStyle(.segmented)
                 Text("Zooms in slightly so the moving edges stay hidden. Stronger smoothing zooms more.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [strength] url in
@@ -414,7 +414,7 @@ struct ReverseVideoTool: View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Reverse", files: $files) {
                 Picker("Sound", selection: $audio) { ForEach(Audio.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).frame(width: 360).disabled(boomerang)
+                    .pickerStyle(.menu).disabled(boomerang)
                 Toggle("Boomerang: play forward, then backward (silent)", isOn: $boomerang)
             } process: { [audio, boomerang] url in
                 let out = OutputPath.beside(url, suffix: boomerang ? " boomerang" : " reversed", ext: "mp4")

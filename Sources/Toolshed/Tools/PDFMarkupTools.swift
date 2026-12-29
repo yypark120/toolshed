@@ -35,7 +35,7 @@ struct PageNumbersTool: View {
         FileBatchView(accepted: [.pdf], actionTitle: "Add Page Numbers", files: $files) {
             Picker("Position", selection: $position) { ForEach(Position.allCases) { Text($0.rawValue).tag($0) } }
             Picker("Style", selection: $style) { ForEach(Style.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
             HStack {
                 Text("Start at")
                 TextField("1", value: $start, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 60)

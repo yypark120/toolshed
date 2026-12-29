@@ -13,7 +13,8 @@ struct MediaPreview: View {
     enum Kind { case video, audio, gif, image, pdf, folder, other }
 
     let url: URL
-    var height: CGFloat = 230
+    /// nil fills the room there is.
+    var height: CGFloat? = 230
     /// A file a tool made: it can be dragged out, and Space prefers it over the original.
     var isResult = false
 
@@ -39,10 +40,11 @@ struct MediaPreview: View {
         let kind = Self.kind(of: url)
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.18))
+                RoundedRectangle(cornerRadius: 12).fill(.quinary)
                 content(kind)
             }
             .frame(height: height)
+            .frame(minHeight: height == nil ? 80 : nil, maxHeight: height == nil ? .infinity : nil)
             .clipShape(.rect(cornerRadius: 12))
             // Players keep their own drags; the name below still drags them out.
             .draggableFile(url, enabled: isResult && kind != .video && kind != .audio)
@@ -86,12 +88,16 @@ struct MediaPreview: View {
                 // Fewer columns for small folders, so one or two items fill the space.
                 let columns = min(4, thumbnails.count)
                 let rows = Int(ceil(Double(thumbnails.count) / Double(columns)))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
-                    ForEach(Array(thumbnails.enumerated()), id: \.offset) { _, t in
-                        Image(nsImage: t).resizable().scaledToFit().frame(height: (height - 16) / CGFloat(rows) - 6)
+                GeometryReader { geo in
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
+                        ForEach(Array(thumbnails.enumerated()), id: \.offset) { _, t in
+                            Image(nsImage: t).resizable().scaledToFit()
+                                .frame(height: max((geo.size.height - 16) / CGFloat(rows) - 6, 20))
+                        }
                     }
+                    .padding(8)
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
-                .padding(8)
             }
         }
     }
@@ -117,7 +123,7 @@ struct MediaPreview: View {
             detail = parts.joined(separator: " · ")
         case .image, .gif:
             let u = url
-            let cg = try? await offMain({ try ImageFile.load(u, maxPixel: 1400) })
+            let cg = try? await offMain({ try ImageFile.load(u, maxPixel: 2400) })
             guard !Task.isCancelled else { return }
             image = cg.map { NSImage(cgImage: $0, size: .zero) }
                 ?? NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Can't read this image")
@@ -128,7 +134,7 @@ struct MediaPreview: View {
             }
         case .pdf:
             if let doc = PDFDocument(url: url), let page = doc.page(at: 0) {
-                image = page.thumbnail(of: CGSize(width: 700, height: 900), for: .cropBox)
+                image = page.thumbnail(of: CGSize(width: 1400, height: 1800), for: .cropBox)
                 detail = "\(doc.pageCount) page\(doc.pageCount == 1 ? "" : "s") · \(size)"
             } else if PDFDocument(url: url)?.isLocked == true || PDFDocument(url: url) == nil {
                 image = NSImage(systemSymbolName: "lock.doc", accessibilityDescription: nil)
@@ -181,32 +187,37 @@ struct AnimatedImage: NSViewRepresentable {
     final class Coordinator { var url: URL; init(url: URL) { self.url = url } }
 }
 
-/// Original next to result, for the selected file.
+/// Original next to result, for the selected file: side by side, or stacked where the room is tall and narrow.
 struct BeforeAfter: View {
     let input: URL?
     let output: URL?
-    let mode: PreviewMode
+
+    static func shows(input: URL?, output: URL?) -> Bool {
+        input.map(MediaPreview.canPreview) == true || output.map(MediaPreview.canPreview) == true
+    }
 
     var body: some View {
-        let showInput = mode == .full && input.map(MediaPreview.canPreview) == true
+        let showInput = input.map(MediaPreview.canPreview) == true
         let showOutput = output.map { $0 != input && MediaPreview.canPreview($0) } == true
-        if showInput || showOutput {
-            GlassPanel(title: showOutput && showInput ? "Before & after" : (showOutput ? "Result" : "Preview")) {
-                HStack(alignment: .top, spacing: 14) {
-                    if showInput, let input {
-                        VStack(alignment: .leading, spacing: 6) {
-                            if showOutput { Text("Original").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
-                            MediaPreview(url: input)
-                        }
-                    }
-                    if showOutput, let output {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Result").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            MediaPreview(url: output, isResult: true)
-                        }
-                    }
+        GeometryReader { geo in
+            let stacked = geo.size.width < 480 && geo.size.height > geo.size.width * 0.8
+            let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+            layout {
+                if showInput, let input {
+                    pane(showOutput ? "Original" : nil) { MediaPreview(url: input, height: nil) }
+                }
+                if showOutput, let output {
+                    pane("Result") { MediaPreview(url: output, height: nil, isResult: true) }
                 }
             }
+        }
+        .frame(minHeight: 100)
+    }
+
+    private func pane(_ title: String?, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let title { Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+            content()
         }
     }
 }

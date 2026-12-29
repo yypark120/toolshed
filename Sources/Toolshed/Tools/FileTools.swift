@@ -43,39 +43,48 @@ struct BatchRenameTool: View {
 
     var body: some View {
         let plan = makePlan()
-        VStack(spacing: 16) {
             FileBatchView(accepted: [.item], actionTitle: "Rename", files: $files, movesInputs: true) {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                    GridRow { Text("Find"); TextField("text to find", text: $find); Text("Replace with"); TextField("", text: $replace) }
-                    GridRow { Text("Prefix"); TextField("", text: $prefix); Text("Suffix"); TextField("", text: $suffix) }
+                    GridRow { Text("Find"); TextField("text to find", text: $find) }
+                    GridRow { Text("Replace with"); TextField("", text: $replace) }
+                    GridRow { Text("Prefix"); TextField("", text: $prefix) }
+                    GridRow { Text("Suffix"); TextField("", text: $suffix) }
                 }.textFieldStyle(.roundedBorder)
                 Toggle("Replace names with numbered names", isOn: $numbering)
                 if numbering {
-                    HStack {
-                        TextField("Base name, e.g. Trip", text: $baseName).textFieldStyle(.roundedBorder).frame(width: 200)
+                    VStack(alignment: .leading) {
+                        TextField("Base name, e.g. Trip", text: $baseName).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
                         Stepper("Start at \(start)", value: $start, in: 0...100000)
                         Stepper("\(digits) digits", value: $digits, in: 1...6)
                     }
                 }
                 Picker("Case", selection: $caseStyle) { ForEach(["Keep", "lowercase", "UPPERCASE", "Title Case"], id: \.self) { Text($0) } }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
             } process: { url in
                 guard let target = plan.first(where: { $0.0 == url })?.1, target != url else { return url }
                 try Self.rename(url, to: target)
                 return target
             }
-            if !plan.isEmpty {
-                GlassPanel(title: "Preview") {
-                    ForEach(plan.prefix(12), id: \.0) { old, new in
+            .stage(plan.isEmpty ? nil : planList(plan))
+    }
+
+    private func planList(_ plan: [(URL, URL)]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Preview").font(.headline)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(plan, id: \.0) { old, new in
                         HStack {
-                            Text(old.lastPathComponent).foregroundStyle(.secondary).lineLimit(1)
-                            Image(systemName: "arrow.right").foregroundStyle(.tertiary)
-                            Text(new.lastPathComponent).lineLimit(1)
-                        }.font(.callout)
+                            Text(old.lastPathComponent).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Image(systemName: "arrow.right").foregroundStyle(.tertiary).accessibilityLabel("becomes")
+                            Text(new.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        }
                     }
-                    if plan.count > 12 { Text("…and \(plan.count - 12) more").foregroundStyle(.secondary) }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
             }
+            .background(.quinary, in: .rect(cornerRadius: 12))
         }
     }
 
@@ -294,14 +303,11 @@ struct ZipUnzipTool: View {
     static let archiveExts: Set<String> = ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "tbz", "txz", "cpio", "iso", "lzma", "zst"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Drop archives to extract them (zip, rar, 7z, tar.gz, iso…), or drop files and folders to zip them.")
-                .foregroundStyle(.secondary)
-            // Archives are extracted one by one, so each gets its own result; anything else is zipped together.
-            FileBatchView(accepted: [.item], mode: files.allSatisfy(Self.isArchive) ? .each : .combine,
-                          actionTitle: "Zip / Extract", files: $files,
-                          process: { try await Self.extract($0) }, combine: { try await Self.zip($0) })
-        }
+        // Archives are extracted one by one, so each gets its own result; anything else is zipped together.
+        FileBatchView(accepted: [.item], mode: files.allSatisfy(Self.isArchive) ? .each : .combine,
+                      actionTitle: "Zip / Extract", files: $files,
+                      process: { try await Self.extract($0) }, combine: { try await Self.zip($0) })
+        .note("Drop archives to extract them (zip, rar, 7z, tar.gz, iso…), or drop files and folders to zip them.")
     }
 
     static func isArchive(_ url: URL) -> Bool { archiveExts.contains(url.pathExtension.lowercased()) }
