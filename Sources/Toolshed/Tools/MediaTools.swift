@@ -21,7 +21,7 @@ struct MediaInfoTool: View {
                         let panel = NSOpenPanel()
                         panel.allowedContentTypes = [.movie, .audio]
                         if panel.runModal() == .OK, let url = panel.url { files = [url] }
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
                 .padding(.vertical, 8)
             }

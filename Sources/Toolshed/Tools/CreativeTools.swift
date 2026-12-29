@@ -394,7 +394,7 @@ struct TextToSpeechTool: View {
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     if let message { Text(message).foregroundStyle(.secondary) }
-                    Button("Save as Audio…") { Task { await export() } }.buttonStyle(.glass).disabled(text.isEmpty)
+                    Button("Save as Audio…") { Task { await export() } }.buttonStyle(.bordered).disabled(text.isEmpty)
                     Button(speaker.speaking ? "Stop" : "Speak", systemImage: speaker.speaking ? "stop.fill" : "play.fill") { toggle() }
                         .buttonStyle(.glassProminent).controlSize(.large).disabled(text.isEmpty)
                 }
@@ -534,7 +534,7 @@ struct RecordAudioTool: View {
                 if let file = model.lastFile, !model.isRecording {
                     Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         .draggable(file).quickLookable(file, priority: 1)
-                    Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
+                    Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.bordered)
                         .onChange(of: SaveUndo.shared.last) { if SaveUndo.shared.last?.trashed[file] != nil { model.lastFile = nil } }
                 }
             }
@@ -673,7 +673,7 @@ struct RecordScreenTool: View {
                                     .tag(w.windowID)
                             }
                         }
-                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.load() } }.buttonStyle(.glass)
+                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.load() } }.buttonStyle(.bordered)
                     }
                     if model.windows.isEmpty { Text("No windows found. Open the window you want, then click Refresh.").font(.caption).foregroundStyle(.secondary) }
                 } else {
@@ -698,7 +698,7 @@ struct RecordScreenTool: View {
                 if let file = model.lastFile, !model.recording {
                     Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         .draggable(file).quickLookable(file, priority: 1)
-                    Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
+                    Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.bordered)
                         .onChange(of: SaveUndo.shared.last) { if SaveUndo.shared.last?.trashed[file] != nil { model.lastFile = nil } }
                 }
                 Button(model.recording ? "Stop Recording" : "Start Recording") {

@@ -32,7 +32,7 @@ struct QRCodeTool: View {
                             guard let image else { return }
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.writeObjects([image])
-                        }.buttonStyle(.glass)
+                        }.buttonStyle(.bordered)
                         Button("Save PNG…", systemImage: "square.and.arrow.down") { save(image) }
                             .buttonStyle(.glassProminent)
                     }
@@ -126,7 +126,7 @@ struct KeepAwakeTool: View {
             Divider()
             HStack {
                 ForEach(options, id: \.0) { option in
-                    Button(option.0) { awake.start(for: option.1) }.buttonStyle(.glass)
+                    Button(option.0) { awake.start(for: option.1) }.buttonStyle(.bordered)
                 }
             }
             Text("Keeps the display and Mac from sleeping while Toolshed is open.")
@@ -186,7 +186,7 @@ struct SpeedTestTool: View {
                 Text(label).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 26)
-            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .background(.quinary, in: .rect(cornerRadius: 12))
         }
     }
 }

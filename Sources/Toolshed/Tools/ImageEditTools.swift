@@ -253,7 +253,7 @@ struct WatermarkTool: View {
                         let panel = NSOpenPanel()
                         panel.allowedContentTypes = [.image]
                         if panel.runModal() == .OK, let url = panel.url { logoPath = url.path }
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
                 Text("A PNG with a transparent background looks best.").font(.caption).foregroundStyle(.secondary)
             }

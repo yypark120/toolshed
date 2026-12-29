@@ -7,7 +7,8 @@ struct ToolError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// A rounded glass panel used for every tool section.
+/// A grouped box for a section of a tool, like the boxes in System Settings. It is content, so it
+/// takes a standard fill; Liquid Glass is left to the sidebar, toolbar and controls.
 struct GlassPanel<Content: View>: View {
     var title: String?
     @ViewBuilder var content: Content
@@ -17,9 +18,9 @@ struct GlassPanel<Content: View>: View {
             if let title { Text(title).font(.title3.weight(.semibold)) }
             content
         }
-        .padding(22)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 26, style: .continuous))
+        .background(.quinary, in: .rect(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -134,7 +135,7 @@ struct CopyButton: View {
         } label: {
             Label(copied ? "Copied" : label, systemImage: copied ? "checkmark" : "doc.on.doc")
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.bordered)
     }
 }
 
