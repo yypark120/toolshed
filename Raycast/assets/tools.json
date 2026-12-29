@@ -515,6 +515,31 @@
      "reverse a clip with the audio",
      "run a video in reverse"
     ]
+   },
+   {
+    "id": "split-media",
+    "name": "Split Audio or Video",
+    "summary": "Cut a recording into equal parts, set lengths, or at the pauses.",
+    "category": "video",
+    "keywords": [
+     "split",
+     "chop",
+     "divide",
+     "segments",
+     "parts",
+     "chapters",
+     "silence",
+     "video",
+     "audio",
+     "recording",
+     "podcast",
+     "clip",
+     "split a video into parts",
+     "cut a long recording into 10 minute chunks",
+     "split audio at silences",
+     "divide a podcast into segments",
+     "break a video into smaller files"
+    ]
    }
   ]
  },
@@ -1138,6 +1163,28 @@
      "increase image resolution",
      "double the size of a photo"
     ]
+   },
+   {
+    "id": "app-icon",
+    "name": "App Icon Generator",
+    "summary": "Turn one picture into every icon size for an app or website.",
+    "category": "images",
+    "keywords": [
+     "icon",
+     "icns",
+     "favicon",
+     "appicon",
+     "logo",
+     "xcode",
+     "app",
+     "website",
+     "image",
+     "make an app icon",
+     "create icns from a png",
+     "generate a favicon",
+     "make all the icon sizes for xcode",
+     "turn my logo into app icons"
+    ]
    }
   ]
  },
@@ -1755,6 +1802,50 @@
      "diff two pdf files",
      "check revisions in a contract"
     ]
+   },
+   {
+    "id": "watermark-pdf",
+    "name": "Watermark PDF",
+    "summary": "Stamp text such as CONFIDENTIAL or DRAFT across every page.",
+    "category": "docs",
+    "keywords": [
+     "watermark",
+     "stamp",
+     "draft",
+     "confidential",
+     "overlay",
+     "pdf",
+     "document",
+     "page",
+     "watermark a pdf",
+     "stamp confidential on a document",
+     "add draft across every page",
+     "put a watermark on my pdf pages",
+     "mark a pdf as a copy"
+    ]
+   },
+   {
+    "id": "pdf-to-csv",
+    "name": "PDF to CSV",
+    "summary": "Pull the tables out of a PDF into a spreadsheet file.",
+    "category": "docs",
+    "keywords": [
+     "table",
+     "csv",
+     "spreadsheet",
+     "excel",
+     "rows",
+     "columns",
+     "extract",
+     "pdf",
+     "document",
+     "statement",
+     "convert pdf table to csv",
+     "get a table out of a pdf into excel",
+     "extract tables from a pdf",
+     "turn a bank statement pdf into a spreadsheet",
+     "pdf to spreadsheet"
+    ]
    }
   ]
  },
@@ -2198,6 +2289,27 @@
      "replace a name in all my notes",
      "rename a variable across files",
      "update a link in every html file"
+    ]
+   },
+   {
+    "id": "read-qr",
+    "name": "Read QR Code",
+    "summary": "Get the link or text out of a picture of a QR code or barcode.",
+    "category": "files",
+    "keywords": [
+     "qr",
+     "barcode",
+     "scan",
+     "decode",
+     "read",
+     "code",
+     "image",
+     "screenshot",
+     "read a qr code from a picture",
+     "scan a qr code in a screenshot",
+     "decode a qr code",
+     "what does this qr code say",
+     "get the link from a qr code image"
     ]
    }
   ]
@@ -3078,6 +3190,27 @@
      "make text safe for a link",
      "unescape a query string",
      "split a url into parts"
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "name": "Color Contrast Checker",
+    "summary": "Check whether text and background colors are readable enough (WCAG).",
+    "category": "developer",
+    "keywords": [
+     "contrast",
+     "wcag",
+     "accessibility",
+     "readability",
+     "a11y",
+     "color",
+     "text",
+     "background",
+     "check color contrast",
+     "is this text readable on this background",
+     "wcag contrast ratio",
+     "accessibility color checker",
+     "do these two colors have enough contrast"
     ]
    }
   ]

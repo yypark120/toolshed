@@ -304,6 +304,7 @@
         "unescape a query string",
         "split a url into parts"
       ]
-    }
+    },
+    {"id": "color-contrast", "name": "Color Contrast Checker", "symbol": "circle.lefthalf.filled", "summary": "Check whether text and background colors are readable enough (WCAG).", "accepts": [], "keywords": ["contrast", "wcag", "accessibility", "readability", "a11y"], "objects": ["color", "text", "background"], "excludes": ["pdf", "video", "audio"], "phrases": ["check color contrast", "is this text readable on this background", "wcag contrast ratio", "accessibility color checker", "do these two colors have enough contrast"]}
   ]
 }

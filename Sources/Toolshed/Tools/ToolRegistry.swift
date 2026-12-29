@@ -25,7 +25,13 @@ enum ToolRegistry {
         "annotate-image": { AnyView(AnnotateImageTool(files: $0)) },
         "upscale-image": { AnyView(UpscaleImageTool(files: $0)) },
         "merge-audio": { AnyView(MergeAudioTool(files: $0)) },
+        "read-qr": { AnyView(ReadQRTool(files: $0)) },
+        "app-icon": { AnyView(AppIconTool(files: $0)) },
+        "color-contrast": { _ in AnyView(ColorContrastTool()) },
+        "split-media": { AnyView(SplitMediaTool(files: $0)) },
         // Docs
+        "watermark-pdf": { AnyView(WatermarkPDFTool(files: $0)) },
+        "pdf-to-csv": { AnyView(PDFToCSVTool(files: $0)) },
         "compare-pdfs": { AnyView(ComparePDFsTool(files: $0)) },
         "merge-pdfs": { AnyView(MergePDFsTool(files: $0)) },
         "images-to-pdf": { AnyView(ImagesToPDFTool(files: $0)) },

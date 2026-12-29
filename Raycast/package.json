@@ -575,6 +575,32 @@
       ]
     },
     {
+      "name": "open-split-media",
+      "title": "Split Audio or Video",
+      "subtitle": "Toolshed › Video",
+      "description": "Cut a recording into equal parts, set lengths, or at the pauses.",
+      "mode": "no-view",
+      "keywords": [
+        "split",
+        "chop",
+        "divide",
+        "segments",
+        "parts",
+        "chapters",
+        "silence",
+        "video",
+        "audio",
+        "recording",
+        "podcast",
+        "clip",
+        "split a video into parts",
+        "cut a long recording into 10 minute chunks",
+        "split audio at silences",
+        "divide a podcast into segments",
+        "break a video into smaller files"
+      ]
+    },
+    {
       "name": "open-clean-audio",
       "title": "Clean Up Audio",
       "subtitle": "Toolshed › Audio",
@@ -1203,6 +1229,29 @@
         "enlarge a picture",
         "increase image resolution",
         "double the size of a photo"
+      ]
+    },
+    {
+      "name": "open-app-icon",
+      "title": "App Icon Generator",
+      "subtitle": "Toolshed › Images",
+      "description": "Turn one picture into every icon size for an app or website.",
+      "mode": "no-view",
+      "keywords": [
+        "icon",
+        "icns",
+        "favicon",
+        "appicon",
+        "logo",
+        "xcode",
+        "app",
+        "website",
+        "image",
+        "make an app icon",
+        "create icns from a png",
+        "generate a favicon",
+        "make all the icon sizes for xcode",
+        "turn my logo into app icons"
       ]
     },
     {
@@ -1841,6 +1890,52 @@
       ]
     },
     {
+      "name": "open-watermark-pdf",
+      "title": "Watermark PDF",
+      "subtitle": "Toolshed › Docs",
+      "description": "Stamp text such as CONFIDENTIAL or DRAFT across every page.",
+      "mode": "no-view",
+      "keywords": [
+        "watermark",
+        "stamp",
+        "draft",
+        "confidential",
+        "overlay",
+        "pdf",
+        "document",
+        "page",
+        "watermark a pdf",
+        "stamp confidential on a document",
+        "add draft across every page",
+        "put a watermark on my pdf pages",
+        "mark a pdf as a copy"
+      ]
+    },
+    {
+      "name": "open-pdf-to-csv",
+      "title": "PDF to CSV",
+      "subtitle": "Toolshed › Docs",
+      "description": "Pull the tables out of a PDF into a spreadsheet file.",
+      "mode": "no-view",
+      "keywords": [
+        "table",
+        "csv",
+        "spreadsheet",
+        "excel",
+        "rows",
+        "columns",
+        "extract",
+        "pdf",
+        "document",
+        "statement",
+        "convert pdf table to csv",
+        "get a table out of a pdf into excel",
+        "extract tables from a pdf",
+        "turn a bank statement pdf into a spreadsheet",
+        "pdf to spreadsheet"
+      ]
+    },
+    {
       "name": "open-transcribe",
       "title": "Transcribe",
       "subtitle": "Toolshed › Text & Speech",
@@ -2284,6 +2379,28 @@
         "replace a name in all my notes",
         "rename a variable across files",
         "update a link in every html file"
+      ]
+    },
+    {
+      "name": "open-read-qr",
+      "title": "Read QR Code",
+      "subtitle": "Toolshed › Files",
+      "description": "Get the link or text out of a picture of a QR code or barcode.",
+      "mode": "no-view",
+      "keywords": [
+        "qr",
+        "barcode",
+        "scan",
+        "decode",
+        "read",
+        "code",
+        "image",
+        "screenshot",
+        "read a qr code from a picture",
+        "scan a qr code in a screenshot",
+        "decode a qr code",
+        "what does this qr code say",
+        "get the link from a qr code image"
       ]
     },
     {
@@ -3184,6 +3301,28 @@
         "make text safe for a link",
         "unescape a query string",
         "split a url into parts"
+      ]
+    },
+    {
+      "name": "open-color-contrast",
+      "title": "Color Contrast Checker",
+      "subtitle": "Toolshed › Developer",
+      "description": "Check whether text and background colors are readable enough (WCAG).",
+      "mode": "no-view",
+      "keywords": [
+        "contrast",
+        "wcag",
+        "accessibility",
+        "readability",
+        "a11y",
+        "color",
+        "text",
+        "background",
+        "check color contrast",
+        "is this text readable on this background",
+        "wcag contrast ratio",
+        "accessibility color checker",
+        "do these two colors have enough contrast"
       ]
     }
   ],

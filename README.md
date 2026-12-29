@@ -1,6 +1,6 @@
 # Toolshed
 
-A personal, offline Mac toolbox: 107 tools behind one "I need to…" search bar. Everything runs on this Mac. Toolshed uploads nothing and uses no AI itself.
+A personal, offline Mac toolbox: 113 tools behind one "I need to…" search bar. Everything runs on this Mac. Toolshed uploads nothing and uses no AI itself.
 
 ## Build and run
 
