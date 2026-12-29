@@ -2,7 +2,8 @@
 # Builds Toolshed.app into ./build. Usage: ./build.sh [debug|release] [--open|--install]
 #   With no config, --install builds release and anything else builds debug, which rebuilds
 #   after an edit several times faster.
-#   --install  copies the app to /Applications (where macOS indexes app actions for Spotlight) and opens it
+#   --install  copies the app to /Applications (where macOS indexes app actions for Spotlight), opens it,
+#              and puts the `toolshed` command on PATH
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -104,6 +105,30 @@ if [[ "$ACTION" == "--install" ]]; then
   /System/Library/CoreServices/pbs -update 2>/dev/null || true
   open /Applications/Toolshed.app
   echo "Installed to /Applications/Toolshed.app"
+
+  # The `toolshed` terminal command: a wrapper script, put on PATH without sudo where possible.
+  # A `toolshed` file that this script didn't write is never replaced.
+  MARK="# Installed by Toolshed's build.sh"
+  printf '#!/bin/sh\n%s\nexec /Applications/Toolshed.app/Contents/MacOS/Toolshed --cli "$@"\n' "$MARK" > build/toolshed
+  chmod 755 build/toolshed
+  DEST="" FOREIGN=""
+  for dir in /opt/homebrew/bin /usr/local/bin; do
+    file="$dir/toolshed"
+    if [[ -e "$file" || -L "$file" ]] && { [[ -L "$file" ]] || ! grep -qxF "$MARK" "$file" 2>/dev/null; }; then
+      FOREIGN="$file"
+      break
+    fi
+    if [[ -w "$file" || ( ! -e "$file" && -d "$dir" && -w "$dir" ) ]]; then DEST="$file"; break; fi
+  done
+  if [[ -n "$FOREIGN" ]]; then
+    echo "toolshed command: not installed, because $FOREIGN exists and isn't Toolshed's"
+  elif [[ -n "$DEST" ]]; then
+    cp build/toolshed "$DEST" && chmod 755 "$DEST"
+    echo "toolshed command: $DEST"
+  else
+    echo "toolshed command: to install it, run:"
+    echo "  sudo mkdir -p /usr/local/bin && sudo install -m 755 '$PWD/build/toolshed' /usr/local/bin/toolshed"
+  fi
 fi
 
 # Rebuild the Raycast extension into Raycast's extensions folder so catalog changes show up there.

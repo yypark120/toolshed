@@ -18,7 +18,7 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 - **Raycast:** an extension in `Raycast/` adds every tool as a Raycast command, with its catalog phrases as keywords, so "compress video" or "pdf to jpg" finds it from Raycast's main search. It also adds Browse Toolshed Tools (every tool by category) and Search Toolshed, which hands a query to Toolshed's own search. Setup is below.
 - **Links:** `toolshed://tool/<id>` opens a tool (ids are in `Catalog/*.json`), `toolshed://search?q=<text>` opens the search with that text typed, and `toolshed://category/<name>` opens a category. Any launcher or script that can open a URL can use these.
 - **Finder:** right-click files → Quick Actions/Services → "Compress with Toolshed", "Remove Background with Toolshed", "Open in Toolshed" and more (declared under `NSServices` in `Support/Info.plist`).
-- **AI agents (MCP):** `Toolshed --mcp` lets an agent run file tools itself; see below.
+- **AI agents (MCP) and terminal:** `Toolshed --mcp` lets an agent run file tools itself, and the `toolshed` command runs them from a shell; see below.
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
 
@@ -57,6 +57,19 @@ Other MCP clients take the same command with the `--mcp` argument.
 An agent can convert, compress, resize and clean images, remove backgrounds, merge, split, compress and OCR PDFs, extract pages, compress video, extract audio, zip and unzip. It can also search all the tools and open one in the app for you. The file tools write new files next to the originals and never overwrite or delete.
 
 The work happens on this Mac, but the agent sees the paths you give it and the results it gets back, and an agent that runs in the cloud sends those to its provider.
+
+### Command line
+
+`./build.sh release --install` also installs a `toolshed` command in `/opt/homebrew/bin` or `/usr/local/bin`, or prints the `sudo` command to run if neither is writable. It does what the MCP server does, for you or an agent in a terminal:
+
+```bash
+toolshed --help
+toolshed compress-image --quality 0.6 --max-side 2000 photo.jpg "other photo.png"
+toolshed merge-pdfs a.pdf b.pdf
+toolshed compress-video --help
+```
+
+File tools write new files next to the originals. Results go to stdout and errors to stderr, and the exit status is nonzero if any file failed. Put `--` before a file name that starts with a dash.
 
 ## Layout
 

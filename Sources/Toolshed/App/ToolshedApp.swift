@@ -2,11 +2,15 @@ import SwiftUI
 import CoreSpotlight
 import ToolshedCore
 
-/// The app, or with `--mcp` an MCP server on stdin/stdout and no UI.
+/// The app, or with no UI: with `--mcp` an MCP server on stdin/stdout, and with `--cli` (what the
+/// `toolshed` command passes) a command line tool. Anything else is a normal launch.
 @main
 enum ToolshedMain {
     @MainActor static func main() {
-        if CommandLine.arguments.contains("--mcp") { MCPServer.run() } else { ToolshedApp.main() }
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.first == "--cli" { CLI.run(Array(arguments.dropFirst())) }
+        else if arguments.contains("--mcp") { MCPServer.run() }
+        else { ToolshedApp.main() }
     }
 }
 

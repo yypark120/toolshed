@@ -7,12 +7,19 @@ import ToolshedCore
 /// or deleted. Only JSON-RPC messages may go to stdout.
 @MainActor
 enum MCPServer {
-    private struct Action {
+    /// One thing Toolshed can do without its window. The MCP server and the CLI (CLI.swift) both run these.
+    struct Action {
         let name: String
         let description: String
         var properties: [String: Any] = [:]
         var required: [String] = []
-        let run: @MainActor (Arguments) async throws -> String
+        let run: @MainActor (Arguments) async throws -> [Line]
+    }
+
+    /// One line of an action's report. `failed` marks a file it couldn't do.
+    struct Line {
+        let text: String
+        var failed = false
     }
 
     static func run() -> Never {
@@ -55,8 +62,10 @@ enum MCPServer {
                 return send(["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unknown tool"]])
             }
             do {
-                let text = try await action.run(Arguments(raw: params["arguments"] as? [String: Any] ?? [:]))
-                reply(id, ["content": [["type": "text", "text": text]]])
+                let lines = try await action.run(Arguments(raw: params["arguments"] as? [String: Any] ?? [:]))
+                var result: [String: Any] = ["content": [["type": "text", "text": lines.map(\.text).joined(separator: "\n")]]]
+                if lines.allSatisfy(\.failed) { result["isError"] = true } // only if every file failed
+                reply(id, result)
             } catch {
                 reply(id, ["content": [["type": "text", "text": error.localizedDescription]], "isError": true])
             }
@@ -77,7 +86,7 @@ enum MCPServer {
 
     // MARK: Arguments
 
-    private struct Arguments {
+    struct Arguments {
         let raw: [String: Any]
 
         func string(_ key: String) -> String? { raw[key] as? String }
@@ -94,35 +103,31 @@ enum MCPServer {
             return try paths.map { path in
                 let full = (path as NSString).expandingTildeInPath
                 guard full.hasPrefix("/"), FileManager.default.fileExists(atPath: full) else {
-                    throw ToolError("No file at “\(path)”. Use an absolute path.")
+                    throw ToolError("No file at “\(path)”." + (full.hasPrefix("/") ? "" : " Use an absolute path."))
                 }
                 return URL(fileURLWithPath: full)
             }
         }
     }
 
-    /// Runs one operation per file and reports each. Fails only if every file did. `type` limits the
-    /// files to what the app's own drop area takes (ImageIO would turn a PDF into a 1×1 picture).
+    /// Runs one operation per file and reports each. `type` limits the files to what the app's own
+    /// drop area takes (ImageIO would turn a PDF into a 1×1 picture).
     private static func each(_ args: Arguments, only type: UTType? = nil,
-                             _ work: (URL) async throws -> URL) async throws -> String {
-        var lines: [String] = [], made = 0
+                             _ work: (URL) async throws -> URL) async throws -> [Line] {
+        var lines: [Line] = []
         for url in try args.files() {
             do {
                 if let type, UTType(filenameExtension: url.pathExtension)?.conforms(to: type) != true {
                     throw ToolError("Not an image file.")
                 }
-                let out = try await work(url)
-                made += 1
-                lines.append(saved(out))
-            } catch { lines.append("\(url.path): \(error.localizedDescription)") }
+                lines.append(saved(try await work(url)))
+            } catch { lines.append(Line(text: "\(url.path): \(error.localizedDescription)", failed: true)) }
         }
-        let text = lines.joined(separator: "\n")
-        if made == 0 { throw ToolError(text) }
-        return text
+        return lines
     }
 
-    private static func saved(_ out: URL) -> String {
-        out.hasDirectoryPath ? "Saved \(out.path)" : "Saved \(out.path) (\(FileSize.string(out)))"
+    private static func saved(_ out: URL) -> Line {
+        Line(text: out.hasDirectoryPath ? "Saved \(out.path)" : "Saved \(out.path) (\(FileSize.string(out)))")
     }
 
     // MARK: Tools
@@ -135,13 +140,13 @@ enum MCPServer {
     }
     private static func number(_ description: String) -> [String: Any] { ["type": "number", "description": description] }
 
-    private static let actions: [Action] = [
+    static let actions: [Action] = [
         Action(name: "search_tools", description: "Find Toolshed tools for a task described in plain words. Use open_tool for ones that have no direct action here.",
                properties: ["query": text("e.g. “blur faces in a photo”")], required: ["query"]) { args in
             let catalog = try Catalog.load(from: Catalog.defaultDirectory())
             let found = IntentSearch(catalog: catalog).search(try args.required("query"))
-            return found.isEmpty ? "No matching tool."
-                : found.map { "\($0.tool.id): \($0.tool.name). \($0.tool.summary)" }.joined(separator: "\n")
+            return found.isEmpty ? [Line(text: "No matching tool.")]
+                : found.map { Line(text: "\($0.tool.id): \($0.tool.name). \($0.tool.summary)") }
         },
         Action(name: "open_tool", description: "Open a tool in the Toolshed app for the person to use.",
                properties: ["id": text("Tool id from search_tools")], required: ["id"]) { args in
@@ -149,7 +154,7 @@ enum MCPServer {
             let catalog = try Catalog.load(from: Catalog.defaultDirectory())
             guard let tool = catalog.tool(id: id), let link = URL(string: "toolshed://tool/\(tool.id)"),
                   NSWorkspace.shared.open(link) else { throw ToolError("Couldn't open “\(id)”.") }
-            return "Opened \(tool.name)."
+            return [Line(text: "Opened \(tool.name).")]
         },
         Action(name: "convert_image", description: "Convert images to JPEG, PNG, HEIC or TIFF.",
                properties: ["paths": paths, "format": text("Output format", ["jpeg", "png", "heic", "tiff"])],
@@ -193,7 +198,7 @@ enum MCPServer {
         Action(name: "merge_pdfs", description: "Merge PDFs into one, in the order given.",
                properties: ["paths": paths], required: ["paths"]) { args in
             let urls = try args.files()
-            return saved(try await offMain { try MergePDFsTool.merge(urls) })
+            return [saved(try await offMain { try MergePDFsTool.merge(urls) })]
         },
         Action(name: "split_pdf", description: "Split each PDF into files of a set number of pages, in a new folder.",
                properties: ["paths": paths, "every": number("Pages per file, default 1")], required: ["paths"]) { args in
@@ -232,7 +237,7 @@ enum MCPServer {
         },
         Action(name: "zip", description: "Zip files or folders. Several items must be in the same folder.",
                properties: ["paths": paths], required: ["paths"]) { args in
-            saved(try await ZipUnzipTool.zip(try args.files()))
+            [saved(try await ZipUnzipTool.zip(try args.files()))]
         },
         Action(name: "unzip", description: "Extract archives (zip, rar, 7z, tar.gz, iso and more) into new folders.",
                properties: ["paths": paths], required: ["paths"]) { args in
