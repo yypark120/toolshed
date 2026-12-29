@@ -26,7 +26,7 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
 
-On a tool page, Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash, leaving originals and anything changed since.
+On a tool page, Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
 
 Long jobs show progress and can be cancelled; each tool remembers its last settings. Media tools show a Before & after preview (video and audio play, GIFs animate, PDFs and folders show thumbnails); Blur Faces previews live, with soft-edged ovals.
 
