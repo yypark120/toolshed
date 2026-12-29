@@ -331,7 +331,7 @@ struct BlurFacesTool: View {
                     return out
                 }
             }
-            .stage(source.map(facePreview))
+            .stage(key: "\(style)\(strength)\(feather)", source.map(facePreview))
         // New image: scan, outline each face, then fade the effect in.
         .task(id: files.first) {
             guard let url = files.first, let image = try? await offMain({ try ImageFile.load(url, maxPixel: 1400) }) else {

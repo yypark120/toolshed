@@ -28,6 +28,7 @@ struct FileBatchView<Options: View>: View {
     /// The tool's own main-area content, shown instead of the file preview (see `stage`).
     private var ownStage: AnyView? = nil
     private var stageReplacesResults = false
+    private var stageKey: AnyHashable?
     private var workingText = "Working…"
 
     @State private var width = CGFloat.infinity
@@ -90,6 +91,7 @@ struct FileBatchView<Options: View>: View {
                 selectedOutput = nil
                 trashed += back.map { (input: $0.0, saved: $0.1, inTrash: $0.2) }
             }
+            .onChange(of: stageKey) { showingResult = false }
             .onChange(of: selectedInput) {
                 if let selectedInput { selectedOutput = outputFor(selectedInput) }
             }
@@ -144,11 +146,10 @@ struct FileBatchView<Options: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(.rect)
         .overlay { dropHighlight }
-        .dropDestination(for: URL.self) { urls, _ in
+        .dropFiles(isTargeted: { isTargeted = $0 }) { urls in
             // A result dragged out and let go over the page isn't a new input.
-            let new = urls.filter { url in !successes.contains { $0.path == url.path } }
-            add(new); return !new.isEmpty
-        } isTargeted: { isTargeted = $0 }
+            add(urls.filter { url in !successes.contains { $0.path == url.path } })
+        }
     }
 
     @ViewBuilder private var dropHighlight: some View {
@@ -304,9 +305,7 @@ struct FileBatchView<Options: View>: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .dropDestination(for: URL.self) { urls, _ in
-            add(urls); return true
-        } isTargeted: { isTargeted = $0 }
+        .dropFiles(isTargeted: { isTargeted = $0 }) { add($0) }
     }
 
     /// The narrow layout: files and options side by side under the main area.
@@ -325,9 +324,7 @@ struct FileBatchView<Options: View>: View {
             }
             .frame(height: 220, alignment: .top)
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            add(urls); return true
-        } isTargeted: { isTargeted = $0 }
+        .dropFiles(isTargeted: { isTargeted = $0 }) { add($0) }
     }
 
     @ViewBuilder private var noteView: some View {
@@ -546,9 +543,11 @@ extension FileBatchView {
     }
 
     /// Shows `content` in the main area in place of the file preview, unless it is nil. With
-    /// `replacesResults` it also stands in for the result, unless a file failed.
-    func stage<V: View>(replacesResults: Bool = false, _ content: V?) -> Self {
+    /// `replacesResults` it also stands in for the result, unless a file failed. A change to `key`
+    /// (the options the content previews) brings it back over a finished result.
+    func stage<V: View>(replacesResults: Bool = false, key: AnyHashable? = nil, _ content: V?) -> Self {
         var copy = self
+        copy.stageKey = key
         copy.ownStage = content.map { AnyView($0.frame(maxWidth: .infinity, maxHeight: .infinity)) }
         copy.stageReplacesResults = replacesResults
         return copy

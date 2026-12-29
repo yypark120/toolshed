@@ -44,7 +44,7 @@ struct BeautifyScreenshotTool: View {
                     return out
                 }
             }
-            .stage(preview.map { Image(nsImage: $0).resizable().scaledToFit() })
+            .stage(key: "\(background)\(padding)\(radius)\(shadow)", preview.map { Image(nsImage: $0).resizable().scaledToFit() })
         .task(id: "\(files.first?.path ?? "")\(background)\(padding)\(radius)\(shadow)") {
             let url = files.first
             let modified = url.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }
@@ -101,7 +101,7 @@ struct TranscribeTool: View {
     var body: some View {
             FileBatchView(accepted: [.audio, .movie], actionTitle: "Transcribe", allowsMultiple: false, files: $files, savesNothing: true) {
                 Picker("Language", selection: $localeID) {
-                    ForEach(SFSpeechRecognizer.supportedLocales().sorted { $0.identifier < $1.identifier }, id: \.identifier) { l in
+                    ForEach(Speech.locales, id: \.identifier) { l in
                         Text(Locale.current.localizedString(forIdentifier: l.identifier) ?? l.identifier).tag(l.identifier)
                     }
                 }
@@ -113,6 +113,7 @@ struct TranscribeTool: View {
             }
             .working("Transcribing… long recordings take a while")
             .stage(replacesResults: true, text.isEmpty && saved == nil && error == nil ? nil : transcript)
+            .onAppear { localeID = Speech.supported(localeID) }
     }
 
     private var transcript: some View {
@@ -209,6 +210,17 @@ struct TranscribeTool: View {
 
 /// On-device speech recognition, shared by Transcribe and Add Subtitles.
 enum Speech {
+    /// The supported language nearest `id`. The system's own identifier ("en_US") is written
+    /// differently from the recognizer's ("en-US"), which left the Language pop-up blank.
+    static func supported(_ id: String, among ids: [String] = locales.map(\.identifier)) -> String {
+        if ids.contains(id) { return id }
+        let parts = id.split { $0 == "-" || $0 == "_" || $0 == "@" }.map(String.init)
+        guard let language = parts.first else { return ids.first ?? id }
+        let region = parts.dropFirst().first { $0.count == 2 } ?? ""
+        for wanted in ["\(language)-\(region)", "\(language)-US"] where ids.contains(wanted) { return wanted }
+        return ids.first { $0.hasPrefix(language + "-") } ?? (ids.contains("en-US") ? "en-US" : ids.first ?? id)
+    }
+
     static func transcribe(_ url: URL, localeID: String) async throws -> SFTranscription {
         let status = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
         guard status == .authorized else {

@@ -24,6 +24,19 @@ struct GlassPanel<Content: View>: View {
     }
 }
 
+extension View {
+    /// Takes files dropped from Finder or another app, and says while one is held over the view.
+    func dropFiles(isTargeted: @escaping (Bool) -> Void = { _ in }, _ action: @escaping ([URL]) -> Void) -> some View {
+        dropDestination(for: URL.self) { urls, _ in action(urls) }
+            .onDropSessionUpdated { session in
+                switch session.phase {
+                case .entering, .active: isTargeted(true)
+                default: isTargeted(false)
+                }
+            }
+    }
+}
+
 /// Input text on top, live output below. Used by most text and developer tools.
 struct TextIOView<Options: View>: View {
     @Binding var input: String
