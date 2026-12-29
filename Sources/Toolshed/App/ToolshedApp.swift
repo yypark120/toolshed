@@ -49,7 +49,10 @@ struct ToolshedApp: App {
                 Divider()
                 Button("Back") { model.goBack() }
                     .keyboardShortcut("[", modifiers: .command)
-                    .disabled(model.path.isEmpty)
+                    .disabled(model.history.past.isEmpty)
+                Button("Forward") { model.goForward() }
+                    .keyboardShortcut("]", modifiers: .command)
+                    .disabled(model.history.future.isEmpty)
             }
             CommandGroup(after: .help) {
                 Button("Welcome to Toolshed") { model.showMainWindow(); model.showWelcome = true }

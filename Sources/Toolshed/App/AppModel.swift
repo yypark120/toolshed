@@ -51,8 +51,26 @@ final class AppModel {
             && env["TOOLSHED_SELFTEST"] == nil && env["TOOLSHED_OPEN"] == nil && env["TOOLSHED_DRAWTEST"] == nil
     }()
 
-    /// ⌘[ : back out of a tool page.
-    func goBack() { if !path.isEmpty { path.removeLast() } }
+    /// What the window is showing, as far as Back and Forward care.
+    struct Place: Equatable {
+        var sidebar: SidebarItem?
+        var path: [String]
+    }
+    var place: Place { Place(sidebar: sidebar, path: path) }
+    private(set) var history = History(Place(sidebar: .home, path: []))
+
+    func visited(_ place: Place) { history.visit(place) }
+    /// ⌘[ or a swipe right.
+    func goBack() { if let place = history.back() { show(place) } }
+    /// ⌘] or a swipe left.
+    func goForward() { if let place = history.forward() { show(place) } }
+
+    private func show(_ place: Place) {
+        // A tool page is made afresh, the same as opening it.
+        if place.path != path { pageToken = UUID() }
+        sidebar = place.sidebar
+        path = place.path
+    }
     private(set) var recentIDs: [String]
     /// Tools you pinned to Quick Start, in the order you pinned them.
     private(set) var pinnedIDs: [String] = UserDefaults.standard.stringArray(forKey: "pinnedTools") ?? []

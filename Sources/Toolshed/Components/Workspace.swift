@@ -55,6 +55,18 @@ enum WorkspaceFiles {
     static var root: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-workspaces", isDirectory: true)
     }
+    /// This process's own folder. Every copy of Toolshed shares `root`, so each keeps to its own.
+    static var mine: URL { root.appendingPathComponent(String(getpid()), isDirectory: true) }
+
+    /// Clears what earlier runs left, and leaves alone anything a running copy may be using.
+    static func sweep() {
+        let files = FileManager.default
+        for folder in (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
+            // Signal 0 only asks whether the process is still running.
+            if let pid = pid_t(folder.lastPathComponent), kill(pid, 0) == 0 { continue }
+            try? files.removeItem(at: folder)
+        }
+    }
     static func contains(_ url: URL) -> Bool {
         url.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/")
     }
@@ -75,7 +87,7 @@ struct WorkspaceSession: Equatable {
     var unsaved: Bool { canUndo && savedVersion != current }
 
     init(opening original: URL) throws {
-        let folder = WorkspaceFiles.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = WorkspaceFiles.mine.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let copy = folder.appendingPathComponent(original.lastPathComponent)
         try FileManager.default.copyItem(at: original, to: copy)
@@ -89,7 +101,7 @@ struct WorkspaceSession: Equatable {
         guard WorkspaceFiles.contains(made), made != current,
               FileManager.default.fileExists(atPath: made.path, isDirectory: &isFolder), !isFolder.boolValue else { return }
         // Each version gets a short name of its own, so names don't grow with every edit.
-        let folder = WorkspaceFiles.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = WorkspaceFiles.mine.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let next = folder.appendingPathComponent(original.deletingPathExtension().lastPathComponent)
             .appendingPathExtension(made.pathExtension)
         undone = []
@@ -130,8 +142,7 @@ final class WorkspaceStore {
     }
 
     private init() {
-        // Copies left by the last run.
-        try? FileManager.default.removeItem(at: WorkspaceFiles.root)
+        WorkspaceFiles.sweep()
     }
 
     /// Starts on a file, asking first if that would throw away unsaved edits.

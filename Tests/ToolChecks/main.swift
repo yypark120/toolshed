@@ -269,6 +269,23 @@ do {
     check("workspace undo goes back", session.current == first)
     session.redo()
     check("workspace redo brings it back", session.current != first && session.canUndo && !session.canRedo)
+
+    // Another running copy's files stay; what a finished one left goes.
+    let theirs = WorkspaceFiles.root.appendingPathComponent("\(getppid())/\(UUID().uuidString)")
+    let gone = WorkspaceFiles.root.appendingPathComponent("999999/\(UUID().uuidString)") // no process has this number
+    for folder in [theirs, gone] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    WorkspaceFiles.sweep()
+    check("a new copy of Toolshed leaves a running one's files", exists(theirs) && exists(session.current))
+    check("files left by a finished copy are cleared", !exists(gone))
+    try? FileManager.default.removeItem(at: theirs.deletingLastPathComponent())
+
+    var history = History(0)
+    history.visit(1); history.visit(2)
+    check("back then forward returns", history.back() == 1 && history.forward() == 2 && history.forward() == nil)
+    history.visit(1) // the toolbar's Back button
+    check("arriving at the last page counts as back", history.current == 1 && history.future == [2])
+    history.visit(3)
+    check("a new page drops what was ahead", history.future.isEmpty && history.past == [0, 1])
 }
 
 // MARK: QR, tables, icons, contrast, splitting
@@ -423,6 +440,12 @@ do {
     check("slowed track has the slower tempo", abs(slower.bpm - 102.4) < 1, "\(slower.bpm)")
 
     let profile = try await AudioProfile.make(track)
+    let still = [Float](repeating: 0.5, count: AudioProfile.bandCount)
+    let silent = [Float](repeating: 0, count: AudioProfile.bandCount)
+    let calm = AudioProfile.smoothed(still + silent + silent)
+    check("levels fall gradually", abs(calm[AudioProfile.bandCount] - 0.4) < 0.001 && calm[2 * AudioProfile.bandCount] > 0.3)
+    let between = AudioProfile(peaks: [], levels: still + silent, duration: 1).bands(at: 0.5 / AudioProfile.framesPerSecond)
+    check("levels blend between frames", between.count == AudioProfile.bandCount && abs(between[0] - 0.25) < 0.001)
     check("player profile covers the track", profile.peaks.count == 600 && abs(profile.duration - 30) < 0.1 && !profile.bands(at: 1).isEmpty)
 
     if hasFFmpeg {
