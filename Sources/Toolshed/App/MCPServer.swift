@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import ToolshedCore
 
 /// `Toolshed --mcp`: a Model Context Protocol server over stdin/stdout, so an AI agent can run Toolshed's
@@ -100,11 +101,16 @@ enum MCPServer {
         }
     }
 
-    /// Runs one operation per file and reports each. Fails only if every file did.
-    private static func each(_ args: Arguments, _ work: (URL) async throws -> URL) async throws -> String {
+    /// Runs one operation per file and reports each. Fails only if every file did. `type` limits the
+    /// files to what the app's own drop area takes (ImageIO would turn a PDF into a 1×1 picture).
+    private static func each(_ args: Arguments, only type: UTType? = nil,
+                             _ work: (URL) async throws -> URL) async throws -> String {
         var lines: [String] = [], made = 0
         for url in try args.files() {
             do {
+                if let type, UTType(filenameExtension: url.pathExtension)?.conforms(to: type) != true {
+                    throw ToolError("Not an image file.")
+                }
                 let out = try await work(url)
                 made += 1
                 lines.append(saved(out))
@@ -152,7 +158,7 @@ enum MCPServer {
             guard let format = ImageFormat.allCases.first(where: { $0.rawValue.lowercased() == name.lowercased() }) else {
                 throw ToolError("Format must be jpeg, png, heic or tiff.")
             }
-            return try await each(args) { url in
+            return try await each(args, only: .image) { url in
                 try await offMain { try ConvertImagesTool.convert(url, to: format, quality: 0.85, keepMetadata: true) }
             }
         },
@@ -162,7 +168,7 @@ enum MCPServer {
                required: ["paths"]) { args in
             let quality = min(0.95, max(0.2, args.number("quality") ?? 0.7))
             let maxSide = args.number("max_side").map { Int(min(30_000, max(1, $0))) }
-            return try await each(args) { url in
+            return try await each(args, only: .image) { url in
                 try await offMain { try CompressImagesTool.compress(url, quality: quality, format: .jpeg, maxSide: maxSide) }
             }
         },
@@ -172,17 +178,17 @@ enum MCPServer {
             guard let side = args.number("longest_side"), (1...30_000).contains(side) else {
                 throw ToolError("longest_side must be between 1 and 30000.")
             }
-            return try await each(args) { url in
+            return try await each(args, only: .image) { url in
                 try await offMain { try ResizeImagesTool.resize(url, mode: .longest, pixels: Int(side), percent: 100) }
             }
         },
         Action(name: "remove_image_metadata", description: "Save copies of images without location, camera or date metadata.",
                properties: ["paths": paths], required: ["paths"]) { args in
-            try await each(args) { url in try await offMain { try RemoveMetadataTool.clean(url) } }
+            try await each(args, only: .image) { url in try await offMain { try RemoveMetadataTool.clean(url) } }
         },
         Action(name: "remove_background", description: "Cut the subject out of photos, saved as transparent PNG.",
                properties: ["paths": paths], required: ["paths"]) { args in
-            try await each(args) { url in try await offMain { try RemoveBackgroundTool.cutOut(url) } }
+            try await each(args, only: .image) { url in try await offMain { try RemoveBackgroundTool.cutOut(url) } }
         },
         Action(name: "merge_pdfs", description: "Merge PDFs into one, in the order given.",
                properties: ["paths": paths], required: ["paths"]) { args in
