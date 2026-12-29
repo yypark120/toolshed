@@ -53,7 +53,7 @@ struct PDFPickerHeader: View {
                     let panel = NSOpenPanel()
                     panel.allowedContentTypes = [.pdf]
                     if panel.runModal() == .OK { url = panel.url }
-                }.buttonStyle(.glass)
+                }.buttonStyle(.bordered)
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -89,7 +89,7 @@ struct FillFormsTool: View {
                         Text("Click a field to type. Checkboxes and menus work too.").font(.caption).foregroundStyle(.secondary)
                         if let message { Text(message).foregroundStyle(.red) }
                         Spacer()
-                        Button("Save Copy") { save(flatten: false) }.buttonStyle(.glass)
+                        Button("Save Copy") { save(flatten: false) }.buttonStyle(.bordered)
                         Button("Save Flattened") { save(flatten: true) }.buttonStyle(.glassProminent)
                             .help("Bakes the answers into the page so they can't be edited")
                     }
@@ -220,7 +220,7 @@ struct SignPDFTool: View {
                         Button("Use This Signature") { mode == .draw ? useDrawn() : useTyped() }
                             .buttonStyle(.glassProminent)
                             .disabled(mode == .draw ? strokes.isEmpty : typedName.trimmingCharacters(in: .whitespaces).isEmpty)
-                        if mode == .draw { Button("Clear") { strokes = [] }.buttonStyle(.glass) }
+                        if mode == .draw { Button("Clear") { strokes = [] }.buttonStyle(.bordered) }
                         if let signature {
                             Image(decorative: signature, scale: 3).resizable().scaledToFit().frame(height: 44)
                             Text("Saved on this Mac for next time.").font(.caption).foregroundStyle(.secondary)
@@ -234,7 +234,7 @@ struct SignPDFTool: View {
                     HStack {
                         Toggle("Click the page to place signature", isOn: $placing).toggleStyle(.button).disabled(signature == nil)
                         Slider(value: $width, in: 80...320) { Text("Size") }.frame(width: 200)
-                        Button("Undo") { undo() }.buttonStyle(.glass).disabled(placed.isEmpty)
+                        Button("Undo") { undo() }.buttonStyle(.bordered).disabled(placed.isEmpty)
                         Spacer()
                         if let message { Text(message).foregroundStyle(.red) }
                         Button("Save Signed PDF") { save() }.buttonStyle(.glassProminent).disabled(placed.isEmpty)
@@ -449,7 +449,7 @@ struct OrganizePDFTool: View {
                                 Button { item.rotation = (item.rotation + 90) % 360 } label: { Image(systemName: "rotate.right") }
                                 Button(role: .destructive) { items.removeAll { $0.id == item.id } } label: { Image(systemName: "trash") }
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
                         }
                         .onMove { items.move(fromOffsets: $0, toOffset: $1) }
                     }
@@ -1188,9 +1188,9 @@ struct ScanDocumentTool: View {
                         } }
                     }
                     HStack {
-                        Button("Clear") { pages = []; saved = nil }.buttonStyle(.glass)
+                        Button("Clear") { pages = []; saved = nil }.buttonStyle(.bordered)
                         Spacer()
-                        Button("Save PDF") { save(searchable: false) }.buttonStyle(.glass)
+                        Button("Save PDF") { save(searchable: false) }.buttonStyle(.bordered)
                         Button("Save Searchable PDF") { save(searchable: true) }.buttonStyle(.glassProminent)
                     }
                 }

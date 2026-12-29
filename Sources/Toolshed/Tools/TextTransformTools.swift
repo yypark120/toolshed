@@ -136,7 +136,7 @@ struct SortLinesTool: View {
                    outputLabel: input.isEmpty ? "Output" : "Output · \(lines.count) → \(result.count) lines") {
             HStack {
                 Picker("Order", selection: $order) { ForEach(Order.allCases) { Text($0.rawValue).tag($0) } }.frame(width: 260)
-                if order == .shuffle { Button("Shuffle Again") { seed = .random(in: 1...UInt64.max) }.buttonStyle(.glass) }
+                if order == .shuffle { Button("Shuffle Again") { seed = .random(in: 1...UInt64.max) }.buttonStyle(.bordered) }
             }
             HStack(spacing: 16) {
                 Toggle("Remove duplicates", isOn: $dedupe)
@@ -351,7 +351,7 @@ struct FindReplaceFilesTool: View {
                         panel.canChooseDirectories = true
                         panel.allowsMultipleSelection = true
                         if panel.runModal() == .OK { files = panel.urls }
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
             }
             .dropDestination(for: URL.self) { urls, _ in files = urls; return true }
@@ -374,8 +374,8 @@ struct FindReplaceFilesTool: View {
             HStack {
                 if let message { Text(message).foregroundStyle(.secondary) }
                 Spacer()
-                if lastBackup != nil { Button("Undo Last Replace") { undo() }.buttonStyle(.glass) }
-                Button("Preview") { Task { await preview() } }.buttonStyle(.glass)
+                if lastBackup != nil { Button("Undo Last Replace") { undo() }.buttonStyle(.bordered) }
+                Button("Preview") { Task { await preview() } }.buttonStyle(.bordered)
                     .disabled(files.isEmpty || find.isEmpty || busy)
                 Button("Replace in \(matches.count) File\(matches.count == 1 ? "" : "s")") { Task { await apply() } }
                     .buttonStyle(.glassProminent).controlSize(.large)

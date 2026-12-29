@@ -18,8 +18,8 @@ struct SavedFileRow: View {
                 Text("in \(FileManager.default.displayName(atPath: url.deletingLastPathComponent().path))")
                     .foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.glass)
-                Button("Move To…") { Task { await move() } }.buttonStyle(.glass)
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.bordered)
+                Button("Move To…") { Task { await move() } }.buttonStyle(.bordered)
             }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
         }

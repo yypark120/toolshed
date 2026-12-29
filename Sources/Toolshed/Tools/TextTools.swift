@@ -25,7 +25,7 @@ struct ExtractTextTool: View {
                         panel.allowsMultipleSelection = true
                         panel.allowedContentTypes = [.image, .pdf]
                         if panel.runModal() == .OK { files = panel.urls }
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
                 .padding(.vertical, 8)
             }
@@ -140,7 +140,7 @@ struct WordCounterTool: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            .background(.quinary, in: .rect(cornerRadius: 12))
         }
     }
 }

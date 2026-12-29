@@ -245,7 +245,7 @@ struct FileBatchView<Options: View>: View {
                 Button(all ? "Move All to Trash" : short && successes.count > 1 ? "Trash" : "Move to Trash", systemImage: "trash", action: trashResults)
                     .help("Throw away \(trashable.count == 1 ? "this result" : "these results"); the originals aren't touched")
             }
-            if successes.count > 1 { SendToMenu(files: successes, label: short ? "Send To" : "Send All To", glass: false) }
+            if successes.count > 1 { SendToMenu(files: successes, label: short ? "Send To" : "Send All To") }
         }
         .fixedSize()
     }
@@ -280,7 +280,7 @@ struct FileBatchView<Options: View>: View {
         Group {
             if running {
                 Button { job?.cancel() } label: { Text("Cancel").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .keyboardShortcut(.escape, modifiers: [])
             } else {
                 Button { job = Task { await run() } } label: { Text(actionTitle).frame(maxWidth: .infinity) }
@@ -592,8 +592,6 @@ enum SendTo {
 struct SendToMenu: View {
     let files: [URL]
     var label = "Send To"
-    /// Glass is for controls floating over content; inside a one-screen page the standard button is used.
-    var glass = true
 
     var body: some View {
         let targets = SendTo.targets(files)
@@ -606,17 +604,10 @@ struct SendToMenu: View {
                 Label(label, systemImage: "arrow.turn.up.right")
             }
             .menuStyle(.button)
-            .modifier(GlassIf(on: glass))
+            .buttonStyle(.bordered)
             .fixedSize()
             .help("Open \(files.count == 1 ? "this file" : "these files") in another tool")
         }
-    }
-}
-
-private struct GlassIf: ViewModifier {
-    let on: Bool
-    func body(content: Content) -> some View {
-        if on { content.buttonStyle(.glass) } else { content.buttonStyle(.bordered) }
     }
 }
 
@@ -679,7 +670,7 @@ private struct OutcomeRow: View {
         HStack {
             Button("Show in Finder", systemImage: "magnifyingglass") { NSWorkspace.shared.activateFileViewerSelecting([out]) }
                 .help("Show in Finder")
-            SendToMenu(files: [out], glass: false)
+            SendToMenu(files: [out])
         }
         .fixedSize()
     }

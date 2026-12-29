@@ -106,12 +106,12 @@ struct HashTool: View {
                     Spacer()
                     if let fileURL {
                         Text(fileURL.lastPathComponent).lineLimit(1)
-                        Button("Clear") { self.fileURL = nil }.buttonStyle(.glass)
+                        Button("Clear") { self.fileURL = nil }.buttonStyle(.bordered)
                     }
                     Button("Hash a File…") {
                         let panel = NSOpenPanel()
                         if panel.runModal() == .OK, let url = panel.url { fileURL = url }
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
                 if fileURL == nil { CodeEditor(text: $input).frame(minHeight: 100, maxHeight: 200) }
             }
@@ -250,7 +250,7 @@ struct TimestampTool: View {
                 HStack {
                     TextField("1700000000, 1700000000000, or 2025-01-31T12:00:00Z", text: $input)
                         .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
-                    Button("Now") { input = String(Int(Date().timeIntervalSince1970)) }.buttonStyle(.glass)
+                    Button("Now") { input = String(Int(Date().timeIntervalSince1970)) }.buttonStyle(.bordered)
                 }
             }
             GlassPanel(title: "Conversions") {
@@ -382,7 +382,7 @@ struct LoremTool: View {
                 HStack {
                     Stepper("Paragraphs: \(paragraphs)", value: $paragraphs, in: 1...50)
                     Spacer()
-                    Button("Shuffle") { seed += 1 }.buttonStyle(.glass)
+                    Button("Shuffle") { seed += 1 }.buttonStyle(.bordered)
                     CopyButton(text: text)
                 }
             }
@@ -419,7 +419,7 @@ struct PasswordTool: View {
                     Text(password).font(.system(size: 22, weight: .medium, design: .monospaced))
                         .textSelection(.enabled).lineLimit(2)
                     Spacer()
-                    Button("New", systemImage: "arrow.clockwise") { generate() }.buttonStyle(.glass)
+                    Button("New", systemImage: "arrow.clockwise") { generate() }.buttonStyle(.bordered)
                     CopyButton(text: password, secret: true)
                 }
             }

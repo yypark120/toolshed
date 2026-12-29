@@ -17,7 +17,7 @@ struct FolderPicker: View {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true; panel.canChooseFiles = false
                     if panel.runModal() == .OK { folder = panel.url }
-                }.buttonStyle(.glass)
+                }.buttonStyle(.bordered)
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -371,7 +371,7 @@ struct OrganizeDownloadsTool: View {
             HStack {
                 if let message { Text(message).foregroundStyle(.secondary) }
                 Spacer()
-                if !lastMoves.isEmpty { Button("Undo") { undo() }.buttonStyle(.glass) }
+                if !lastMoves.isEmpty { Button("Undo") { undo() }.buttonStyle(.bordered) }
                 Button("Organize") { organize() }.buttonStyle(.glassProminent).controlSize(.large).disabled(plan.isEmpty)
             }
         }

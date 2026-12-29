@@ -99,7 +99,7 @@ struct ClipboardHistoryTool: View {
                 HStack {
                     TextField("Search clipboard history", text: $search).textFieldStyle(.roundedBorder)
                     Toggle("Pause", isOn: $history.paused).toggleStyle(.button)
-                    Button("Clear", role: .destructive) { history.clear() }.buttonStyle(.glass)
+                    Button("Clear", role: .destructive) { history.clear() }.buttonStyle(.bordered)
                 }
                 Text("Records text you copy while Toolshed is open, kept only on this Mac. Copies that password managers mark as private are skipped.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -158,11 +158,11 @@ struct StorageExplorerTool: View {
             }
             GlassPanel {
                 HStack {
-                    if !history.isEmpty { Button("Back", systemImage: "chevron.left") { folder = history.popLast() }.buttonStyle(.glass) }
+                    if !history.isEmpty { Button("Back", systemImage: "chevron.left") { folder = history.popLast() }.buttonStyle(.bordered) }
                     Text(entries.isEmpty ? "" : "Largest items in \(folder?.lastPathComponent ?? "")").font(.headline)
                     Spacer()
                     if scanning { ProgressView().controlSize(.small); Text("Measuring…").foregroundStyle(.secondary) }
-                    Button("Refresh", systemImage: "arrow.clockwise") { cache.removeAll(); refreshes += 1 }.buttonStyle(.glass)
+                    Button("Refresh", systemImage: "arrow.clockwise") { cache.removeAll(); refreshes += 1 }.buttonStyle(.bordered)
                 }
                 ForEach(entries.prefix(40)) { e in
                     HStack {
@@ -407,7 +407,7 @@ struct UninstallAppTool: View {
                         panel.allowedContentTypes = [.applicationBundle]
                         panel.directoryURL = URL(fileURLWithPath: "/Applications")
                         if panel.runModal() == .OK { app = panel.url }
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
             }
             .dropDestination(for: URL.self) { urls, _ in app = urls.first { $0.pathExtension == "app" }; return true }
@@ -723,14 +723,14 @@ struct EjectDisksTool: View {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: v.path)).resizable().frame(width: 24, height: 24)
                         Text(FileManager.default.displayName(atPath: v.path))
                         Spacer()
-                        Button("Eject") { eject([v]) }.buttonStyle(.glass)
+                        Button("Eject") { eject([v]) }.buttonStyle(.bordered)
                     }
                 }
             }
             HStack {
                 if let message { Text(message).foregroundStyle(.secondary) }
                 Spacer()
-                Button("Refresh") { load() }.buttonStyle(.glass)
+                Button("Refresh") { load() }.buttonStyle(.bordered)
                 Button("Eject All") { eject(volumes) }.buttonStyle(.glassProminent).controlSize(.large).disabled(volumes.isEmpty)
             }
         }
@@ -837,8 +837,8 @@ struct HiddenSettingsTool: View {
                 HStack {
                     Text(screenshotFolder.isEmpty ? "Desktop (default)" : screenshotFolder).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Change…") { Task { await chooseScreenshotFolder() } }.buttonStyle(.glass)
-                    Button("Reset") { Task { await resetScreenshotFolder() } }.buttonStyle(.glass)
+                    Button("Change…") { Task { await chooseScreenshotFolder() } }.buttonStyle(.bordered)
+                    Button("Reset") { Task { await resetScreenshotFolder() } }.buttonStyle(.bordered)
                 }
             }
         }

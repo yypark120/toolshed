@@ -185,7 +185,7 @@ struct RedactPDFTool: View {
                 GlassPanel(title: "Find and black out") {
                     HStack {
                         TextField("Words or names, separated by commas", text: $terms).textFieldStyle(.roundedBorder)
-                        Button("Mark Matches") { markMatches() }.buttonStyle(.glass)
+                        Button("Mark Matches") { markMatches() }.buttonStyle(.bordered)
                             .disabled(terms.trimmingCharacters(in: .whitespaces).isEmpty && presets.isEmpty)
                     }
                     HStack(spacing: 14) {
@@ -202,8 +202,8 @@ struct RedactPDFTool: View {
                 GlassPanel {
                     HStack {
                         Toggle("Drag on the page to draw a box", isOn: $drawing).toggleStyle(.button)
-                        Button("Undo") { undo() }.buttonStyle(.glass).disabled(marks.isEmpty)
-                        Button("Clear") { clear() }.buttonStyle(.glass).disabled(marks.isEmpty)
+                        Button("Undo") { undo() }.buttonStyle(.bordered).disabled(marks.isEmpty)
+                        Button("Clear") { clear() }.buttonStyle(.bordered).disabled(marks.isEmpty)
                         Text("\(marks.count) box\(marks.count == 1 ? "" : "es")").foregroundStyle(.secondary).monospacedDigit()
                         Spacer()
                         Toggle("Keep the rest searchable", isOn: $keepSearchable)

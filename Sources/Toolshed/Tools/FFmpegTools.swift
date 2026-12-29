@@ -59,7 +59,7 @@ struct CompressVideoTool: View {
                     }
                     HStack {
                         ForEach([8.0, 10, 25, 50], id: \.self) { mb in
-                            Button("\(Int(mb)) MB") { targetMB = mb }.buttonStyle(.glass)
+                            Button("\(Int(mb)) MB") { targetMB = mb }.buttonStyle(.bordered)
                         }
                     }
                     Text("Discord: 10 MB · Email: about 20–25 MB").font(.caption).foregroundStyle(.secondary)
@@ -506,7 +506,7 @@ struct ChangeSpeedTool: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)], alignment: .leading, spacing: 6) {
                     ForEach([0.25, 0.5, 0.75, 1.25, 1.5, 2, 4, 8], id: \.self) { s in
                         Button("\(s.formatted())×") { speed = s }
-                            .buttonStyle(.glass).tint(speed == s ? .accentColor : nil)
+                            .buttonStyle(.bordered).tint(speed == s ? .accentColor : nil)
                     }
                 }
                 Slider(value: $speed, in: 0.25...8) { Text("Speed \(speed.formatted(.number.precision(.fractionLength(0...2))))×") }

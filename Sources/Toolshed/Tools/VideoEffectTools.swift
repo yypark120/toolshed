@@ -216,7 +216,7 @@ struct AddSubtitlesTool: View {
                         let panel = NSOpenPanel()
                         panel.allowedContentTypes = ["srt", "vtt"].compactMap { UTType(filenameExtension: $0) } + [.plainText]
                         if panel.runModal() == .OK { subtitleFile = panel.url }
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
                 Text("A file with the same name as a video, next to it, is used for that video.")
                     .font(.caption).foregroundStyle(.secondary)

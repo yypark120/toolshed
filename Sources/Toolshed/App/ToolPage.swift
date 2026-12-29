@@ -88,6 +88,6 @@ struct NotBuiltView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .background(.quinary, in: .rect(cornerRadius: 12))
     }
 }

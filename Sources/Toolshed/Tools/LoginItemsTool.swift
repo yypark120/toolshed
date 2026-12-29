@@ -145,7 +145,7 @@ struct LoginItemsTool: View {
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Refresh") { Task { await load() } }.buttonStyle(.glass)
+                    Button("Refresh") { Task { await load() } }.buttonStyle(.bordered)
                 }
                 Toggle("Show items that are off", isOn: $showOff)
                 if let message { Text(message).foregroundStyle(.secondary) }
@@ -172,17 +172,17 @@ struct LoginItemsTool: View {
                         HStack {
                             Text(name)
                             Spacer()
-                            Button("Remove") { Task { await removeLoginApp(name) } }.buttonStyle(.glass)
+                            Button("Remove") { Task { await removeLoginApp(name) } }.buttonStyle(.bordered)
                         }
                     }
                 } else {
                     Text("macOS asks once for permission to read this list.").foregroundStyle(.secondary)
                 }
                 HStack {
-                    Button(loginApps == nil ? "Show Login Apps" : "Refresh") { Task { await loadLoginApps() } }.buttonStyle(.glass)
+                    Button(loginApps == nil ? "Show Login Apps" : "Refresh") { Task { await loadLoginApps() } }.buttonStyle(.bordered)
                     Button("Open Login Items Settings") {
                         SMAppService.openSystemSettingsLoginItems()
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
             }
         }

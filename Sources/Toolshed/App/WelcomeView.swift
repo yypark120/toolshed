@@ -68,7 +68,7 @@ struct WelcomeView: View {
                             .foregroundStyle(.secondary)
                         HStack {
                             Button("Install FFmpeg") { Task { await install() } }
-                                .buttonStyle(.glass).disabled(installing)
+                                .buttonStyle(.bordered).disabled(installing)
                             if installing { ProgressView().controlSize(.small); Text("Installing…").foregroundStyle(.secondary) }
                         }
                         if let installError { Text(installError).foregroundStyle(.red).font(.callout) }
