@@ -27,6 +27,7 @@ struct ContentView: View {
                 }
                 .navigationDestination(for: String.self) { id in
                     if let kind = WorkspaceKind(pageID: id) { WorkspaceView(kind: kind).id(kind) }
+                    else if let recipe = AppModel.recipe(pageID: id) { RecipePage(recipe: recipe).id(recipe.id) }
                     else if let tool = model.catalog.tool(id: id) { ToolPage(tool: tool).id(model.pageToken) }
                 }
             }
@@ -57,11 +58,11 @@ struct Sidebar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // While a tool page is open, its Recent or Pinned row is the selected one. Clicking the
-        // section you came from is then a real selection change, which takes you back to it (a
-        // re-click on an already-selected row reports nothing).
+        // While a page is open, the list has no selection of its own. NavigationSplitView closes
+        // the page whenever the selection moves to another row, so the open tool's row is only
+        // drawn as selected. It also makes a click on the section you came from take you back.
         let selection = Binding<SidebarItem?>(
-            get: { model.currentRow },
+            get: { model.path.isEmpty ? model.sidebar : nil },
             set: { if let item = $0 { model.sidebarClicked(item) } })
         List(selection: selection) {
             row("All Tools", "square.grid.2x2", .home)
@@ -104,32 +105,34 @@ struct Sidebar: View {
     }
 
     private func row(_ title: String, _ symbol: String, _ item: SidebarItem) -> some View {
-        SidebarRow(title: title, symbol: symbol, selected: model.currentRow == item)
+        SidebarRow(title: title, symbol: symbol, selected: model.currentRow == item, onPage: !model.path.isEmpty)
             .tag(item)
     }
 }
 
 /// A sidebar row. macOS paints the selected row, and the icons, in the Mac's accent whatever an app
-/// asks for, so with a color of its own the row draws both itself.
+/// asks for, so with a color of its own the row draws both itself. It also draws the highlight for
+/// the open tool, which the list doesn't count as selected.
 private struct SidebarRow: View {
     let title: String
     let symbol: String
     let selected: Bool
+    let onPage: Bool
     @Environment(\.controlActiveState) private var window
 
     var body: some View {
         let color = Accent.color(AccentStore.shared.stored)
-        let filled = color != nil && selected && window != .inactive
-        let ink: Color? = filled ? Accent.ink(on: color!) : nil
+        let fill = color ?? .accentColor
+        let drawn = color != nil || (onPage && selected)
+        let filled = drawn && selected && window != .inactive
+        let ink: Color? = filled ? Accent.ink(on: fill) : nil
         Label(title, systemImage: symbol)
             .foregroundStyle(ink.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
             .listItemTint((ink ?? color).map(ListItemTint.fixed))
             .background(SelectionStyle(drawsOwn: color != nil))
-            .listRowBackground(color.map { color in
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(filled ? color : selected ? Color.primary.opacity(0.1) : .clear)
-                    .padding(.horizontal, 10)
-            })
+            .listRowBackground(drawn ? RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(filled ? fill : selected ? Color.primary.opacity(0.1) : .clear)
+                .padding(.horizontal, 10) : nil)
     }
 }
 

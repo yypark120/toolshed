@@ -13,14 +13,15 @@ struct Recipe: Codable, Identifiable, Equatable {
     /// Shown on the card. The example uses it to say how recipes work.
     var note: String?
 
+    static let exampleNote = "An example: each step feeds the next."
+
     /// Ships with the app, to show what a recipe is. It can be edited or deleted like any other.
     static var example: Recipe {
         var resize = Step(.resizeImage), convert = Step(.convertImage)
         resize.number = 2000
         convert.choice = "JPG"
         return Recipe(name: "Example: share photos", steps: [resize, convert, Step(.removeMetadata), Step(.zip)],
-                      note: "Drop photos on this card, or choose them with its Run button. Each step hands its result to the next, "
-                          + "and your originals stay as they are. Press Edit to change the steps.")
+                      note: exampleNote)
     }
 
     struct Step: Codable, Identifiable, Equatable {
@@ -304,6 +305,8 @@ final class RecipeStore {
     private init() {
         if let data = UserDefaults.standard.data(forKey: "recipes"),
            let saved = try? JSONDecoder().decode([Recipe].self, from: data) { recipes = saved }
+        // Only the example has a note, and it should read as this version words it.
+        for i in recipes.indices where recipes[i].note != nil { recipes[i].note = Recipe.exampleNote }
         // Added once, so deleting it is final.
         if !UserDefaults.standard.bool(forKey: "recipeExampleAdded") {
             UserDefaults.standard.set(true, forKey: "recipeExampleAdded")

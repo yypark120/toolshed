@@ -116,7 +116,16 @@ final class AppModel {
     }
 
     var recentTools: [Tool] { recentIDs.compactMap(catalog.tool(id:)) }
-    var pinnedTools: [Tool] { pinnedIDs.compactMap(catalog.tool(id:)) }
+    var pinnedTools: [Tool] { pinnedIDs.compactMap(item(id:)) }
+
+    /// A tool, or a saved recipe dressed as one so it can be pinned and listed like the rest.
+    func item(id: String) -> Tool? { catalog.tool(id: id) ?? Self.recipe(pageID: id).map(Self.item(for:)) }
+
+    static func pageID(for recipe: Recipe) -> String { "recipe.\(recipe.id.uuidString)" }
+    static func recipe(pageID: String) -> Recipe? { RecipeStore.shared.recipes.first { Self.pageID(for: $0) == pageID } }
+    static func item(for recipe: Recipe) -> Tool {
+        Tool(id: pageID(for: recipe), name: recipe.name, symbol: RecipesView.symbol, summary: recipe.summary, category: .files)
+    }
 
     func isPinned(_ tool: Tool) -> Bool { pinnedIDs.contains(tool.id) }
 
@@ -133,6 +142,8 @@ final class AppModel {
     }
 
     func open(_ tool: Tool) {
+        // A recipe has a page of its own, and isn't one of the recent tools.
+        if Self.recipe(pageID: tool.id) != nil { return path = [tool.id] }
         if !droppedFiles.isEmpty { pendingFiles[tool.id] = droppedFiles }
         recentIDs.removeAll { $0 == tool.id }
         recentIDs.insert(tool.id, at: 0)
@@ -158,7 +169,7 @@ final class AppModel {
             if let file = files.first { WorkspaceStore.shared.open(file, in: kind) }
             return openWorkspace(kind)
         }
-        guard let tool = catalog.tool(id: id) else { return showMainWindow() }
+        guard let tool = item(id: id) else { return showMainWindow() }
         showMainWindow()
         if sidebar != .home { sidebar = .home }
         query = ""
@@ -222,7 +233,7 @@ final class AppModel {
         switch item {
         case .recent(let id), .pinned(let id):
             clickedRow = item
-            if let tool = catalog.tool(id: id) { open(tool) }
+            if let tool = self.item(id: id) { open(tool) }
             return
         default: break
         }
