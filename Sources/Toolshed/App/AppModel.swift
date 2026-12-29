@@ -79,6 +79,10 @@ final class AppModel {
         engine.search(query, fileTypes: droppedTypes, limit: droppedFiles.isEmpty ? 6 : 12)
     }
 
+    func publishRecentTools() {
+        ControlState.publish(recentTools: recentTools.prefix(3).map { .init(id: $0.id, name: $0.name, symbol: $0.symbol) })
+    }
+
     var recentTools: [Tool] { recentIDs.compactMap(catalog.tool(id:)) }
     var pinnedTools: [Tool] { pinnedIDs.compactMap(catalog.tool(id:)) }
 
@@ -95,6 +99,7 @@ final class AppModel {
         recentIDs.insert(tool.id, at: 0)
         recentIDs = Array(recentIDs.prefix(6))
         UserDefaults.standard.set(recentIDs, forKey: "recentTools")
+        publishRecentTools()
         // Usage signals for Spotlight and Siri Suggestions.
         SpotlightIndex.markUsed(tool)
         ToolIntentDonation.donate(tool.id)

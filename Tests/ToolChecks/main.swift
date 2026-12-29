@@ -1,3 +1,4 @@
+import ImageIO
 // Headless checks for every tool's core logic. Run: ./check-tools.sh
 // Compiled together with the app's Components/ and Tools/ sources; makes its own sample media.
 import AppKit
@@ -144,6 +145,12 @@ do {
 } catch { check("pdf tools", false, "\(error)") }
 
 // MARK: Text and developer tools (including inputs that used to crash)
+let recognizerIDs = ["de-DE", "en-GB", "en-US", "fr-FR"]
+check("speech language: system ID finds the recognizer's (pop-up was blank)",
+      Speech.supported("en_US", among: recognizerIDs) == "en-US" && Speech.supported("fr_FR@rg=uszzzz", among: recognizerIDs) == "fr-FR")
+check("speech language: unsupported region falls back",
+      Speech.supported("en_KR", among: recognizerIDs) == "en-US" && Speech.supported("de_CH", among: recognizerIDs) == "de-DE"
+      && Speech.supported("ko_KR", among: recognizerIDs) == "en-US" && Speech.supported("en-GB", among: recognizerIDs) == "en-GB")
 check("timestamp normal", TimestampTool.parse("1700000000")?.timeIntervalSince1970 == 1700000000)
 check("timestamp ms", TimestampTool.parse("1700000000000")?.timeIntervalSince1970 == 1700000000)
 check("timestamp 1e30 rejected (was a crash)", TimestampTool.parse("1e30") == nil && TimestampTool.parse("-1e30") == nil)
@@ -927,6 +934,18 @@ if hasFFmpeg, let probe = FFmpeg.probe {
         check("single frame with % in its name", exists(percent.appendingPathComponent("50% 0-00.png")))
     } catch { check("audit media fixes", false, "\(error)") }
 }
+
+// Color Picker: an image's main colors, largest area first.
+let twoTone = f("two-tone.png")
+let toneContext = CGContext(data: nil, width: 90, height: 60, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+toneContext.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); toneContext.fill(CGRect(x: 0, y: 0, width: 60, height: 60))
+toneContext.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)); toneContext.fill(CGRect(x: 60, y: 0, width: 30, height: 60))
+let toneFile = CGImageDestinationCreateWithURL(twoTone as CFURL, "public.png" as CFString, 1, nil)!
+CGImageDestinationAddImage(toneFile, toneContext.makeImage()!, nil); CGImageDestinationFinalize(toneFile)
+let tones = ColorPickerTool.mainColors(of: twoTone).map(ColorPickerTool.hex)
+check("color picker finds an image's main colors", tones.first == "#FF0000" && tones.contains("#0000FF"), "\(tones)")
+check("color picker returns nothing for a non-image", ColorPickerTool.mainColors(of: f("missing.png")).isEmpty)
 
 print(fails == 0 ? "All \(passes) tool checks passed." : "\(fails) of \(passes + fails) tool checks FAILED.")
 exit(fails == 0 ? 0 : 1)

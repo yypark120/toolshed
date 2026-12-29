@@ -31,7 +31,7 @@ struct WelcomeView: View {
             }
             .frame(maxWidth: 440)
 
-            Button { dismiss() } label: { Text("Get Started").frame(minWidth: 160) }
+            Button { dismiss() } label: { Text("Continue").frame(minWidth: 160) }
                 .buttonStyle(.glassProminent).controlSize(.large)
                 .keyboardShortcut(.defaultAction)
         }
@@ -68,7 +68,7 @@ struct WelcomeView: View {
                             .foregroundStyle(.secondary)
                         HStack {
                             Button("Install FFmpeg") { Task { await install() } }
-                                .buttonStyle(.glass).disabled(installing)
+                                .buttonStyle(.bordered).disabled(installing)
                             if installing { ProgressView().controlSize(.small); Text("Installing…").foregroundStyle(.secondary) }
                         }
                         if let installError { Text(installError).foregroundStyle(.red).font(.callout) }

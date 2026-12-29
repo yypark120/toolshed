@@ -23,12 +23,6 @@ struct BeautifyScreenshotTool: View {
     @State private var source: (url: URL, modified: Date?, image: CGImage)?
 
     var body: some View {
-        VStack(spacing: 16) {
-            if let preview {
-                GlassPanel(title: "Preview") {
-                    Image(nsImage: preview).resizable().scaledToFit().frame(maxHeight: 300).frame(maxWidth: .infinity)
-                }
-            }
             FileBatchView(accepted: [.image], actionTitle: "Beautify", files: $files, preview: .resultOnly) {
                 HStack {
                     ForEach(Self.backgrounds.indices, id: \.self) { i in
@@ -50,15 +44,15 @@ struct BeautifyScreenshotTool: View {
                     return out
                 }
             }
-        }
+            .stage(key: "\(background)\(padding)\(radius)\(shadow)", preview.map { Image(nsImage: $0).resizable().scaledToFit().accessibilityLabel("Preview") })
         .task(id: "\(files.first?.path ?? "")\(background)\(padding)\(radius)\(shadow)") {
             let url = files.first
             let modified = url.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }
             if source?.url != url || source?.modified != modified {
-                source = url.flatMap { url in (try? ImageFile.load(url, maxPixel: 900)).map { (url, modified, $0) } }
+                source = url.flatMap { url in (try? ImageFile.load(url, maxPixel: 1600)).map { (url, modified, $0) } }
             }
             guard let image = source?.image,
-                  let cg = try? Self.render(image, background: background, padding: padding, radius: radius * 900 / Double(max(image.width, image.height, 900)), shadow: shadow)
+                  let cg = try? Self.render(image, background: background, padding: padding, radius: radius * 1600 / Double(max(image.width, image.height, 1600)), shadow: shadow)
             else { preview = nil; return }
             preview = NSImage(cgImage: cg, size: .zero)
         }
@@ -100,14 +94,14 @@ struct TranscribeTool: View {
     /// The transcript as recognized, and the file it came from (a newer drop replaces `files`).
     @State private var recognized = ""
     @State private var source: URL?
+    @State private var saved: URL?
     @State private var running = false
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
             FileBatchView(accepted: [.audio, .movie], actionTitle: "Transcribe", allowsMultiple: false, files: $files, savesNothing: true) {
                 Picker("Language", selection: $localeID) {
-                    ForEach(SFSpeechRecognizer.supportedLocales().sorted { $0.identifier < $1.identifier }, id: \.identifier) { l in
+                    ForEach(Speech.locales, id: \.identifier) { l in
                         Text(Locale.current.localizedString(forIdentifier: l.identifier) ?? l.identifier).tag(l.identifier)
                     }
                 }
@@ -117,22 +111,37 @@ struct TranscribeTool: View {
                 try await transcribe(url)
                 return url
             }
-            if running { ProgressView("Transcribing… long recordings take a while").frame(maxWidth: .infinity) }
+            .working("Transcribing… long recordings take a while")
+            .stage(replacesResults: true, text.isEmpty && saved == nil && error == nil ? nil : transcript)
+            .onAppear { localeID = Speech.supported(localeID) }
+    }
+
+    private var transcript: some View {
+        VStack(spacing: 10) {
             if let error { Text(error).foregroundStyle(.red) }
+            SavedResult(url: $saved, originals: source?.deletingLastPathComponent())
             if !text.isEmpty {
-                GlassPanel {
-                    HStack {
-                        Text("Transcript").font(.headline)
-                        Spacer()
-                        CopyButton(text: text)
-                        Button("Save .txt") { save(text, ext: "txt") }.buttonStyle(.glass)
-                        Button("Save Subtitles (.srt)") { save(srt(), ext: "srt") }.buttonStyle(.glassProminent)
-                            .disabled(segments.isEmpty)
-                    }
-                    CodeEditor(text: $text).frame(minHeight: 260)
+                ViewThatFits(in: .horizontal) {
+                    transcriptActions.labelStyle(.titleAndIcon)
+                    transcriptActions.labelStyle(.iconOnly)
                 }
+                CodeEditor(text: $text).frame(minHeight: 100, maxHeight: .infinity)
+                // Still playable, for checking the words against the recording.
+                if let source { MediaPreview(url: source, height: 110) }
             }
         }
+    }
+
+    private var transcriptActions: some View {
+        HStack {
+            Text("Transcript").font(.headline).fixedSize()
+            Spacer()
+            CopyButton(text: text)
+            Button("Save .txt") { save(text, ext: "txt") }
+            Button("Save Subtitles (.srt)") { save(srt(), ext: "srt") }
+                .disabled(segments.isEmpty)
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func transcribe(_ url: URL) async throws {
@@ -143,17 +152,19 @@ struct TranscribeTool: View {
         segments = transcription.segments
         recognized = text
         source = url
+        saved = nil
         files = [url]
     }
 
     private func save(_ content: String, ext: String) {
         guard let url = source else { return }
         Task {
-            guard let choice = await SaveLocation.choose(for: [url]) else { return }
+            let choice = SaveLocation.defaultChoice
             let out = OutputPath.beside(url, suffix: "", ext: ext)
             do {
                 try content.write(to: out, atomically: true, encoding: .utf8)
-                NSWorkspace.shared.activateFileViewerSelecting([try SaveLocation.move(out, to: choice)])
+                saved = try SaveLocation.move(out, to: choice)
+                SaveUndo.shared.record([saved].compactMap { $0 })
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -199,6 +210,17 @@ struct TranscribeTool: View {
 
 /// On-device speech recognition, shared by Transcribe and Add Subtitles.
 enum Speech {
+    /// The supported language nearest `id`. The system's own identifier ("en_US") is written
+    /// differently from the recognizer's ("en-US"), which left the Language pop-up blank.
+    static func supported(_ id: String, among ids: [String] = locales.map(\.identifier)) -> String {
+        if ids.contains(id) { return id }
+        let parts = id.split { $0 == "-" || $0 == "_" || $0 == "@" }.map(String.init)
+        guard let language = parts.first else { return ids.first ?? id }
+        let region = parts.dropFirst().first { $0.count == 2 } ?? ""
+        for wanted in ["\(language)-\(region)", "\(language)-US"] where ids.contains(wanted) { return wanted }
+        return ids.first { $0.hasPrefix(language + "-") } ?? (ids.contains("en-US") ? "en-US" : ids.first ?? id)
+    }
+
     static func transcribe(_ url: URL, localeID: String) async throws -> SFTranscription {
         let status = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
         guard status == .authorized else {
@@ -243,26 +265,31 @@ struct CaptureTextTool: View {
     @State private var running = false
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Drag over any part of the screen").font(.headline)
-                        Text("The text in that area is copied to your clipboard. Press Esc to cancel.").foregroundStyle(.secondary)
+        ToolLayout {
+            if text.isEmpty {
+                EmptyStage(title: "Drag Over Any Part of the Screen", symbol: "text.viewfinder",
+                           message: error ?? "The text in that area is copied to your clipboard. Press Esc to cancel.") {
+                    selectButton
+                }
+            } else {
+                VStack(spacing: 12) {
+                    HStack {
+                        Label("Copied to clipboard", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Spacer()
+                        CopyButton(text: text)
+                        selectButton
                     }
-                    Spacer()
-                    Button("Select Area", systemImage: "rectangle.dashed") { Task { await capture() } }
-                        .buttonStyle(.glassProminent).controlSize(.large).disabled(running)
+                    if let error { Text(error).foregroundStyle(.red) }
+                    CodeEditor(text: $text).background(.quinary, in: .rect(cornerRadius: 12))
                 }
-            }
-            if let error { Text(error).foregroundStyle(.red) }
-            if !text.isEmpty {
-                GlassPanel {
-                    HStack { Label("Copied to clipboard", systemImage: "checkmark.circle.fill").foregroundStyle(.green); Spacer(); CopyButton(text: text) }
-                    CodeEditor(text: $text).frame(minHeight: 200)
-                }
+                .padding(16)
             }
         }
+    }
+
+    private var selectButton: some View {
+        Button("Select Area", systemImage: "rectangle.dashed") { Task { await capture() } }
+            .buttonStyle(.glassProminent).disabled(running)
     }
 
     private func capture() async {
@@ -295,26 +322,20 @@ struct TranslateTool: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    Picker("From", selection: $source) {
-                        Text("Detect").tag("")
-                        ForEach(languages, id: \.minimalIdentifier) { Text(name($0)).tag($0.minimalIdentifier) }
-                    }
-                    Image(systemName: "arrow.right")
-                    Picker("To", selection: $target) {
-                        ForEach(languages, id: \.minimalIdentifier) { Text(name($0)).tag($0.minimalIdentifier) }
-                    }
-                    Spacer()
-                    Button("Translate") { translate() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
-                        .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                Text("Runs on this Mac. The first time you use a language pair, macOS offers to download it.")
-                    .font(.caption).foregroundStyle(.secondary)
+        TextIOView(input: $input, output: output, inputLabel: "Text", outputLabel: "Translation", isError: error != nil) {
+            Picker("From", selection: $source) {
+                Text("Detect").tag("")
+                ForEach(languages, id: \.minimalIdentifier) { Text(name($0)).tag($0.minimalIdentifier) }
             }
-            TextIOView(input: $input, output: output, inputLabel: "Text", outputLabel: "Translation", isError: error != nil)
+            Picker("To", selection: $target) {
+                ForEach(languages, id: \.minimalIdentifier) { Text(name($0)).tag($0.minimalIdentifier) }
+            }
+            Text("Runs on this Mac. The first time you use a language pair, macOS offers to download it.")
+                .font(.caption).foregroundStyle(.secondary)
             if let error { Text(error).foregroundStyle(.red) }
+        } actions: {
+            Button("Translate") { translate() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
+                .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .translationTask(config) { session in
             do { output = try await session.translate(input).targetText; error = nil }
@@ -354,6 +375,7 @@ struct TextToSpeechTool: View {
     @AppStorage("TextToSpeechTool.rate") private var rate = 0.5
     @State private var speaker = Speaker()
     @State private var message: String?
+    @State private var saved: URL?
 
     @State private var voices: [AVSpeechSynthesisVoice] = []
 
@@ -369,25 +391,27 @@ struct TextToSpeechTool: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel(title: "Text") { CodeEditor(text: $text).frame(minHeight: 220) }
-            GlassPanel {
-                Picker("Voice", selection: $voiceID) {
-                    ForEach(voices, id: \.identifier) { v in
-                        Text("\(v.name) (\(v.language))\(v.quality == .premium ? " · Premium" : v.quality == .enhanced ? " · Enhanced" : "")").tag(v.identifier)
-                    }
-                }
-                Slider(value: $rate, in: 0.2...0.7) { Text("Speed") }
-                HStack {
-                    Text("More natural voices: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    if let message { Text(message).foregroundStyle(.secondary) }
-                    Button("Save as Audio…") { Task { await export() } }.buttonStyle(.glass).disabled(text.isEmpty)
-                    Button(speaker.speaking ? "Stop" : "Speak", systemImage: speaker.speaking ? "stop.fill" : "play.fill") { toggle() }
-                        .buttonStyle(.glassProminent).controlSize(.large).disabled(text.isEmpty)
+        ToolLayout {
+            VStack(spacing: 12) {
+                CodeEditor(text: $text).background(.quinary, in: .rect(cornerRadius: 12))
+                SavedResult(url: $saved)
+            }
+            .padding(16)
+        } controls: {
+            Picker("Voice", selection: $voiceID) {
+                ForEach(voices, id: \.identifier) { v in
+                    Text("\(v.name) (\(v.language))\(v.quality == .premium ? " · Premium" : v.quality == .enhanced ? " · Enhanced" : "")").tag(v.identifier)
                 }
             }
+            Text("Speed")
+            Slider(value: $rate, in: 0.2...0.7) { Text("Speed") }.labelsHidden()
+            Text("More natural voices: System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.")
+                .font(.caption).foregroundStyle(.secondary)
+            if let message { Text(message).foregroundStyle(.secondary) }
+        } actions: {
+            Button(speaker.speaking ? "Stop" : "Speak", systemImage: speaker.speaking ? "stop.fill" : "play.fill") { toggle() }
+                .buttonStyle(.glassProminent).disabled(text.isEmpty)
+            Button("Save as Audio…") { Task { await export() } }.disabled(text.isEmpty)
         }
         .task { await loadVoices() }
         // Voices can be added or removed in System Settings while the tool is open.
@@ -428,6 +452,9 @@ struct TextToSpeechTool: View {
         guard panel.runModal() == .OK, let out = panel.url else { return }
         let input = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-tts-\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: input) }
+        // The save panel can replace a file, and undo mustn't throw away a name the user already had.
+        let replacing = FileManager.default.fileExists(atPath: out.path)
+        saved = nil // same name again: the preview has to reload
         do {
             try text.write(to: input, atomically: true, encoding: .utf8)
             let voice = AVSpeechSynthesisVoice(identifier: voiceID)
@@ -435,8 +462,9 @@ struct TextToSpeechTool: View {
             let name = voice.map { Self.sayName($0.name, language: $0.language, in: String(decoding: listing, as: UTF8.self)) } ?? "Samantha"
             let wpm = Int(90 + rate * 300)   // AVSpeech 0.5 ≈ 240 wpm
             try await Shell.run("/usr/bin/say", ["-v", name, "-r", "\(wpm)", "-o", out.path, "--data-format=aac", "-f", input.path])
-            message = "Saved"
-            NSWorkspace.shared.activateFileViewerSelecting([out])
+            message = nil
+            saved = out
+            if replacing { SaveUndo.shared.forget() } else { SaveUndo.shared.record([out]) }
         } catch { message = error.localizedDescription }
     }
 }
@@ -481,7 +509,8 @@ final class AudioRecorderModel {
     }
 
     func stop() {
-        recorder?.stop(); recorder = nil
+        if recorder != nil, let lastFile { recorder?.stop(); SaveUndo.shared.record([lastFile]) }
+        recorder = nil
         timer?.invalidate(); timer = nil
         level = 0
     }
@@ -492,32 +521,37 @@ struct RecordAudioTool: View {
     @State private var error: String?
 
     var body: some View {
-        GlassPanel {
-            HStack(spacing: 20) {
-                Button {
-                    if model.isRecording { model.stop() }
-                    else { Task { do { try await model.start(); error = nil } catch { self.error = error.localizedDescription } } }
-                } label: {
-                    Image(systemName: model.isRecording ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 28)).frame(width: 70, height: 70)
-                }
-                .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(model.isRecording ? .red : .accentColor)
-                VStack(alignment: .leading, spacing: 8) {
+        @Bindable var model = model
+        ToolLayout {
+            ScrollView {
+                VStack(spacing: 16) {
+                    Button {
+                        if model.isRecording { model.stop() }
+                        else { Task { do { try await model.start(); error = nil } catch { self.error = error.localizedDescription } } }
+                    } label: {
+                        Image(systemName: model.isRecording ? "stop.fill" : "mic.fill")
+                            .font(.system(size: 28)).frame(width: 70, height: 70)
+                    }
+                    .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(model.isRecording ? .red : .accentColor)
+                    .accessibilityLabel(model.isRecording ? "Stop recording" : "Start recording")
                     Text(model.isRecording ? Timecode.format(model.elapsed) : "Ready")
                         .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
-                    ProgressView(value: Double(model.level)).frame(width: 260)
+                    ProgressView(value: Double(model.level)).frame(width: 260).accessibilityLabel("Input level")
+                    if let error { Text(error).foregroundStyle(.red) }
+                    Text("Saved to \(SaveLocation.defaultFolder.map { FileManager.default.displayName(atPath: $0.path) } ?? "Music → Toolshed Recordings")")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !model.isRecording, model.lastFile != nil {
+                        SavedResult(url: $model.lastFile).frame(maxWidth: 520)
+                    }
                 }
-                Spacer()
+                .frame(maxWidth: .infinity)
+                .padding(16)
             }
-            if let error { Text(error).foregroundStyle(.red) }
-            HStack {
-                Text("Saved to \(SaveLocation.defaultFolder.map { FileManager.default.displayName(atPath: $0.path) } ?? "Music → Toolshed Recordings")")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if let file = model.lastFile, !model.isRecording {
-                    Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
-                }
-            }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.quinary, in: .rect(cornerRadius: 12))
+            .padding(16)
         }
         .onDisappear { model.stop() }
     }
@@ -537,6 +571,8 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate, SCStreamDe
     var microphone = false
     var showCursor = true
     var recording = false
+    /// The recorder that is recording, so the Control Center button can stop it.
+    static var active: ScreenRecorderModel?
     var started: Date?
     var lastFile: URL?
     var error: String?
@@ -600,12 +636,20 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate, SCStreamDe
             try s.addRecordingOutput(output)
             try await s.startCapture()
             stream = s; lastFile = url; recording = true; started = .now; error = nil
+            Self.active = self
         } catch { self.error = error.localizedDescription }
     }
 
     func stop() async {
+        let wasRecording = stream != nil
         try? await stream?.stopCapture()
         stream = nil; recording = false; started = nil
+        if Self.active === self { Self.active = nil }
+        if wasRecording, let lastFile { SaveUndo.shared.record([lastFile]) }
+    }
+
+    nonisolated func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
+        Task { @MainActor in if let lastFile { SaveUndo.shared.restamp(lastFile) } }
     }
 
     nonisolated func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
@@ -630,26 +674,51 @@ struct RecordScreenTool: View {
 
     var body: some View {
         @Bindable var model = model
-        VStack(spacing: 16) {
-            GlassPanel {
+        ToolLayout {
+            if model.lastFile != nil, !model.recording {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        if let error = model.error { Text(error).foregroundStyle(.red) }
+                        SavedResult(url: $model.lastFile)
+                    }
+                    .padding(16)
+                }
+                .defaultScrollAnchor(.center, for: .alignment)
+            } else {
+                VStack(spacing: 12) {
+                    if let started = model.started {
+                        Image(systemName: "record.circle").font(.system(size: 48)).foregroundStyle(.red).symbolEffect(.pulse)
+                        Text(started, style: .timer).monospacedDigit().font(.system(size: 30, weight: .semibold, design: .rounded))
+                    } else {
+                        Image(systemName: "record.circle").font(.system(size: 48)).foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text("Ready to Record").font(.title2.weight(.semibold))
+                    }
+                    if let error = model.error { Text(error).foregroundStyle(.red) }
+                }
+                .multilineTextAlignment(.center)
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.quinary, in: .rect(cornerRadius: 12))
+                .padding(16)
+            }
+        } controls: {
+            Group {
                 Picker("Record", selection: $model.source) {
                     ForEach(ScreenRecorderModel.Source.allCases, id: \.self) { Text($0.rawValue) }
-                }.pickerStyle(.segmented)
+                }.pickerStyle(.segmented).labelsHidden()
                 if model.source == .window {
-                    HStack {
-                        Picker("Window", selection: $model.windowID) {
-                            ForEach(model.windows, id: \.windowID) { w in
-                                Text("\(w.owningApplication?.applicationName ?? "App") — \(w.title?.isEmpty == false ? w.title! : "Untitled")")
-                                    .tag(w.windowID)
-                            }
+                    Picker("Window", selection: $model.windowID) {
+                        ForEach(model.windows, id: \.windowID) { w in
+                            Text("\(w.owningApplication?.applicationName ?? "App") — \(w.title?.isEmpty == false ? w.title! : "Untitled")")
+                                .tag(w.windowID)
                         }
-                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.load() } }.buttonStyle(.glass)
                     }
-                    if model.windows.isEmpty { Text("No windows found. Open the window you want, then click Refresh.").font(.caption).foregroundStyle(.secondary) }
+                    Button("Refresh Windows", systemImage: "arrow.clockwise") { Task { await model.load() } }
+                    if model.windows.isEmpty { Text("No windows found. Open the window you want, then refresh.").font(.caption).foregroundStyle(.secondary) }
                 } else {
-                Picker("Display", selection: $model.displayID) {
-                    ForEach(model.displays, id: \.displayID) { d in Text("Display \(d.displayID) · \(d.width)×\(d.height)").tag(d.displayID) }
-                }
+                    Picker("Display", selection: $model.displayID) {
+                        ForEach(model.displays, id: \.displayID) { d in Text("Display \(d.displayID) · \(d.width)×\(d.height)").tag(d.displayID) }
+                    }
                 }
                 Toggle("Record system audio", isOn: $model.systemAudio)
                 Toggle("Record microphone", isOn: $model.microphone)
@@ -658,23 +727,19 @@ struct RecordScreenTool: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             .disabled(model.recording)
-            HStack {
-                if let error = model.error { Text(error).foregroundStyle(.red) }
-                if let started = model.started {
-                    Image(systemName: "record.circle").foregroundStyle(.red).symbolEffect(.pulse)
-                    Text(started, style: .timer).monospacedDigit().font(.title3)
-                }
-                Spacer()
-                if let file = model.lastFile, !model.recording {
-                    Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.glass)
-                }
-                Button(model.recording ? "Stop Recording" : "Start Recording") {
-                    Task { model.recording ? await model.stop() : await model.start() }
-                }
-                .buttonStyle(.glassProminent).controlSize(.large).tint(model.recording ? .red : .accentColor)
+        } actions: {
+            Button(model.recording ? "Stop Recording" : "Start Recording") {
+                Task { model.recording ? await model.stop() : await model.start() }
+            }
+            .buttonStyle(.glassProminent).tint(model.recording ? .red : .accentColor)
+        }
+        .task {
+            await model.load()
+            if Handoff.recordRequested {
+                Handoff.recordRequested = false
+                await model.start()
             }
         }
-        .task { await model.load() }
         // Nothing could stop it once this page is gone.
         .onDisappear { Task { await model.stop() } }
     }

@@ -46,7 +46,7 @@ struct OpenRecordScreenIntent: AppIntent {
 }
 
 struct OpenCompressVideoIntent: AppIntent {
-    static let title: LocalizedStringResource = "Compress Video"
+    static let title: LocalizedStringResource = "Open Compress Video"
     static let description = IntentDescription("Shrink a video's file size, optionally to a target size.", categoryName: "Video", searchKeywords: ["compress", "size", "mb", "reduce", "lighter", "optimize", "video", "mp4", "mov", "email", "discord", "upload"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -222,7 +222,7 @@ struct OpenTrimAudioIntent: AppIntent {
 }
 
 struct OpenExtractAudioIntent: AppIntent {
-    static let title: LocalizedStringResource = "Extract Audio"
+    static let title: LocalizedStringResource = "Open Extract Audio"
     static let description = IntentDescription("Save the soundtrack of a video as an M4A audio file.", categoryName: "Audio", searchKeywords: ["extract", "rip", "pull", "save", "separate", "get", "only", "audio", "video", "mp3", "m4a", "wav"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -277,7 +277,7 @@ struct OpenBeautifyScreenshotIntent: AppIntent {
 }
 
 struct OpenRemoveBackgroundIntent: AppIntent {
-    static let title: LocalizedStringResource = "Remove Background"
+    static let title: LocalizedStringResource = "Open Remove Background"
     static let description = IntentDescription("Cut out the subject and make the background transparent.", categoryName: "Images", searchKeywords: ["background", "transparent", "cutout", "isolate", "subject", "lift", "alpha", "image", "png", "product", "person", "logo"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -288,7 +288,7 @@ struct OpenRemoveBackgroundIntent: AppIntent {
 }
 
 struct OpenConvertImagesIntent: AppIntent {
-    static let title: LocalizedStringResource = "Convert Images"
+    static let title: LocalizedStringResource = "Open Convert Images"
     static let description = IntentDescription("Convert HEIC, PNG, JPEG, TIFF, WebP and more to JPEG, PNG, HEIC or TIFF.", categoryName: "Images", searchKeywords: ["convert", "format", "export", "image", "heic", "jpeg", "png", "webp", "tiff", "bmp", "avif"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -299,7 +299,7 @@ struct OpenConvertImagesIntent: AppIntent {
 }
 
 struct OpenCompressImagesIntent: AppIntent {
-    static let title: LocalizedStringResource = "Compress Images"
+    static let title: LocalizedStringResource = "Open Compress Images"
     static let description = IntentDescription("Reduce photo file sizes as JPEG or HEIC, optionally limiting dimensions.", categoryName: "Images", searchKeywords: ["compress", "size", "mb", "kb", "reduce", "optimize", "lighter", "quality", "image", "jpeg", "png", "heic", "email", "upload", "webpage"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -310,7 +310,7 @@ struct OpenCompressImagesIntent: AppIntent {
 }
 
 struct OpenResizeImagesIntent: AppIntent {
-    static let title: LocalizedStringResource = "Resize Images"
+    static let title: LocalizedStringResource = "Open Resize Images"
     static let description = IntentDescription("Change image dimensions in pixels or percent.", categoryName: "Images", searchKeywords: ["resize", "dimension", "pixels", "px", "width", "height", "percent", "thumbnail", "bigger", "aspect", "image", "jpeg", "png", "profile", "avatar", "icon"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -332,7 +332,7 @@ struct OpenRotateImagesIntent: AppIntent {
 }
 
 struct OpenRemoveMetadataIntent: AppIntent {
-    static let title: LocalizedStringResource = "Remove Metadata"
+    static let title: LocalizedStringResource = "Open Remove Metadata"
     static let description = IntentDescription("Strip EXIF, GPS location and camera data from photos.", categoryName: "Images", searchKeywords: ["metadata", "exif", "gps", "location", "privacy", "camera", "data", "geotag", "info", "clean", "image", "jpeg", "heic"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -344,7 +344,7 @@ struct OpenRemoveMetadataIntent: AppIntent {
 
 struct OpenColorPickerIntent: AppIntent {
     static let title: LocalizedStringResource = "Color Picker"
-    static let description = IntentDescription("Pick any color on screen and copy it as HEX, RGB, HSL or SwiftUI code.", categoryName: "Images", searchKeywords: ["eyedropper", "color", "colour", "hex", "rgb", "hsl", "pick", "sample", "shade", "screen", "pixel", "image", "webpage"])
+    static let description = IntentDescription("Pick a color on screen or from an image's main colors, and copy it as HEX, RGB, HSL or SwiftUI code.", categoryName: "Images", searchKeywords: ["eyedropper", "color", "colour", "hex", "rgb", "hsl", "pick", "sample", "shade", "screen", "pixel", "image", "webpage"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor func perform() async throws -> some IntentResult {
@@ -398,7 +398,7 @@ struct OpenFillFormsIntent: AppIntent {
 }
 
 struct OpenOcrPdfIntent: AppIntent {
-    static let title: LocalizedStringResource = "Make PDF Searchable"
+    static let title: LocalizedStringResource = "Open Make PDF Searchable"
     static let description = IntentDescription("Add a hidden text layer to scanned PDFs (OCR).", categoryName: "Docs", searchKeywords: ["searchable", "ocr", "selectable", "copyable", "recognize", "text", "layer", "search", "pdf", "scan", "document"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -420,7 +420,7 @@ struct OpenSignPdfIntent: AppIntent {
 }
 
 struct OpenMergePdfsIntent: AppIntent {
-    static let title: LocalizedStringResource = "Merge PDFs"
+    static let title: LocalizedStringResource = "Open Merge PDFs"
     static let description = IntentDescription("Combine several PDFs into one, in the order you choose.", categoryName: "Docs", searchKeywords: ["merge", "together", "one", "single", "multiple", "several", "pdf", "document", "file"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -431,7 +431,7 @@ struct OpenMergePdfsIntent: AppIntent {
 }
 
 struct OpenSplitPdfIntent: AppIntent {
-    static let title: LocalizedStringResource = "Split PDF"
+    static let title: LocalizedStringResource = "Open Split PDF"
     static let description = IntentDescription("Split a PDF into single pages or chunks.", categoryName: "Docs", searchKeywords: ["split", "separate", "break", "divide", "chunk", "individual", "apart", "each", "pdf", "page", "document"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -464,7 +464,7 @@ struct OpenDeletePagesIntent: AppIntent {
 }
 
 struct OpenExtractPagesIntent: AppIntent {
-    static let title: LocalizedStringResource = "Extract Pages"
+    static let title: LocalizedStringResource = "Open Extract Pages"
     static let description = IntentDescription("Save selected pages as a new PDF.", categoryName: "Docs", searchKeywords: ["extract", "pull", "keep", "only", "save", "select", "page", "range", "pdf"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -497,7 +497,7 @@ struct OpenCropPdfIntent: AppIntent {
 }
 
 struct OpenCompressPdfIntent: AppIntent {
-    static let title: LocalizedStringResource = "Compress PDF"
+    static let title: LocalizedStringResource = "Open Compress PDF"
     static let description = IntentDescription("Shrink PDF file size (uses Ghostscript).", categoryName: "Docs", searchKeywords: ["compress", "size", "mb", "reduce", "optimize", "lighter", "pdf", "document", "email", "upload"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
@@ -1139,23 +1139,23 @@ struct ToolshedShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenCompressVideoIntent(), phrases: [
             "Compress Video with \(.applicationName)",
             "Compress Video in \(.applicationName)",
-        ], shortTitle: "Compress Video", systemImageName: "arrow.down.right.and.arrow.up.left")
+        ], shortTitle: "Open Compress Video", systemImageName: "arrow.down.right.and.arrow.up.left")
         AppShortcut(intent: OpenRemoveBackgroundIntent(), phrases: [
             "Remove Background with \(.applicationName)",
             "Remove Background in \(.applicationName)",
-        ], shortTitle: "Remove Background", systemImageName: "person.crop.rectangle.badge.plus")
+        ], shortTitle: "Open Remove Background", systemImageName: "person.crop.rectangle.badge.plus")
         AppShortcut(intent: OpenConvertImagesIntent(), phrases: [
             "Convert Images with \(.applicationName)",
             "Convert Images in \(.applicationName)",
-        ], shortTitle: "Convert Images", systemImageName: "photo.on.rectangle.angled")
+        ], shortTitle: "Open Convert Images", systemImageName: "photo.on.rectangle.angled")
         AppShortcut(intent: OpenCompressImagesIntent(), phrases: [
             "Compress Images with \(.applicationName)",
             "Compress Images in \(.applicationName)",
-        ], shortTitle: "Compress Images", systemImageName: "arrow.down.right.and.arrow.up.left.square")
+        ], shortTitle: "Open Compress Images", systemImageName: "arrow.down.right.and.arrow.up.left.square")
         AppShortcut(intent: OpenMergePdfsIntent(), phrases: [
             "Merge PDFs with \(.applicationName)",
             "Merge PDFs in \(.applicationName)",
-        ], shortTitle: "Merge PDFs", systemImageName: "doc.on.doc")
+        ], shortTitle: "Open Merge PDFs", systemImageName: "doc.on.doc")
         AppShortcut(intent: OpenExtractTextIntent(), phrases: [
             "Extract Text with \(.applicationName)",
             "Extract Text in \(.applicationName)",
@@ -1167,7 +1167,7 @@ struct ToolshedShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenCompressPdfIntent(), phrases: [
             "Compress PDF with \(.applicationName)",
             "Compress PDF in \(.applicationName)",
-        ], shortTitle: "Compress PDF", systemImageName: "arrow.down.doc")
+        ], shortTitle: "Open Compress PDF", systemImageName: "arrow.down.doc")
         AppShortcut(intent: OpenTranscribeIntent(), phrases: [
             "Transcribe with \(.applicationName)",
             "Transcribe in \(.applicationName)",

@@ -94,36 +94,38 @@ struct ClipboardHistoryTool: View {
     var body: some View {
         let shown = history.items.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) }
             .sorted { ($0.pinned ? 0 : 1, $1.date) < ($1.pinned ? 0 : 1, $0.date) }
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    TextField("Search clipboard history", text: $search).textFieldStyle(.roundedBorder)
-                    Toggle("Pause", isOn: $history.paused).toggleStyle(.button)
-                    Button("Clear", role: .destructive) { history.clear() }.buttonStyle(.glass)
-                }
-                Text("Records text you copy while Toolshed is open, kept only on this Mac. Copies that password managers mark as private are skipped.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            GlassPanel {
-                if shown.isEmpty { Text("Nothing yet. Copy some text anywhere.").foregroundStyle(.secondary) }
-                // Lazy, so rows are built only as they scroll into view: each row's relative date redraws
-                // itself every second, and 150 built at once used ~15% of a core, even with the window closed.
-                else { LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(shown.prefix(150)) { item in
-                        HStack(alignment: .top) {
-                            if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
-                            // Three lines never need more than this; laying out a multi-megabyte clip stalls the app.
-                            Text(item.text.prefix(20_000)).lineLimit(3).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-                            Text(item.date, style: .relative).font(.caption).foregroundStyle(.tertiary)
-                            Button { history.copy(item) } label: { Image(systemName: "doc.on.doc") }.help("Copy")
-                            Button { history.togglePin(item) } label: { Image(systemName: item.pinned ? "pin.slash" : "pin") }.help("Pin")
-                            Button { history.delete(item) } label: { Image(systemName: "xmark") }.help("Delete")
+        ToolLayout {
+            if history.items.isEmpty {
+                EmptyStage(title: "Nothing Yet", symbol: "doc.on.clipboard", message: "Copy some text anywhere.")
+            } else {
+                ScrollView {
+                    // Lazy, so rows are built only as they scroll into view: each row's relative date redraws
+                    // itself every second, and 150 built at once used ~15% of a core, even with the window closed.
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(shown.prefix(150)) { item in
+                            HStack(alignment: .top) {
+                                if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange).accessibilityLabel("Pinned") }
+                                // Three lines never need more than this; laying out a multi-megabyte clip stalls the app.
+                                Text(item.text.prefix(20_000)).lineLimit(3).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(item.date, style: .relative).font(.caption).foregroundStyle(.tertiary)
+                                Button { history.copy(item) } label: { Image(systemName: "doc.on.doc") }.help("Copy").accessibilityLabel("Copy")
+                                Button { history.togglePin(item) } label: { Image(systemName: item.pinned ? "pin.slash" : "pin") }.help("Pin").accessibilityLabel(item.pinned ? "Unpin" : "Pin")
+                                Button { history.delete(item) } label: { Image(systemName: "xmark") }.help("Delete").accessibilityLabel("Delete")
+                            }
+                            .buttonStyle(.borderless)
+                            Divider()
                         }
-                        .buttonStyle(.borderless)
-                        Divider()
                     }
-                } }
+                    .padding(16)
+                }
             }
+        } controls: {
+            TextField("Search clipboard history", text: $search).textFieldStyle(.roundedBorder)
+            Toggle("Pause recording", isOn: $history.paused)
+            Text("Records text you copy while Toolshed is open, kept only on this Mac. Copies that password managers mark as private are skipped.")
+                .font(.caption).foregroundStyle(.secondary)
+        } actions: {
+            Button("Clear History", role: .destructive) { history.clear() }.disabled(history.items.isEmpty)
         }
     }
 }
@@ -144,42 +146,44 @@ struct StorageExplorerTool: View {
 
     var body: some View {
         let total = max(entries.reduce(0) { $0 + $1.size }, 1)
-        VStack(spacing: 16) {
-            FolderPicker(title: "Choose a folder", folder: $folder)
-            if let (free, cap) = disk {
-                GlassPanel {
-                    HStack {
-                        Text("Disk: \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) free of \(ByteCountFormatter.string(fromByteCount: Int64(cap), countStyle: .file))")
-                            .font(.headline)
-                        Spacer()
-                    }
-                    ProgressView(value: 1 - Double(free) / Double(cap))
-                }
-            }
-            GlassPanel {
+        ToolLayout(onDrop: { if let dir = $0.first(where: \.hasDirectoryPath) { folder = dir } }) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    if !history.isEmpty { Button("Back", systemImage: "chevron.left") { folder = history.popLast() }.buttonStyle(.glass) }
-                    Text(entries.isEmpty ? "" : "Largest items in \(folder?.lastPathComponent ?? "")").font(.headline)
+                    if !history.isEmpty { Button("Back", systemImage: "chevron.left") { folder = history.popLast() }.buttonStyle(.bordered) }
+                    Text(entries.isEmpty ? "" : "Largest items in \(folder?.lastPathComponent ?? "")").font(.headline).lineLimit(1)
                     Spacer()
                     if scanning { ProgressView().controlSize(.small); Text("Measuring…").foregroundStyle(.secondary) }
-                    Button("Refresh", systemImage: "arrow.clockwise") { cache.removeAll(); refreshes += 1 }.buttonStyle(.glass)
                 }
-                ForEach(entries.prefix(40)) { e in
+                List(entries.prefix(40)) { e in
                     HStack {
                         Image(nsImage: NSWorkspace.shared.icon(forFile: e.url.path)).resizable().frame(width: 22, height: 22)
-                        Text(e.url.lastPathComponent).lineLimit(1)
+                            .accessibilityHidden(true)
+                        Text(e.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        ProgressView(value: Double(e.size) / Double(total)).frame(width: 140)
-                        Text(ByteCountFormatter.string(fromByteCount: e.size, countStyle: .file)).monospacedDigit().frame(width: 80, alignment: .trailing)
-                        if e.isFolder {
-                            Button { if let f = folder { history.append(f) }; folder = e.url } label: { Image(systemName: "chevron.right") }
-                        }
+                        ProgressView(value: Double(e.size) / Double(total)).frame(width: 90).accessibilityHidden(true)
+                        Text(ByteCountFormatter.string(fromByteCount: e.size, countStyle: .file)).monospacedDigit().frame(width: 72, alignment: .trailing)
+                        Button { if let f = folder { history.append(f) }; folder = e.url } label: { Image(systemName: "chevron.right") }
+                            .accessibilityLabel("Open folder")
+                            .opacity(e.isFolder ? 1 : 0).disabled(!e.isFolder)
                         Button { NSWorkspace.shared.activateFileViewerSelecting([e.url]) } label: { Image(systemName: "magnifyingglass") }
-                        Button { trash(e) } label: { Image(systemName: "trash") }.help("Move to Trash")
+                            .help("Show in Finder").accessibilityLabel("Show in Finder")
+                        Button { trash(e) } label: { Image(systemName: "trash") }.help("Move to Trash").accessibilityLabel("Move to Trash")
                     }
                     .buttonStyle(.borderless)
                 }
+                .scrollContentBackground(.hidden)
             }
+            .padding(16)
+        } controls: {
+            ChosenItem(url: folder, prompt: "No folder chosen") {
+                if let picked = ChosenItem.panel(folders: true).first { folder = picked }
+            }
+            if let (free, cap) = disk {
+                Text("Disk: \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) free of \(ByteCountFormatter.string(fromByteCount: Int64(cap), countStyle: .file))")
+                ProgressView(value: 1 - Double(free) / Double(cap)).accessibilityLabel("Disk used")
+            }
+        } actions: {
+            Button("Refresh", systemImage: "arrow.clockwise") { cache.removeAll(); refreshes += 1 }
         }
         .task(id: ScanID(folder: folder, refreshes: refreshes)) { await scan() }
     }
@@ -228,6 +232,7 @@ struct StorageExplorerTool: View {
     private func trash(_ e: Entry) {
         if (try? FileManager.default.trashItem(at: e.url, resultingItemURL: nil)) != nil {
             entries.removeAll { $0.id == e.id }
+            SaveUndo.shared.forget()
             // The trashed item changes the size of every folder above it.
             cache.removeAll()
         }
@@ -243,35 +248,43 @@ struct WifiPasswordTool: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                Picker("Network", selection: $selected) { ForEach(networks, id: \.self) { Text($0) } }
-                HStack {
-                    Text("macOS asks for your Mac's password before revealing a saved Wi-Fi password.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Show Password") { Task { await reveal() } }.buttonStyle(.glassProminent).disabled(selected.isEmpty)
-                }
-                if let error { Text(error).foregroundStyle(.red) }
-            }
+        ToolLayout {
             if let password {
-                GlassPanel {
-                    HStack(spacing: 24) {
-                        if let qr = QRCodeTool.make("WIFI:T:WPA;S:\(Self.escape(selected));P:\(Self.escape(password));;", correction: "M") {
-                            Image(nsImage: qr).interpolation(.none).resizable().frame(width: 180, height: 180)
-                                .padding(10).background(.white, in: .rect(cornerRadius: 12))
-                        }
-                        VStack(alignment: .leading, spacing: 10) {
-                            ValueRow(label: "Network", value: selected)
-                            ValueRow(label: "Password", value: password, secret: true)
-                            Text("Guests can scan the code with their phone camera to join.").foregroundStyle(.secondary)
+                PaneStage {
+                    GlassPanel {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 24) { wifiCard(password) }
+                            VStack(spacing: 16) { wifiCard(password) }
                         }
                     }
                 }
+            } else {
+                EmptyStage(title: "Wi-Fi Password", symbol: "wifi",
+                           message: "Choose a saved network, then show its password and a code guests can scan.")
             }
+        } controls: {
+            Picker("Network", selection: $selected) { ForEach(networks, id: \.self) { Text($0) } }
+            Text("macOS asks for your Mac's password before revealing a saved Wi-Fi password.")
+                .font(.caption).foregroundStyle(.secondary)
+            if let error { Text(error).foregroundStyle(.red) }
+        } actions: {
+            Button("Show Password") { Task { await reveal() } }.buttonStyle(.glassProminent).disabled(selected.isEmpty)
         }
         .task { await loadNetworks() }
         .onChange(of: selected) { password = nil }
+    }
+
+    @ViewBuilder private func wifiCard(_ password: String) -> some View {
+        if let qr = QRCodeTool.make("WIFI:T:WPA;S:\(Self.escape(selected));P:\(Self.escape(password));;", correction: "M") {
+            Image(nsImage: qr).interpolation(.none).resizable().frame(width: 180, height: 180)
+                .padding(10).background(.white, in: .rect(cornerRadius: 12))
+                .accessibilityLabel("QR code to join the network")
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            ValueRow(label: "Network", value: selected)
+            ValueRow(label: "Password", value: password, secret: true)
+            Text("Guests can scan the code with their phone camera to join.").foregroundStyle(.secondary)
+        }
     }
 
     static func escape(_ s: String) -> String {
@@ -315,26 +328,23 @@ struct DiskSpeedTool: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                Picker("Drive", selection: $volume) {
-                    ForEach(volumes, id: \.self) { v in Text(FileManager.default.displayName(atPath: v.path)).tag(Optional(v)) }
-                }
-                Picker("Test size", selection: $sizeGB) { Text("1 GB").tag(1); Text("2 GB").tag(2); Text("5 GB").tag(5) }.pickerStyle(.segmented)
-                Text("Writes a temporary file, reads it back with caching off, then deletes it.").font(.caption).foregroundStyle(.secondary)
-            }
-            GlassEffectContainer(spacing: 12) {
+        ToolLayout {
+            PaneStage {
                 HStack(spacing: 12) {
                     SpeedTestTool.Gauge(label: "Write", value: write.map { "\(Int($0)) MB/s" })
                     SpeedTestTool.Gauge(label: "Read", value: read.map { "\(Int($0)) MB/s" })
                 }
-            }
-            HStack {
-                if let error { Text(error).foregroundStyle(.red) }
-                Spacer()
                 if running { ProgressView().controlSize(.small) }
-                Button("Start Test") { Task { await run() } }.buttonStyle(.glassProminent).controlSize(.large).disabled(running || volume == nil)
+                if let error { Text(error).foregroundStyle(.red) }
             }
+        } controls: {
+            Picker("Drive", selection: $volume) {
+                ForEach(volumes, id: \.self) { v in Text(FileManager.default.displayName(atPath: v.path)).tag(Optional(v)) }
+            }
+            Picker("Test size", selection: $sizeGB) { Text("1 GB").tag(1); Text("2 GB").tag(2); Text("5 GB").tag(5) }.pickerStyle(.segmented)
+            Text("Writes a temporary file, reads it back with caching off, then deletes it.").font(.caption).foregroundStyle(.secondary)
+        } actions: {
+            Button("Start Test") { Task { await run() } }.buttonStyle(.glassProminent).disabled(running || volume == nil)
         }
         .onAppear {
             volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeIsBrowsableKey], options: [.skipHiddenVolumes]) ?? []
@@ -396,43 +406,36 @@ struct UninstallAppTool: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    if let app { Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 40, height: 40) }
-                    Text(app?.deletingPathExtension().lastPathComponent ?? "Drop an app here").font(.headline)
-                    Spacer()
-                    Button("Choose…") {
-                        let panel = NSOpenPanel()
-                        panel.allowedContentTypes = [.applicationBundle]
-                        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-                        if panel.runModal() == .OK { app = panel.url }
-                    }.buttonStyle(.glass)
-                }
-            }
-            .dropDestination(for: URL.self) { urls, _ in app = urls.first { $0.pathExtension == "app" }; return true }
-
+        ToolLayout(onDrop: { if let dropped = $0.first(where: { $0.pathExtension == "app" }) { app = dropped } }) {
             if let app {
-                GlassPanel(title: "Will move to the Trash") {
-                    Toggle(isOn: .constant(true)) { Text(app.lastPathComponent).bold() }.disabled(true)
-                    ForEach($leftovers) { $item in
-                        Toggle(isOn: $item.selected) {
-                            HStack {
-                                Text(item.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).lineLimit(1).truncationMode(.middle)
-                                Spacer()
-                                Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Will move to the Trash").font(.headline)
+                    List {
+                        Toggle(isOn: .constant(true)) { Text(app.lastPathComponent).bold() }.disabled(true)
+                        ForEach($leftovers) { $item in
+                            Toggle(isOn: $item.selected) {
+                                HStack {
+                                    Text(item.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).lineLimit(1).truncationMode(.middle)
+                                        .help(item.url.path)
+                                    Spacer()
+                                    Text(ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)).foregroundStyle(.secondary)
+                                }
                             }
                         }
+                        if leftovers.isEmpty { Text("No leftover files found.").foregroundStyle(.secondary) }
                     }
-                    if leftovers.isEmpty { Text("No leftover files found.").foregroundStyle(.secondary) }
-                    HStack {
-                        if let message { Text(message).foregroundStyle(.secondary) }
-                        Spacer()
-                        Button("Move to Trash") { uninstall() }.buttonStyle(.glassProminent).tint(.red)
-                    }
-                    Text("Everything goes to the Trash, so you can put it back. Quit the app first.").font(.caption).foregroundStyle(.secondary)
+                    .scrollContentBackground(.hidden)
                 }
+                .padding(16)
+            } else {
+                EmptyStage(title: "Drop an App Here", symbol: "trash") { Button("Choose…", action: choose) }
             }
+        } controls: {
+            ChosenItem(url: app, prompt: "No app chosen", choose: choose)
+            if let message { Text(message).foregroundStyle(.secondary) }
+            Text("Everything goes to the Trash, so you can put it back. Quit the app first.").font(.caption).foregroundStyle(.secondary)
+        } actions: {
+            Button("Move to Trash") { uninstall() }.buttonStyle(.glassProminent).tint(.red).disabled(app == nil)
         }
         .onAppear { if app == nil { app = files.first { $0.pathExtension == "app" } } }
         .task(id: app) {
@@ -444,6 +447,10 @@ struct UninstallAppTool: View {
             // A different app may have been dropped while this one was being measured.
             if !Task.isCancelled { leftovers = found }
         }
+    }
+
+    private func choose() {
+        if let url = ChosenItem.panel([.applicationBundle], at: URL(fileURLWithPath: "/Applications")).first { app = url }
     }
 
     nonisolated static func findLeftovers(_ app: URL, library: URL? = nil,
@@ -501,6 +508,7 @@ struct UninstallAppTool: View {
             if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) == nil { failures += 1 }
         }
         leftovers.removeAll { !exists($0.url) }
+        SaveUndo.shared.forget()
         message = failures == 0 ? "Done. Everything is in the Trash." : "\(failures) items couldn't be moved (they may need admin rights)."
         if failures == 0 { self.app = nil }
     }
@@ -573,7 +581,7 @@ struct CleanKeyboardTool: View {
     @State private var timer: Timer?
 
     var body: some View {
-        VStack(spacing: 16) {
+        ToolLayout { PaneStage {
             AccessibilityNotice()
             GlassPanel {
                 HStack(spacing: 18) {
@@ -592,7 +600,7 @@ struct CleanKeyboardTool: View {
                     Button("Lock Keyboard") { lock() }.buttonStyle(.glassProminent).controlSize(.large).disabled(!Accessibility.isTrusted)
                 }
             }
-        }
+        } }
         .onDisappear { unlock() }
     }
 
@@ -654,7 +662,7 @@ struct MouseFixesTool: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(spacing: 16) {
+        ToolLayout { PaneStage {
             AccessibilityNotice()
             GlassPanel(title: "Scrolling") {
                 Toggle("Reverse scrolling for the mouse wheel only (trackpad stays natural)", isOn: $reverse)
@@ -670,7 +678,7 @@ struct MouseFixesTool: View {
                 Text("Takes effect after you log out and back in. Turn it off again to restore macOS's default curve.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }
+        } }
         .onChange(of: reverse) {
             UserDefaults.standard.set(reverse, forKey: "reverseMouseScroll")
             if reverse { if Accessibility.isTrusted { ScrollReverser.start() } else { Accessibility.prompt() } } else { ScrollReverser.stop() }
@@ -715,23 +723,26 @@ struct EjectDisksTool: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                if volumes.isEmpty { Text("No external drives or disk images are mounted.").foregroundStyle(.secondary) }
-                ForEach(volumes, id: \.self) { v in
-                    HStack {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: v.path)).resizable().frame(width: 24, height: 24)
-                        Text(FileManager.default.displayName(atPath: v.path))
-                        Spacer()
-                        Button("Eject") { eject([v]) }.buttonStyle(.glass)
+        ToolLayout {
+            PaneStage {
+                GlassPanel {
+                    if volumes.isEmpty { Text("No external drives or disk images are mounted.").foregroundStyle(.secondary) }
+                    ForEach(volumes, id: \.self) { v in
+                        HStack {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: v.path)).resizable().frame(width: 24, height: 24)
+                                .accessibilityHidden(true)
+                            Text(FileManager.default.displayName(atPath: v.path))
+                            Spacer()
+                            Button("Eject") { eject([v]) }.buttonStyle(.bordered)
+                        }
                     }
                 }
-            }
-            HStack {
-                if let message { Text(message).foregroundStyle(.secondary) }
-                Spacer()
-                Button("Refresh") { load() }.buttonStyle(.glass)
-                Button("Eject All") { eject(volumes) }.buttonStyle(.glassProminent).controlSize(.large).disabled(volumes.isEmpty)
+                HStack {
+                    if let message { Text(message).foregroundStyle(.secondary) }
+                    Spacer()
+                    Button("Refresh") { load() }.buttonStyle(.bordered).controlSize(.large)
+                    Button("Eject All") { eject(volumes) }.buttonStyle(.glassProminent).controlSize(.large).disabled(volumes.isEmpty)
+                }
             }
         }
         .onAppear(perform: load)
@@ -763,18 +774,13 @@ struct FixDamagedAppTool: View {
     @State var files: [URL]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            GlassPanel {
-                Label("Only do this for apps you trust", systemImage: "exclamationmark.shield").font(.headline)
-                Text("macOS calls downloaded, unsigned apps \"damaged\". This removes the download quarantine flag (`xattr -dr com.apple.quarantine`) so the app opens. It turns off Gatekeeper's check for that one app.")
-                    .foregroundStyle(.secondary)
-            }
-            FileBatchView(accepted: [.applicationBundle], actionTitle: "Remove Quarantine", files: $files) { url in
-                do { try await Shell.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", url.path]) }
-                catch { try await Shell.runAsAdmin("/usr/bin/xattr -dr com.apple.quarantine \(Shell.quote(url.path))") }
-                return url
-            }
+        FileBatchView(accepted: [.applicationBundle], actionTitle: "Remove Quarantine", files: $files) { url in
+            do { try await Shell.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", url.path]) }
+            catch { try await Shell.runAsAdmin("/usr/bin/xattr -dr com.apple.quarantine \(Shell.quote(url.path))") }
+            return url
         }
+        .note("Only do this for apps you trust. macOS calls downloaded, unsigned apps \"damaged\". This removes the download quarantine flag (`xattr -dr com.apple.quarantine`) so the app opens. It turns off Gatekeeper's check for that one app.",
+              symbol: "exclamationmark.shield")
     }
 }
 
@@ -791,17 +797,14 @@ struct ResetPermissionsTool: View {
     @AppStorage("ResetPermissionsTool.service") private var service = "All"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Makes the app ask for permission again next time, which fixes most \"I allowed it but it still doesn't work\" problems.")
-                .foregroundStyle(.secondary)
-            FileBatchView(accepted: [.applicationBundle], actionTitle: "Reset", files: $files) {
-                Picker("Permission", selection: $service) { ForEach(Self.services, id: \.1) { Text($0.0).tag($0.1) } }
-            } process: { [service] url in
-                guard let id = Bundle(url: url)?.bundleIdentifier else { throw ToolError("Couldn't read the app's identifier.") }
-                try await Shell.run("/usr/bin/tccutil", ["reset", service, id])
-                return url
-            }
+        FileBatchView(accepted: [.applicationBundle], actionTitle: "Reset", files: $files) {
+            Picker("Permission", selection: $service) { ForEach(Self.services, id: \.1) { Text($0.0).tag($0.1) } }
+        } process: { [service] url in
+            guard let id = Bundle(url: url)?.bundleIdentifier else { throw ToolError("Couldn't read the app's identifier.") }
+            try await Shell.run("/usr/bin/tccutil", ["reset", service, id])
+            return url
         }
+        .note("Makes the app ask for permission again next time, which fixes most \"I allowed it but it still doesn't work\" problems.")
     }
 }
 
@@ -833,7 +836,7 @@ struct HiddenSettingsTool: View {
     @State private var screenshotFolder: String = ""
 
     var body: some View {
-        VStack(spacing: 16) {
+        ToolLayout { PaneStage {
             GlassPanel {
                 ForEach(Self.settings) { s in
                     Toggle(s.title, isOn: Binding(get: { state[s.id] ?? false }, set: { v in state[s.id] = v; Task { await apply(s, v) } }))
@@ -845,11 +848,11 @@ struct HiddenSettingsTool: View {
                 HStack {
                     Text(screenshotFolder.isEmpty ? "Desktop (default)" : screenshotFolder).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Change…") { Task { await chooseScreenshotFolder() } }.buttonStyle(.glass)
-                    Button("Reset") { Task { await resetScreenshotFolder() } }.buttonStyle(.glass)
+                    Button("Change…") { Task { await chooseScreenshotFolder() } }.buttonStyle(.bordered)
+                    Button("Reset") { Task { await resetScreenshotFolder() } }.buttonStyle(.bordered)
                 }
             }
-        }
+        } }
         .task { await load() }
     }
 
@@ -898,7 +901,7 @@ struct DisplayControlTool: View {
 
     var body: some View {
         Requires(tool: "m1ddc") {
-            VStack(spacing: 16) {
+            ToolLayout { PaneStage {
                 if displays.isEmpty {
                     GlassPanel {
                         Text(error ?? "Looking for external displays…").foregroundStyle(.secondary)
@@ -911,18 +914,20 @@ struct DisplayControlTool: View {
                         HStack {
                             Image(systemName: "sun.min")
                             Slider(value: $d.brightness, in: 0...100, step: 1) { editing in if !editing { set(d.id, "luminance", d.brightness) } }
+                                .accessibilityLabel("\(d.name) brightness")
                             Image(systemName: "sun.max")
                             Text("\(Int(d.brightness))%").monospacedDigit().frame(width: 44)
                         }
                         HStack {
                             Image(systemName: "speaker")
                             Slider(value: $d.volume, in: 0...100, step: 1) { editing in if !editing { set(d.id, "volume", d.volume) } }
+                                .accessibilityLabel("\(d.name) volume")
                             Image(systemName: "speaker.wave.3")
                             Text("\(Int(d.volume))%").monospacedDigit().frame(width: 44)
                         }
                     }
                 }
-            }
+            } }
             .task { await load() }
         }
     }

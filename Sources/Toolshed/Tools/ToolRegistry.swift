@@ -12,7 +12,7 @@ enum ToolRegistry {
         "remove-metadata": { AnyView(RemoveMetadataTool(files: $0)) },
         "remove-background": { AnyView(RemoveBackgroundTool(files: $0)) },
         "blur-faces": { AnyView(BlurFacesTool(files: $0)) },
-        "color-picker": { _ in AnyView(ColorPickerTool()) },
+        "color-picker": { AnyView(ColorPickerTool(files: $0)) },
         "crop-images": { AnyView(CropImagesTool(files: $0)) },
         "watermark": { AnyView(WatermarkTool(files: $0)) },
         "beautify-screenshot": { AnyView(BeautifyScreenshotTool(files: $0)) },
@@ -119,5 +119,4 @@ enum ToolRegistry {
 
     static func view(for id: String, files: [URL]) -> AnyView? { builders[id].map { $0(files) } }
     static func isBuilt(_ id: String) -> Bool { builders[id] != nil }
-
 }

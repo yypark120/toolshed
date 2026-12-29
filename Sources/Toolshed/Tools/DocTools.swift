@@ -8,6 +8,9 @@ import UniformTypeIdentifiers
 // MARK: - PDF viewer shared by Fill Forms and Sign
 
 final class ClickablePDFView: PDFView {
+    // PDFView claims file drags for itself, which would keep them from the page's drop target.
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
+
     var onClick: ((PDFPage, CGPoint) -> Void)?
     override func mouseDown(with event: NSEvent) {
         if let onClick {
@@ -40,31 +43,45 @@ struct PDFKitView: NSViewRepresentable {
     }
 }
 
-/// A single-PDF picker header used by the interactive PDF tools.
+/// The chosen PDF, in the inspector of the interactive PDF tools.
 struct PDFPickerHeader: View {
     @Binding var url: URL?
     var body: some View {
-        GlassPanel {
-            HStack {
-                Image(systemName: "doc.richtext").font(.title2).foregroundStyle(.secondary)
-                Text(url?.lastPathComponent ?? "Drop a PDF here").font(.headline).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button("Choose…") {
-                    let panel = NSOpenPanel()
-                    panel.allowedContentTypes = [.pdf]
-                    if panel.runModal() == .OK { url = panel.url }
-                }.buttonStyle(.glass)
-            }
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            if let pdf = urls.first(where: { $0.pathExtension.lowercased() == "pdf" }) { url = pdf }
-            return true
-        }
+        ChosenItem(url: url, prompt: "No PDF chosen") { Self.choose(&url) }
+    }
+
+    static func choose(_ url: inout URL?) {
+        if let picked = ChosenItem.panel([.pdf]).first { url = picked }
+    }
+
+    static func pdf(in urls: [URL]) -> URL? { urls.first { $0.pathExtension.lowercased() == "pdf" } }
+
+    /// The PDF a drop should open. Edits live only in the open document, so replacing one asks first,
+    /// and dragging a page's own file back onto it does nothing.
+    static func dropped(_ urls: [URL], over current: URL?, saved: URL?) -> URL? {
+        guard let pdf = pdf(in: urls), pdf.path != current?.path, pdf.path != saved?.path else { return nil }
+        guard current != nil else { return pdf }
+        let alert = NSAlert()
+        alert.messageText = "Open “\(pdf.lastPathComponent)” instead?"
+        alert.informativeText = "Changes you haven't saved to the current PDF will be lost."
+        alert.addButton(withTitle: "Open")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? pdf : nil
     }
 }
 
-func revealAfterSaving(_ action: () throws -> URL) -> String? {
-    do { NSWorkspace.shared.activateFileViewerSelecting([try action()]); return nil }
+/// What those tools show before a PDF is chosen.
+struct PDFDropStage: View {
+    @Binding var url: URL?
+    var body: some View {
+        EmptyStage(title: "Drop a PDF Here", symbol: "doc.richtext") { Button("Choose…") { PDFPickerHeader.choose(&url) } }
+    }
+}
+
+/// Runs a save, keeping the file it made for the tool to show. Returns the error, if any.
+@MainActor func keepResult(in saved: inout URL?, of action: () throws -> URL) -> String? {
+    let started = Date()
+    do { saved = try action(); SaveUndo.shared.record([saved].compactMap { $0 }, since: started); return nil }
     catch { return error.localizedDescription }
 }
 
@@ -75,34 +92,38 @@ struct FillFormsTool: View {
     @State private var url: URL?
     @State private var doc: PDFDocument?
     @State private var message: String?
+    @State private var saved: URL?
 
     var body: some View {
-        VStack(spacing: 16) {
-            PDFPickerHeader(url: $url)
+        ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
             if let doc {
-                GlassPanel {
-                    PDFKitView(document: doc).frame(minHeight: 520).clipShape(.rect(cornerRadius: 12))
-                    HStack {
-                        Text("Click a field to type. Checkboxes and menus work too.").font(.caption).foregroundStyle(.secondary)
-                        if let message { Text(message).foregroundStyle(.red) }
-                        Spacer()
-                        Button("Save Copy") { save(flatten: false) }.buttonStyle(.glass)
-                        Button("Save Flattened") { save(flatten: true) }.buttonStyle(.glassProminent)
-                            .help("Bakes the answers into the page so they can't be edited")
-                    }
+                VStack(spacing: 8) {
+                    SavedResult(url: $saved, originals: url?.deletingLastPathComponent(), preview: false)
+                    PDFKitView(document: doc).clipShape(.rect(cornerRadius: 12))
                 }
+                .padding(16)
+            } else {
+                PDFDropStage(url: $url)
             }
+        } controls: {
+            PDFPickerHeader(url: $url)
+            Text("Click a field to type. Checkboxes and menus work too.").font(.caption).foregroundStyle(.secondary)
+            if let message { Text(message).foregroundStyle(.red) }
+        } actions: {
+            Button("Save Flattened") { save(flatten: true) }.buttonStyle(.glassProminent).disabled(doc == nil)
+                .help("Bakes the answers into the page so they can't be edited")
+            Button("Save Copy") { save(flatten: false) }.disabled(doc == nil)
         }
         .onAppear { if url == nil { url = files.first } }
-        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) } }
+        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; saved = nil; message = nil }
     }
 
     private func save(flatten: Bool) {
         guard let doc, let url else { return }
         NSApp.keyWindow?.makeFirstResponder(nil)   // commit the field being edited
         Task {
-            guard let choice = await SaveLocation.choose(for: [url]) else { return }
-            message = revealAfterSaving {
+            let choice = SaveLocation.defaultChoice
+            message = keepResult(in: &saved) {
                 let out = OutputPath.beside(url, suffix: flatten ? " flattened" : " filled")
                 if flatten { try Self.flatten(doc, source: url, to: out) }
                 else { try PDFFile.save(doc, to: out) }
@@ -164,86 +185,86 @@ struct SignPDFTool: View {
     @State private var strokes: [[CGPoint]] = []
     @State private var signature: CGImage? = SignPDFTool.loadSaved()
     @State private var placing = false
+    @State private var padSize = CGSize(width: 260, height: 110)
     @AppStorage("SignPDFTool.mode") private var mode = SignatureMode.draw
     @AppStorage("SignPDFTool.name") private var typedName = NSFullUserName()
     @AppStorage("SignPDFTool.style") private var style = SignatureStyle.snell
     @AppStorage("SignPDFTool.width") private var width = 180.0
     @State private var placed: [(PDFPage, PDFAnnotation)] = []
     @State private var message: String?
+    @State private var saved: URL?
 
     var body: some View {
-        VStack(spacing: 16) {
-            PDFPickerHeader(url: $url)
-            GlassPanel(title: "Your signature") {
-                Picker("Signature", selection: $mode) {
-                    Text("Draw").tag(SignatureMode.draw)
-                    Text("Type Your Name").tag(SignatureMode.type)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 260)
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if mode == .draw {
-                            SignaturePad(strokes: $strokes).frame(width: 360, height: 130)
-                        } else {
-                            TextField("Your full name", text: $typedName)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 360)
-                            HStack(spacing: 8) {
-                                ForEach(SignatureStyle.allCases) { option in
-                                    Button { style = option } label: {
-                                        TypedSignature(name: typedName.isEmpty ? "Signature" : typedName, style: option)
-                                            .frame(width: 84, height: 40)
-                                            .background(.white.opacity(0.9), in: .rect(cornerRadius: 8))
-                                            .overlay {
-                                                RoundedRectangle(cornerRadius: 8)
-                                                    .strokeBorder(style == option ? Color.accentColor : .clear, lineWidth: 2)
-                                            }
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help(option.title)
-                                }
-                            }
-                            TypedSignature(name: typedName, style: style)
-                                .padding(.horizontal, 20)
-                                .frame(width: 360, height: 100)
-                                .background(.white.opacity(0.9), in: .rect(cornerRadius: 12))
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button("Use This Signature") { mode == .draw ? useDrawn() : useTyped() }
-                            .buttonStyle(.glassProminent)
-                            .disabled(mode == .draw ? strokes.isEmpty : typedName.trimmingCharacters(in: .whitespaces).isEmpty)
-                        if mode == .draw { Button("Clear") { strokes = [] }.buttonStyle(.glass) }
-                        if let signature {
-                            Image(decorative: signature, scale: 3).resizable().scaledToFit().frame(height: 44)
-                            Text("Saved on this Mac for next time.").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
+        ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
             if let doc {
-                GlassPanel {
-                    HStack {
-                        Toggle("Click the page to place signature", isOn: $placing).toggleStyle(.button).disabled(signature == nil)
-                        Slider(value: $width, in: 80...320) { Text("Size") }.frame(width: 200)
-                        Button("Undo") { undo() }.buttonStyle(.glass).disabled(placed.isEmpty)
-                        Spacer()
-                        if let message { Text(message).foregroundStyle(.red) }
-                        Button("Save Signed PDF") { save() }.buttonStyle(.glassProminent).disabled(placed.isEmpty)
+                VStack(spacing: 8) {
+                    SavedResult(url: $saved, originals: url?.deletingLastPathComponent(), preview: false)
+                    PDFKitView(document: doc, onClick: placing ? place : nil).clipShape(.rect(cornerRadius: 12))
+                }
+                .padding(16)
+            } else {
+                PDFDropStage(url: $url)
+            }
+        } controls: {
+            PDFPickerHeader(url: $url)
+            Divider()
+            Text("Your signature").font(.headline)
+            Picker("Signature", selection: $mode) {
+                Text("Draw").tag(SignatureMode.draw)
+                Text("Type Your Name").tag(SignatureMode.type)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if mode == .draw {
+                SignaturePad(strokes: $strokes).frame(height: 110)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { padSize = $0 }
+            } else {
+                TextField("Your full name", text: $typedName).textFieldStyle(.roundedBorder)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
+                    ForEach(SignatureStyle.allCases) { option in
+                        Button { style = option } label: {
+                            TypedSignature(name: typedName.isEmpty ? "Signature" : typedName, style: option)
+                                .frame(height: 40)
+                                .background(.white.opacity(0.9), in: .rect(cornerRadius: 8))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .strokeBorder(style == option ? Color.accentColor : .clear, lineWidth: 2)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .help(option.title)
+                        .accessibilityLabel(option.title)
+                        .accessibilityAddTraits(style == option ? .isSelected : [])
                     }
-                    PDFKitView(document: doc, onClick: placing ? place : nil)
-                        .frame(minHeight: 520).clipShape(.rect(cornerRadius: 12))
                 }
             }
+            HStack {
+                Button("Use This Signature") { mode == .draw ? useDrawn() : useTyped() }
+                    .disabled(mode == .draw ? strokes.isEmpty : typedName.trimmingCharacters(in: .whitespaces).isEmpty)
+                if mode == .draw { Button("Clear") { strokes = [] } }
+            }
+            if let signature {
+                Image(decorative: signature, scale: 3).resizable().scaledToFit().frame(maxHeight: 44)
+                    .padding(6).background(.white.opacity(0.9), in: .rect(cornerRadius: 8))
+                Text("Saved on this Mac for next time.").font(.caption).foregroundStyle(.secondary)
+            }
+            Divider()
+            Toggle("Click the page to place signature", isOn: $placing).disabled(signature == nil || doc == nil)
+            Text("Size")
+            Slider(value: $width, in: 80...320) { Text("Size") }.labelsHidden()
+            Button("Undo Placement") { undo() }.disabled(placed.isEmpty)
+            if let message { Text(message).foregroundStyle(.red) }
+        } actions: {
+            Button("Save Signed PDF") { save() }.buttonStyle(.glassProminent).disabled(placed.isEmpty)
         }
         .onAppear { if url == nil { url = files.first } }
-        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; placed = [] }
+        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; placed = []; saved = nil; message = nil }
     }
 
     private func useDrawn() {
-        adopt(ImageRenderer(content: SignatureStrokes(strokes: strokes).frame(width: 360, height: 130)))
+        let points = strokes.flatMap { $0 }
+        let width = max(padSize.width, (points.map(\.x).max() ?? 0) + 4), height = max(padSize.height, (points.map(\.y).max() ?? 0) + 4)
+        adopt(ImageRenderer(content: SignatureStrokes(strokes: strokes).frame(width: width, height: height)))
     }
 
     private func useTyped() {
@@ -266,6 +287,7 @@ struct SignPDFTool: View {
                                               bounds: CGRect(x: point.x - width / 2, y: point.y - h / 2, width: width, height: h))
         page.addAnnotation(annotation)
         placed.append((page, annotation))
+        SaveUndo.shared.forget()
     }
 
     private func undo() {
@@ -276,8 +298,8 @@ struct SignPDFTool: View {
     private func save() {
         guard let doc, let url else { return }
         Task {
-            guard let choice = await SaveLocation.choose(for: [url]) else { return }
-            message = revealAfterSaving {
+            let choice = SaveLocation.defaultChoice
+            message = keepResult(in: &saved) {
                 try SaveLocation.move(try Self.sign(doc, to: OutputPath.beside(url, suffix: " signed")), to: choice)
             }
         }
@@ -382,9 +404,14 @@ struct SignaturePad: View {
         SignatureStrokes(strokes: strokes)
             .background(.white.opacity(0.9), in: .rect(cornerRadius: 12))
             .overlay(alignment: .bottomLeading) {
-                Rectangle().fill(.secondary.opacity(0.4)).frame(height: 1).padding(.horizontal, 20).padding(.bottom, 30)
+                Rectangle().fill(Color(white: 0.75)).frame(height: 1).padding(.horizontal, 20).padding(.bottom, 30)
             }
-            .overlay { if strokes.isEmpty { Text("Sign here with your mouse or trackpad").foregroundStyle(.gray) } }
+            .overlay {
+                if strokes.isEmpty {
+                    Text("Sign here with your mouse or trackpad").foregroundStyle(Color(white: 0.4))
+                        .multilineTextAlignment(.center).padding(.horizontal, 8).allowsHitTesting(false)
+                }
+            }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
                     if v.translation == .zero || strokes.isEmpty { strokes.append([v.location]) }
@@ -417,41 +444,49 @@ struct OrganizePDFTool: View {
     @State private var items: [Item] = []
     @State private var document: PDFDocument? // pages hold their document only weakly
     @State private var message: String?
+    @State private var saved: URL?
 
     var body: some View {
-        VStack(spacing: 16) {
-            PDFPickerHeader(url: $url)
-            if !items.isEmpty {
-                GlassPanel {
-                    HStack {
-                        Text("\(items.count) pages · drag to reorder").font(.headline)
-                        Spacer()
-                        if let message { Text(message).foregroundStyle(.red) }
-                        Button("Save Copy") { save() }.buttonStyle(.glassProminent)
-                    }
+        ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
+            if items.isEmpty {
+                PDFDropStage(url: $url)
+            } else {
+                VStack(spacing: 8) {
+                    SavedResult(url: $saved, originals: url?.deletingLastPathComponent(), preview: false)
                     List {
                         ForEach($items) { $item in
-                            HStack(spacing: 14) {
+                            HStack(spacing: 8) {
                                 Image(nsImage: item.page.thumbnail(of: CGSize(width: 90, height: 120), for: .cropBox))
                                     .rotationEffect(.degrees(Double(item.rotation)))
-                                    .frame(width: 120, height: 120)
-                                Text("Page \(index(of: item) + 1)").monospacedDigit()
+                                    .frame(width: 90, height: 120)
+                                    .accessibilityHidden(true)
+                                Text("Page \(index(of: item) + 1)").monospacedDigit().fixedSize()
                                 Spacer()
                                 Button { item.rotation = (item.rotation + 270) % 360 } label: { Image(systemName: "rotate.left") }
+                                    .accessibilityLabel("Rotate left")
                                 Button { item.rotation = (item.rotation + 90) % 360 } label: { Image(systemName: "rotate.right") }
+                                    .accessibilityLabel("Rotate right")
                                 Button(role: .destructive) { items.removeAll { $0.id == item.id } } label: { Image(systemName: "trash") }
+                                    .accessibilityLabel("Remove page")
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
                         }
                         .onMove { items.move(fromOffsets: $0, toOffset: $1) }
                     }
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 480)
                 }
+                .padding(16)
             }
+        } controls: {
+            PDFPickerHeader(url: $url)
+            if !items.isEmpty { Text("\(items.count) page\(items.count == 1 ? "" : "s") · drag to reorder").foregroundStyle(.secondary) }
+            if let message { Text(message).foregroundStyle(.red) }
+        } actions: {
+            Button("Save Copy") { save() }.buttonStyle(.glassProminent).disabled(items.isEmpty)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {
+            saved = nil; message = nil
             guard let url, let doc = PDFDocument(url: url) else { items = []; document = nil; return }
             document = doc
             items = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map { Item(page: $0) }
@@ -463,8 +498,8 @@ struct OrganizePDFTool: View {
     private func save() {
         guard let url else { return }
         Task {
-        guard let choice = await SaveLocation.choose(for: [url]) else { return }
-        message = revealAfterSaving {
+        let choice = SaveLocation.defaultChoice
+        message = keepResult(in: &saved) {
             let dest = OutputPath.beside(url, suffix: " organized")
             let docs = document.map { [$0] } ?? []
             try PDFFile.write(items.map(\.page), turning: items.map(\.rotation), of: docs, to: dest)
@@ -485,7 +520,7 @@ struct CropPDFTool: View {
 
     var body: some View {
         FileBatchView(accepted: [.pdf], actionTitle: "Crop", files: $files) {
-            Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+            Picker("Mode", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.labelsHidden().pickerStyle(.segmented)
             if mode == .auto {
                 Slider(value: $padding, in: 0...72) { Text("Keep \(Int(padding)) pt around the content") }
             } else {
@@ -554,13 +589,10 @@ struct OCRPDFTool: View {
     @State var files: [URL]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Adds an invisible text layer to scanned pages so you can search, select and copy. Pages that already have text are left as they are.")
-                .foregroundStyle(.secondary)
-            FileBatchView(accepted: [.pdf], actionTitle: "Make Searchable", files: $files) { url in
-                try await offMain { try Self.makeSearchable(url) }
-            }
+        FileBatchView(accepted: [.pdf], actionTitle: "Make Searchable", files: $files) { url in
+            try await offMain { try Self.makeSearchable(url) }
         }
+        .note("Adds an invisible text layer to scanned pages so you can search, select and copy. Pages that already have text are left as they are.")
     }
 
     /// The page is redrawn with CoreGraphics to add the text, so links, bookmarks and crop are written
@@ -573,6 +605,8 @@ struct OCRPDFTool: View {
         let needsText = pages.map { ($0.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count <= 20 }
         if !needsText.contains(true) { // nothing to add, so keep the file exactly as it is
             try FileManager.default.copyItem(at: url, to: out)
+            // A copy keeps the original's creation date, which undo would take for a file it didn't make.
+            try? FileManager.default.setAttributes([.creationDate: Date()], ofItemAtPath: out.path)
             return out
         }
         // Page space → the upright page that gets written. Unrotated pages keep their own coordinates.
@@ -652,24 +686,28 @@ struct CompressPDFTool: View {
     @State var files: [URL]
     @AppStorage("CompressPDFTool.level") private var level: Level = .balanced
 
+    nonisolated static func compress(_ url: URL, level: Level) async throws -> URL {
+        guard let gs = Brew.path("gs") else { throw ToolError("Ghostscript isn't installed: brew install ghostscript") }
+        let out = OutputPath.beside(url, suffix: " compressed")
+        try await Shell.run(gs, ["-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.6", "-dPDFSETTINGS=\(level.setting)",
+                                 "-dNOPAUSE", "-dBATCH", "-dQUIET", "-dDetectDuplicateImages=true",
+                                 "-sOutputFile=\(out.path.replacingOccurrences(of: "%", with: "%%"))", url.path])
+        if FileSize.bytes(out) >= FileSize.bytes(url) {
+            try? FileManager.default.removeItem(at: out)
+            throw ToolError("Already as small as it gets: compressing made it bigger, so nothing was saved.")
+        }
+        return out
+    }
+
     var body: some View {
         Requires(tool: "gs", package: "ghostscript") {
             FileBatchView(accepted: [.pdf], actionTitle: "Compress", files: $files) {
                 Picker("Level", selection: $level) { ForEach(Level.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                 Text("Biggest gains on scans and photo-heavy PDFs. Text-only PDFs are usually already small.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [level] url in
-                guard let gs = Brew.path("gs") else { throw ToolError("Ghostscript missing.") }
-                let out = OutputPath.beside(url, suffix: " compressed")
-                try await Shell.run(gs, ["-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.6", "-dPDFSETTINGS=\(level.setting)",
-                                         "-dNOPAUSE", "-dBATCH", "-dQUIET", "-dDetectDuplicateImages=true",
-                                         "-sOutputFile=\(out.path)", url.path])
-                if FileSize.bytes(out) >= FileSize.bytes(url) {
-                    try? FileManager.default.removeItem(at: out)
-                    throw ToolError("Already as small as it gets: compressing made it bigger, so nothing was saved.")
-                }
-                return out
+                try await Self.compress(url, level: level)
             }
         }
     }
@@ -937,25 +975,30 @@ struct WebPageToPDFTool: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel(title: "Web page") {
-                TextField("https://example.com/article", text: $link).textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await run() } }
-                Toggle("Split into Letter-size pages (off = one long page)", isOn: $paginate)
-                Text("Pages behind a login won't render, since this browser isn't signed in.")
-                    .font(.caption).foregroundStyle(.secondary)
+        ToolLayout {
+            if saved != nil {
+                PaneStage { SavedResult(url: $saved) }
+            } else if running {
+                ProgressView("Making the PDF…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                EmptyStage(title: "Save a Web Page as PDF", symbol: "globe",
+                           message: "Type the page's address, then press Save as PDF.")
             }
-            HStack {
-                if let error { Text(error).foregroundStyle(.red) }
-                if let saved {
-                    Label(saved.lastPathComponent, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) }.buttonStyle(.glass)
-                }
-                Spacer()
-                if running { ProgressView().controlSize(.small) }
-                Button("Save as PDF") { Task { await run() } }.buttonStyle(.glassProminent).controlSize(.large)
-                    .disabled(running || link.isEmpty)
-            }
+        } controls: {
+            TextField("https://example.com/article", text: $link).textFieldStyle(.roundedBorder)
+                .onSubmit { Task { await run() } }
+                .accessibilityLabel("Web page address")
+            Toggle("Split into Letter-size pages (off = one long page)", isOn: $paginate)
+            Text("Pages behind a login won't render, since this browser isn't signed in.")
+                .font(.caption).foregroundStyle(.secondary)
+            if let error { Text(error).foregroundStyle(.red) }
+        } actions: {
+            Button("Save as PDF") { Task { await run() } }.buttonStyle(.glassProminent)
+                .disabled(running || link.isEmpty)
+        }
+        .onAppear {
+            // Only fills the field: a shared link is fetched when you press the button.
+            if !Handoff.link.isEmpty { link = Handoff.link; Handoff.link = "" }
         }
     }
 
@@ -966,7 +1009,7 @@ struct WebPageToPDFTool: View {
         guard let url = URL(string: text) else { error = "That isn't a valid link."; return }
         running = true
         defer { running = false }
-        guard let choice = await SaveLocation.choose(for: [], home: SaveLocation.downloads) else { return }
+        let choice = SaveLocation.defaultChoice
         error = nil; saved = nil
         do {
             let (data, title) = try await WebPDFRenderer().render(url: url, paginate: paginate)
@@ -975,6 +1018,7 @@ struct WebPageToPDFTool: View {
                                        in: SaveLocation.folder(for: choice, home: SaveLocation.downloads), ext: "pdf")
             try data.write(to: out)
             saved = out
+            SaveUndo.shared.record([out])
         } catch { self.error = error.localizedDescription }
     }
 }
@@ -1152,35 +1196,36 @@ struct ScanDocumentTool: View {
     @State private var saved: URL?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack(alignment: .top, spacing: 16) {
-                    Image(systemName: "iphone.gen3.radiowaves.left.and.right").font(.system(size: 34)).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Scan with your iPhone or iPad").font(.headline)
-                        Text("Click **Scan**, choose **Scan Documents** under your device, then photograph the pages on your phone. Needs the same Apple Account, Wi-Fi and Bluetooth on both.")
-                            .foregroundStyle(.secondary)
+        ToolLayout {
+            if pages.isEmpty && saved == nil {
+                EmptyStage(title: "Scan With Your iPhone or iPad", symbol: "iphone.gen3.radiowaves.left.and.right",
+                           message: "Click Scan, choose Scan Documents under your device, then photograph the pages on your phone. Needs the same Apple Account, Wi-Fi and Bluetooth on both.")
+            } else {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        SavedResult(url: $saved)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+                            ForEach(Array(pages.enumerated()), id: \.offset) { i, img in
+                                Image(nsImage: img).resizable().scaledToFit().frame(height: 180).clipShape(.rect(cornerRadius: 8))
+                                    .accessibilityLabel("Page \(i + 1)")
+                            }
+                        }
                     }
-                    Spacer()
-                    ScanReceiver(receiver: receiver).frame(width: 1, height: 1)
-                    Button("Scan…") { receiver.showImportMenu() }.buttonStyle(.glassProminent).controlSize(.large)
+                    .padding(16)
                 }
             }
+        } controls: {
             if !pages.isEmpty {
-                GlassPanel(title: "\(pages.count) page\(pages.count == 1 ? "" : "s")") {
-                    ScrollView(.horizontal) {
-                        HStack { ForEach(Array(pages.enumerated()), id: \.offset) { _, img in
-                            Image(nsImage: img).resizable().scaledToFit().frame(height: 160).clipShape(.rect(cornerRadius: 8))
-                        } }
-                    }
-                    HStack {
-                        Button("Clear") { pages = []; saved = nil }.buttonStyle(.glass)
-                        Spacer()
-                        if let saved { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) }.buttonStyle(.glass) }
-                        Button("Save PDF") { save(searchable: false) }.buttonStyle(.glass)
-                        Button("Save Searchable PDF") { save(searchable: true) }.buttonStyle(.glassProminent)
-                    }
-                }
+                Text("\(pages.count) page\(pages.count == 1 ? "" : "s")").font(.headline)
+                Button("Clear Pages") { pages = []; saved = nil }
+            }
+        } actions: {
+            // The import menu opens from this view, which has to be in the window.
+            Button("Scan…") { receiver.showImportMenu() }.buttonStyle(.glassProminent)
+                .background { ScanReceiver(receiver: receiver).frame(width: 1, height: 1) }
+            if !pages.isEmpty {
+                Button("Save Searchable PDF") { save(searchable: true) }
+                Button("Save PDF") { save(searchable: false) }
             }
         }
         .onAppear { receiver.onImages = { pages += $0 } }
@@ -1189,7 +1234,7 @@ struct ScanDocumentTool: View {
     private func save(searchable: Bool) {
         Task {
             let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            guard let choice = await SaveLocation.choose(for: [], home: documents) else { return }
+            let choice = SaveLocation.defaultChoice
             write(searchable: searchable, in: SaveLocation.folder(for: choice, home: documents))
         }
     }
@@ -1205,6 +1250,6 @@ struct ScanDocumentTool: View {
             try? FileManager.default.moveItem(at: ocr, to: out)
         }
         saved = out
-        NSWorkspace.shared.activateFileViewerSelecting([out])
+        SaveUndo.shared.record([out])
     }
 }

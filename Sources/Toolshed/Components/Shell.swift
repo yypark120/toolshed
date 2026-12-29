@@ -147,6 +147,8 @@ struct Requires<Content: View>: View {
                 .padding(10)
                 .background(.background.opacity(0.5), in: .rect(cornerRadius: 10))
             }
+            .frame(maxWidth: 560)
+            .padding(24)
         }
     }
 }

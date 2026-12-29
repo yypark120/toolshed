@@ -30,11 +30,10 @@ struct CropImagesTool: View {
 
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Crop", files: $files) {
-            Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
+            Picker("Mode", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.labelsHidden()
                 .pickerStyle(.segmented).labelsHidden()
             if mode == .ratio {
                 Picker("Shape", selection: $ratio) { ForEach(Ratio.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented)
                 Picker("Keep", selection: $anchor) { ForEach(Anchor.allCases) { Text($0.rawValue).tag($0) } }
                 HStack {
                     Text("Width")
@@ -240,7 +239,7 @@ struct WatermarkTool: View {
 
     var body: some View {
         FileBatchView(accepted: [.image, .pdf], actionTitle: "Add Watermark", files: $files) {
-            Picker("", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text($0.rawValue) } }
+            Picker("Kind", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text($0.rawValue) } }.labelsHidden()
                 .pickerStyle(.segmented).labelsHidden().frame(width: 240)
             if kind == .text {
                 TextField("Watermark text", text: $text).textFieldStyle(.roundedBorder)
@@ -254,7 +253,7 @@ struct WatermarkTool: View {
                         let panel = NSOpenPanel()
                         panel.allowedContentTypes = [.image]
                         if panel.runModal() == .OK, let url = panel.url { logoPath = url.path }
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
                 Text("A PNG with a transparent background looks best.").font(.caption).foregroundStyle(.secondary)
             }

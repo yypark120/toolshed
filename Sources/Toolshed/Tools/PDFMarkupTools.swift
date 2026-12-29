@@ -35,7 +35,7 @@ struct PageNumbersTool: View {
         FileBatchView(accepted: [.pdf], actionTitle: "Add Page Numbers", files: $files) {
             Picker("Position", selection: $position) { ForEach(Position.allCases) { Text($0.rawValue).tag($0) } }
             Picker("Style", selection: $style) { ForEach(Style.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
             HStack {
                 Text("Start at")
                 TextField("1", value: $start, format: .number.grouping(.never)).textFieldStyle(.roundedBorder).frame(width: 60)
@@ -90,6 +90,9 @@ struct PageNumbersTool: View {
 
 /// Draws black boxes on pages by dragging.
 final class RedactPDFView: PDFView {
+    // PDFView claims file drags for itself, which would keep them from the page's drop target.
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
+
     var onBox: ((PDFPage, CGRect) -> Void)?
     var drawing = false
     private var start: (PDFPage, CGPoint)?
@@ -175,50 +178,54 @@ struct RedactPDFTool: View {
     @State private var presets: Set<Preset> = []
     @AppStorage("RedactPDFTool.searchable") private var keepSearchable = true
     @State private var message: String?
+    @State private var saved: URL?
     @State private var saving = false
 
     var body: some View {
-        VStack(spacing: 16) {
+        ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
+            if let doc {
+                VStack(spacing: 8) {
+                    SavedResult(url: $saved, originals: url?.deletingLastPathComponent(), preview: false)
+                    RedactPagesView(document: doc, drawing: drawing) { page, rect in add(Mark(page: doc.index(for: page), rect: rect)) }
+                        .clipShape(.rect(cornerRadius: 12))
+                }
+                .padding(16)
+            } else {
+                PDFDropStage(url: $url)
+            }
+        } controls: {
             PDFPickerHeader(url: $url)
             if doc != nil {
-                GlassPanel(title: "Find and black out") {
-                    HStack {
-                        TextField("Words or names, separated by commas", text: $terms).textFieldStyle(.roundedBorder)
-                        Button("Mark Matches") { markMatches() }.buttonStyle(.glass)
-                            .disabled(terms.trimmingCharacters(in: .whitespaces).isEmpty && presets.isEmpty)
-                    }
-                    HStack(spacing: 14) {
-                        ForEach(Preset.allCases) { p in
-                            Toggle(p.rawValue, isOn: Binding(get: { presets.contains(p) },
-                                                             set: { if $0 { presets.insert(p) } else { presets.remove(p) } }))
-                        }
-                    }
-                    if let message { Text(message).foregroundStyle(.secondary) }
+                Divider()
+                Text("Find and black out").font(.headline)
+                TextField("Words or names, separated by commas", text: $terms, axis: .vertical).lineLimit(1...3)
+                    .textFieldStyle(.roundedBorder)
+                ForEach(Preset.allCases) { p in
+                    Toggle(p.rawValue, isOn: Binding(get: { presets.contains(p) },
+                                                     set: { if $0 { presets.insert(p) } else { presets.remove(p) } }))
                 }
-            }
-            if let doc {
-                GlassPanel {
-                    HStack {
-                        Toggle("Drag on the page to draw a box", isOn: $drawing).toggleStyle(.button)
-                        Button("Undo") { undo() }.buttonStyle(.glass).disabled(marks.isEmpty)
-                        Button("Clear") { clear() }.buttonStyle(.glass).disabled(marks.isEmpty)
-                        Text("\(marks.count) box\(marks.count == 1 ? "" : "es")").foregroundStyle(.secondary).monospacedDigit()
-                        Spacer()
-                        Toggle("Keep the rest searchable", isOn: $keepSearchable)
-                        Button(saving ? "Saving…" : "Save Redacted PDF") { Task { await save() } }
-                            .buttonStyle(.glassProminent).disabled(marks.isEmpty || saving)
-                    }
-                    Text("Pages with boxes are rebuilt as images, so the hidden text is truly gone, not just covered. Other pages look the same. Bookmarks are removed, since they can repeat what you blacked out.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    RedactPagesView(document: doc, drawing: drawing) { page, rect in add(Mark(page: doc.index(for: page), rect: rect)) }
-                        .frame(minHeight: 560).clipShape(.rect(cornerRadius: 12))
+                Button("Mark Matches") { markMatches() }
+                    .disabled(terms.trimmingCharacters(in: .whitespaces).isEmpty && presets.isEmpty)
+                if let message { Text(message).foregroundStyle(.secondary) }
+                Divider()
+                Toggle("Drag on the page to draw a box", isOn: $drawing)
+                Text("\(marks.count) box\(marks.count == 1 ? "" : "es")").foregroundStyle(.secondary).monospacedDigit()
+                HStack {
+                    Button("Undo") { undo() }.disabled(marks.isEmpty)
+                    Button("Clear") { clear() }.disabled(marks.isEmpty)
                 }
+                Toggle("Keep the rest searchable", isOn: $keepSearchable)
+                Text("Pages with boxes are rebuilt as images, so the hidden text is truly gone, not just covered. Other pages look the same. Bookmarks are removed, since they can repeat what you blacked out.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
+        } actions: {
+            Button(saving ? "Saving…" : "Save Redacted PDF") { Task { await save() } }
+                .buttonStyle(.glassProminent).disabled(marks.isEmpty || saving)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {
             doc = url.flatMap { PDFDocument(url: $0) }
-            marks = []; shown = []; message = nil
+            marks = []; shown = []; message = nil; saved = nil
         }
     }
 
@@ -234,6 +241,7 @@ struct RedactPDFTool: View {
         let box = Self.previewBox(mark.rect)
         page.addAnnotation(box)
         marks.append(mark); shown.append(box)
+        SaveUndo.shared.forget()
     }
 
     private func undo() {
@@ -256,13 +264,15 @@ struct RedactPDFTool: View {
     }
 
     private func save() async {
-        guard let url, let choice = await SaveLocation.choose(for: [url]) else { return }
+        guard let url else { return }
+        let choice = SaveLocation.defaultChoice
         saving = true; defer { saving = false }
         let marks = self.marks, searchable = keepSearchable
         do {
             let out = try SaveLocation.move(try await offMain { try Self.redact(url, marks: marks, keepSearchable: searchable) }, to: choice)
-            NSWorkspace.shared.activateFileViewerSelecting([out])
-            message = "Saved \(out.lastPathComponent)."
+            saved = out
+            SaveUndo.shared.record([out])
+            message = nil
         } catch { message = error.localizedDescription }
     }
 

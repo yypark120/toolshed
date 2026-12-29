@@ -2,7 +2,18 @@ import SwiftUI
 import CoreSpotlight
 import ToolshedCore
 
+/// The app, or with no UI: with `--mcp` an MCP server on stdin/stdout, and with `--cli` (what the
+/// `toolshed` command passes) a command line tool. Anything else is a normal launch.
 @main
+enum ToolshedMain {
+    @MainActor static func main() {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.first == "--cli" { CLI.run(Array(arguments.dropFirst())) }
+        else if arguments.contains("--mcp") { MCPServer.run() }
+        else { ToolshedApp.main() }
+    }
+}
+
 struct ToolshedApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel.shared
@@ -13,12 +24,16 @@ struct ToolshedApp: App {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 900, minHeight: 600)
-                // The window is real Liquid Glass: it refracts the desktop behind it.
-                .containerBackground(.clear, for: .window)
-                .background { WindowBackdrop() }
         }
         .defaultSize(width: 1180, height: 780)
         .commands {
+            // ⌘Z undoes typing where there is typing to undo, and otherwise the last save.
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") { AppDelegate.undo() }
+                    .keyboardShortcut("z", modifiers: .command)
+                Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+            }
             CommandGroup(after: .newItem) {
                 Button("Find a Tool…") { model.focusSearch() }
                     .keyboardShortcut("k", modifiers: .command)
@@ -52,12 +67,24 @@ struct ToolshedApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static func undo() {
+        let window = NSApp.keyWindow
+        let onMain = window?.identifier?.rawValue.hasPrefix("main") == true && window?.attachedSheet == nil
+        if onMain, !(window?.firstResponder is NSText), SaveUndo.shared.undo() { return }
+        NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A SwiftPM executable isn't launched as a regular app until we ask for it.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         NSApp.servicesProvider = FinderServices()
         NotificationHandler.install()
+        QuickLookState.shared.install()
+        // Widgets and controls: replace whatever the last run left behind. A control that launched the
+        // app may already have turned Keep Awake on.
+        ControlState.publish(keepAwake: KeepAwake.shared.isOn)
+        AppModel.shared.publishRecentTools()
         // Background helpers that work while Toolshed is open.
         ClipboardHistory.shared.start()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }
@@ -65,6 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Trace card symbols ahead of time so scrolling never waits on Vision.
         SymbolOutline.prepare(AppModel.shared.catalog.tools.map(\.symbol), side: ToolArtCard.symbolSide)
         SelfTest.runIfRequested()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        ControlState.publish(keepAwake: false)
     }
 
     /// Keep running in the menu bar when the window closes.
@@ -88,14 +119,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///   toolshed://tool/<id>          opens that tool
     ///   toolshed://search?q=<text>    opens the home search with that text typed
     ///   toolshed://category/<name>    opens a category page (video, audio, images, …)
+    /// Files arrive the same way, from a drop on the Dock icon or Finder's "Open With".
     func application(_ application: NSApplication, open urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        if !files.isEmpty { Task { @MainActor in AppModel.shared.suggestTools(for: files) } }
         for url in urls where url.scheme?.lowercased() == "toolshed" {
             let target = url.host()?.lowercased() ?? ""
             let arg = url.pathComponents.dropFirst().first ?? ""
             Task { @MainActor in
                 let model = AppModel.shared
                 switch target {
-                case "tool": model.openTool(id: arg)
+                case "files": // from the Share menu, for types the app doesn't declare
+                    let paths = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                        .queryItems?.filter { $0.name == "path" }.compactMap(\.value) ?? []
+                    model.suggestTools(for: paths.map { URL(fileURLWithPath: $0) })
+                case "tool":
+                    let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                        .queryItems?.first { $0.name == "link" }?.value
+                    if let link { Handoff.link = link }
+                    model.openTool(id: arg)
                 case "search":
                     let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                         .queryItems?.first { $0.name == "q" }?.value ?? ""

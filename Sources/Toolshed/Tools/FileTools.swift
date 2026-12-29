@@ -2,31 +2,6 @@ import SwiftUI
 import CryptoKit
 import UniformTypeIdentifiers
 
-struct FolderPicker: View {
-    let title: String
-    @Binding var folder: URL?
-
-    var body: some View {
-        GlassPanel {
-            HStack {
-                Image(systemName: "folder").font(.title2).foregroundStyle(.secondary)
-                Text(folder?.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~") ?? title)
-                    .font(.headline).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button("Choose…") {
-                    let panel = NSOpenPanel()
-                    panel.canChooseDirectories = true; panel.canChooseFiles = false
-                    if panel.runModal() == .OK { folder = panel.url }
-                }.buttonStyle(.glass)
-            }
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            if let dir = urls.first(where: { $0.hasDirectoryPath }) { folder = dir }
-            return true
-        }
-    }
-}
-
 // MARK: - Batch rename
 
 struct BatchRenameTool: View {
@@ -43,39 +18,48 @@ struct BatchRenameTool: View {
 
     var body: some View {
         let plan = makePlan()
-        VStack(spacing: 16) {
             FileBatchView(accepted: [.item], actionTitle: "Rename", files: $files, movesInputs: true) {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                    GridRow { Text("Find"); TextField("text to find", text: $find); Text("Replace with"); TextField("", text: $replace) }
-                    GridRow { Text("Prefix"); TextField("", text: $prefix); Text("Suffix"); TextField("", text: $suffix) }
+                    GridRow { Text("Find"); TextField("text to find", text: $find) }
+                    GridRow { Text("Replace with"); TextField("", text: $replace) }
+                    GridRow { Text("Prefix"); TextField("", text: $prefix) }
+                    GridRow { Text("Suffix"); TextField("", text: $suffix) }
                 }.textFieldStyle(.roundedBorder)
                 Toggle("Replace names with numbered names", isOn: $numbering)
                 if numbering {
-                    HStack {
-                        TextField("Base name, e.g. Trip", text: $baseName).textFieldStyle(.roundedBorder).frame(width: 200)
+                    VStack(alignment: .leading) {
+                        TextField("Base name, e.g. Trip", text: $baseName).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
                         Stepper("Start at \(start)", value: $start, in: 0...100000)
                         Stepper("\(digits) digits", value: $digits, in: 1...6)
                     }
                 }
                 Picker("Case", selection: $caseStyle) { ForEach(["Keep", "lowercase", "UPPERCASE", "Title Case"], id: \.self) { Text($0) } }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
             } process: { url in
                 guard let target = plan.first(where: { $0.0 == url })?.1, target != url else { return url }
                 try Self.rename(url, to: target)
                 return target
             }
-            if !plan.isEmpty {
-                GlassPanel(title: "Preview") {
-                    ForEach(plan.prefix(12), id: \.0) { old, new in
+            .stage(key: "\(find)|\(replace)|\(prefix)|\(suffix)|\(numbering)|\(baseName)|\(self.start)|\(digits)|\(caseStyle)", plan.isEmpty ? nil : planList(plan))
+    }
+
+    private func planList(_ plan: [(URL, URL)]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Preview").font(.headline)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(plan, id: \.0) { old, new in
                         HStack {
-                            Text(old.lastPathComponent).foregroundStyle(.secondary).lineLimit(1)
-                            Image(systemName: "arrow.right").foregroundStyle(.tertiary)
-                            Text(new.lastPathComponent).lineLimit(1)
-                        }.font(.callout)
+                            Text(old.lastPathComponent).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Image(systemName: "arrow.right").foregroundStyle(.tertiary).accessibilityLabel("becomes")
+                            Text(new.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        }
                     }
-                    if plan.count > 12 { Text("…and \(plan.count - 12) more").foregroundStyle(.secondary) }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
             }
+            .background(.quinary, in: .rect(cornerRadius: 12))
         }
     }
 
@@ -122,27 +106,21 @@ struct FindDuplicatesTool: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            FolderPicker(title: "Choose a folder to scan (subfolders included)", folder: $folder)
-            HStack {
-                if scanning { ProgressView().controlSize(.small); Text("Checked \(scanned) files…").foregroundStyle(.secondary) }
-                if let message { Text(message).foregroundStyle(.secondary) }
-                Spacer()
-                Button("Find Duplicates") { Task { await scan() } }.buttonStyle(.glassProminent).controlSize(.large)
-                    .disabled(folder == nil || scanning)
-            }
-            if !groups.isEmpty {
-                let wasted = groups.reduce(Int64(0)) { $0 + $1.size * Int64($1.files.count - 1) }
-                GlassPanel {
-                    HStack {
-                        Text("\(groups.count) sets of duplicates · \(ByteCountFormatter.string(fromByteCount: wasted, countStyle: .file)) reclaimable")
-                            .font(.headline)
-                        Spacer()
-                        Button("Move Extras to Trash") { trashExtras() }.buttonStyle(.glassProminent)
-                            .help("Keeps the selected copy in each set and moves the rest to the Trash (recoverable)")
+        let wasted = groups.reduce(Int64(0)) { $0 + $1.size * Int64($1.files.count - 1) }
+        ToolLayout(onDrop: { if let dir = $0.first(where: \.hasDirectoryPath) { folder = dir } }) {
+            if groups.isEmpty {
+                if folder == nil {
+                    EmptyStage(title: "Drop a Folder Here", symbol: "doc.on.doc", message: "Subfolders are included.") {
+                        Button("Choose…", action: choose)
                     }
-                    Text("The selected file in each set is kept. Everything moves to the Trash, so you can put it back.")
-                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    EmptyStage(title: scanning ? "Checked \(scanned) Files…" : "Ready to Scan", symbol: "doc.on.doc",
+                               message: message)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("\(groups.count) sets of duplicates · \(ByteCountFormatter.string(fromByteCount: wasted, countStyle: .file)) reclaimable")
+                        .font(.headline)
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
                             ForEach(groups) { g in
@@ -151,24 +129,49 @@ struct FindDuplicatesTool: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                     ForEach(g.files, id: \.self) { f in
                                         HStack {
-                                            Image(systemName: keep[g.id] == f ? "largecircle.fill.circle" : "circle")
-                                                .foregroundStyle(keep[g.id] == f ? Color.accentColor : .secondary)
-                                            Text(f.path.replacingOccurrences(of: folder?.path ?? "", with: "…"))
-                                                .lineLimit(1).truncationMode(.middle)
-                                            Spacer()
+                                            // A button, so the copy to keep can be chosen from the keyboard too.
+                                            Button { keep[g.id] = f } label: {
+                                                HStack {
+                                                    Image(systemName: keep[g.id] == f ? "largecircle.fill.circle" : "circle")
+                                                        .foregroundStyle(keep[g.id] == f ? Color.accentColor : .secondary)
+                                                    Text(f.path.replacingOccurrences(of: folder?.path ?? "", with: "…"))
+                                                        .lineLimit(1).truncationMode(.middle)
+                                                    Spacer()
+                                                }
+                                                .contentShape(.rect)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityAddTraits(keep[g.id] == f ? .isSelected : [])
                                             Button { NSWorkspace.shared.activateFileViewerSelecting([f]) } label: { Image(systemName: "magnifyingglass") }
-                                                .buttonStyle(.borderless)
+                                                .buttonStyle(.borderless).help("Show in Finder").accessibilityLabel("Show in Finder")
                                         }
-                                        .contentShape(.rect).onTapGesture { keep[g.id] = f }
                                     }
                                 }
                                 Divider()
                             }
                         }
-                    }.frame(maxHeight: 460)
+                    }
                 }
+                .padding(16)
+            }
+        } controls: {
+            ChosenItem(url: folder, prompt: "No folder chosen", choose: choose)
+            if scanning { HStack { ProgressView().controlSize(.small); Text("Checked \(scanned) files…").foregroundStyle(.secondary) } }
+            if let message { Text(message).foregroundStyle(.secondary) }
+            Text("The selected file in each set is kept. Everything moves to the Trash, so you can put it back.")
+                .font(.caption).foregroundStyle(.secondary)
+        } actions: {
+            Button("Find Duplicates") { Task { await scan() } }.buttonStyle(.glassProminent)
+                .disabled(folder == nil || scanning)
+            if !groups.isEmpty {
+                Button("Move Extras to Trash") { trashExtras() }
+                    .help("Keeps the selected copy in each set and moves the rest to the Trash (recoverable)")
             }
         }
+    }
+
+    private func choose() {
+        if let picked = ChosenItem.panel(folders: true).first { folder = picked }
     }
 
     private func scan() async {
@@ -279,6 +282,7 @@ struct FindDuplicatesTool: View {
             }
         }
         groups = []
+        if moved > 0 { SaveUndo.shared.forget() }
         message = "Moved \(moved) files to the Trash."
     }
 }
@@ -294,14 +298,11 @@ struct ZipUnzipTool: View {
     static let archiveExts: Set<String> = ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "tbz", "txz", "cpio", "iso", "lzma", "zst"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Drop archives to extract them (zip, rar, 7z, tar.gz, iso…), or drop files and folders to zip them.")
-                .foregroundStyle(.secondary)
-            // Archives are extracted one by one, so each gets its own result; anything else is zipped together.
-            FileBatchView(accepted: [.item], mode: files.allSatisfy(Self.isArchive) ? .each : .combine,
-                          actionTitle: "Zip / Extract", files: $files,
-                          process: { try await Self.extract($0) }, combine: { try await Self.zip($0) })
-        }
+        // Archives are extracted one by one, so each gets its own result; anything else is zipped together.
+        FileBatchView(accepted: [.item], mode: files.allSatisfy(Self.isArchive) ? .each : .combine,
+                      actionTitle: "Zip / Extract", files: $files,
+                      process: { try await Self.extract($0) }, combine: { try await Self.zip($0) })
+        .note("Drop archives to extract them (zip, rar, 7z, tar.gz, iso…), or drop files and folders to zip them.")
     }
 
     static func isArchive(_ url: URL) -> Bool { archiveExts.contains(url.pathExtension.lowercased()) }
@@ -347,27 +348,31 @@ struct OrganizeDownloadsTool: View {
 
     var body: some View {
         let grouped = Dictionary(grouping: plan, by: \.1).sorted { $0.value.count > $1.value.count }
-        VStack(spacing: 16) {
-            FolderPicker(title: "Choose a folder", folder: $folder)
-            GlassPanel {
-                Picker("Sort into folders", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented)
-                Text("Only loose files at the top level are moved. Existing folders are left alone.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            if !plan.isEmpty {
-                GlassPanel(title: "\(plan.count) files → \(grouped.count) folders") {
-                    ForEach(grouped.prefix(12), id: \.key) { name, items in
-                        HStack { Image(systemName: "folder.fill").foregroundStyle(.blue); Text(name); Spacer(); Text("\(items.count)").foregroundStyle(.secondary) }
+        ToolLayout(onDrop: { if let dir = $0.first(where: \.hasDirectoryPath) { folder = dir } }) {
+            if plan.isEmpty {
+                EmptyStage(title: "Nothing to Organize", symbol: "folder", message: message ?? "Choose a folder with loose files in it.")
+            } else {
+                PaneStage {
+                    GlassPanel(title: "\(plan.count) files → \(grouped.count) folders") {
+                        ForEach(grouped, id: \.key) { name, items in
+                            HStack { Image(systemName: "folder.fill").foregroundStyle(.blue); Text(name); Spacer(); Text("\(items.count)").foregroundStyle(.secondary) }
+                        }
                     }
                 }
             }
-            HStack {
-                if let message { Text(message).foregroundStyle(.secondary) }
-                Spacer()
-                if !lastMoves.isEmpty { Button("Undo") { undo() }.buttonStyle(.glass) }
-                Button("Organize") { organize() }.buttonStyle(.glassProminent).controlSize(.large).disabled(plan.isEmpty)
+        } controls: {
+            ChosenItem(url: folder, prompt: "No folder chosen") {
+                if let picked = ChosenItem.panel(folders: true).first { folder = picked }
             }
+            Text("Sort into folders")
+            Picker("Sort into folders", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
+                .pickerStyle(.radioGroup).labelsHidden()
+            Text("Only loose files at the top level are moved. Existing folders are left alone.")
+                .font(.caption).foregroundStyle(.secondary)
+            if let message { Text(message).foregroundStyle(.secondary) }
+        } actions: {
+            Button("Organize") { organize() }.buttonStyle(.glassProminent).disabled(plan.isEmpty)
+            if !lastMoves.isEmpty { Button("Undo") { undo() } }
         }
         .task(id: "\(folder?.path ?? "")\(mode)") { plan = Self.makePlan(folder, mode: mode) }
     }

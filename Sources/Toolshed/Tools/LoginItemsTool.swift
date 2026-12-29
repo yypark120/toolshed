@@ -136,7 +136,7 @@ struct LoginItemsTool: View {
     @AppStorage("LoginItemsTool.showOff") private var showOff = true
 
     var body: some View {
-        VStack(spacing: 16) {
+        ToolLayout { PaneStage {
             GlassPanel {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
@@ -145,7 +145,7 @@ struct LoginItemsTool: View {
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Refresh") { Task { await load() } }.buttonStyle(.glass)
+                    Button("Refresh") { Task { await load() } }.buttonStyle(.bordered)
                 }
                 Toggle("Show items that are off", isOn: $showOff)
                 if let message { Text(message).foregroundStyle(.secondary) }
@@ -172,20 +172,20 @@ struct LoginItemsTool: View {
                         HStack {
                             Text(name)
                             Spacer()
-                            Button("Remove") { Task { await removeLoginApp(name) } }.buttonStyle(.glass)
+                            Button("Remove") { Task { await removeLoginApp(name) } }.buttonStyle(.bordered)
                         }
                     }
                 } else {
                     Text("macOS asks once for permission to read this list.").foregroundStyle(.secondary)
                 }
                 HStack {
-                    Button(loginApps == nil ? "Show Login Apps" : "Refresh") { Task { await loadLoginApps() } }.buttonStyle(.glass)
+                    Button(loginApps == nil ? "Show Login Apps" : "Refresh") { Task { await loadLoginApps() } }.buttonStyle(.bordered)
                     Button("Open Login Items Settings") {
                         SMAppService.openSystemSettingsLoginItems()
-                    }.buttonStyle(.glass)
+                    }.buttonStyle(.bordered)
                 }
             }
-        }
+        } }
         .task { await load() }
     }
 
@@ -193,6 +193,7 @@ struct LoginItemsTool: View {
         HStack(spacing: 10) {
             if let app = item.app {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
             } else {
                 Image(systemName: "gearshape.2").font(.title3).foregroundStyle(.secondary).frame(width: 28, height: 28)
             }
@@ -206,8 +207,8 @@ struct LoginItemsTool: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(item.disabled ? Color.secondary : item.pid != nil ? Color.green : Color.primary)
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.plist]) } label: { Image(systemName: "folder") }
-                .buttonStyle(.borderless).help("Show in Finder")
-            Toggle("", isOn: Binding(get: { !item.disabled }, set: { on in Task { await set(item, on) } }))
+                .buttonStyle(.borderless).help("Show in Finder").accessibilityLabel("Show \(item.name) in Finder")
+            Toggle(item.name, isOn: Binding(get: { !item.disabled }, set: { on in Task { await set(item, on) } }))
                 .toggleStyle(.switch).labelsHidden().disabled(busy != nil)
         }
         .opacity(busy == item.id ? 0.5 : 1)
