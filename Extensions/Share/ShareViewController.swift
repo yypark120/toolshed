@@ -97,7 +97,7 @@ final class ShareViewController: NSViewController {
                         guard converted != nil else { throw CocoaError(.featureUnsupported) }
                         ext = "png"
                     }
-                    var base = suggested ?? source.deletingPathExtension().lastPathComponent
+                    var base = (suggested ?? source.deletingPathExtension().lastPathComponent).replacingOccurrences(of: "/", with: "-")
                     if base.lowercased().hasSuffix(".\(ext.lowercased())") { base.removeLast(ext.count + 1) }
                     var target = downloads.appendingPathComponent("\(base).\(ext)"), n = 2
                     while FileManager.default.fileExists(atPath: target.path) {

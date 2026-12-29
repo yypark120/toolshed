@@ -31,8 +31,10 @@ private struct Workspace {
     /// Not a temporary or app-private copy that Shortcuts made: writing beside those would hide the result.
     private static func isUsersOwn(_ url: URL) -> Bool {
         let path = url.resolvingSymlinksInPath().path
-        let hidden = ["/private/var/", "/var/", "/private/tmp/toolshed-intents/",
-                      FileManager.default.homeDirectoryForCurrentUser.path + "/Library/"]
+        let library = FileManager.default.homeDirectoryForCurrentUser.path + "/Library/"
+        // iCloud Drive, Dropbox, Google Drive and OneDrive live in the Library but hold the person's files.
+        let cloud = ["Mobile Documents/", "CloudStorage/"].contains { path.hasPrefix(library + $0) }
+        let hidden = ["/private/var/", "/var/", "/private/tmp/toolshed-intents/"] + (cloud ? [] : [library])
         return FileManager.default.isReadableFile(atPath: path)
             && FileManager.default.isWritableFile(atPath: url.deletingLastPathComponent().path)
             && !hidden.contains { path.hasPrefix($0) }

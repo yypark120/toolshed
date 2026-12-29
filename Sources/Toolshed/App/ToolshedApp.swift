@@ -84,8 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = FinderServices()
         NotificationHandler.install()
         QuickLookState.shared.install()
-        // Widgets and controls: nothing is being kept awake yet, whatever the last run left behind.
-        ControlState.publish(keepAwake: false)
+        // Widgets and controls: replace whatever the last run left behind. A control that launched the
+        // app may already have turned Keep Awake on.
+        ControlState.publish(keepAwake: KeepAwake.shared.isOn)
         AppModel.shared.publishRecentTools()
         // Background helpers that work while Toolshed is open.
         ClipboardHistory.shared.start()

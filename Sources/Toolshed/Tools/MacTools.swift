@@ -59,7 +59,10 @@ struct QRCodeTool: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = "QR Code.png"
-        if panel.runModal() == .OK, let url = panel.url { try? png.write(to: url) }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let replacing = FileManager.default.fileExists(atPath: url.path)
+        guard (try? png.write(to: url)) != nil else { return }
+        if replacing { SaveUndo.shared.forget() } else { SaveUndo.shared.record([url]) }
     }
 }
 

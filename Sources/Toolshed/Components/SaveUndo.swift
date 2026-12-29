@@ -15,17 +15,32 @@ final class SaveUndo {
 
     private struct File {
         var url: URL
-        let stamp: Stamp
+        var stamp: Stamp
     }
     private struct Stamp: Equatable {
-        let size: Int
-        let modified: Date?
+        var size = 0
+        var count = 0
+        var modified: Date?
 
+        /// A folder is stamped by what's inside it: editing a file in place doesn't change the folder's date.
         init?(_ url: URL) {
-            guard let values = try? URL(fileURLWithPath: url.path)
-                .resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { return nil }
-            size = values.fileSize ?? 0
-            modified = values.contentModificationDate
+            let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+            let root = URL(fileURLWithPath: url.path)
+            guard let values = try? root.resourceValues(forKeys: keys) else { return nil }
+            guard values.isDirectory == true else {
+                size = values.fileSize ?? 0
+                modified = values.contentModificationDate
+                return
+            }
+            let inside = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys))
+            while let file = inside?.nextObject() as? URL {
+                // Finder writes .DS_Store just by showing a folder.
+                guard file.lastPathComponent != ".DS_Store", let v = try? file.resourceValues(forKeys: keys) else { continue }
+                count += 1
+                if v.isDirectory == true { continue }
+                size += v.fileSize ?? 0
+                if let date = v.contentModificationDate { modified = max(modified ?? date, date) }
+            }
         }
     }
     @ObservationIgnored private var saves: [[File]] = []
@@ -40,6 +55,16 @@ final class SaveUndo {
             return Stamp(url).map { File(url: url, stamp: $0) }
         }
         if !files.isEmpty { saves.append(files) }
+    }
+
+    /// Call after a save that can't be undone (it replaced or renamed a file), so ⌘Z doesn't reach
+    /// past it to something older.
+    func forget() { saves = [] }
+
+    /// Call when a recorded file has finished being written after all.
+    func restamp(_ url: URL) {
+        guard let stamp = Stamp(url) else { return }
+        saves = saves.map { $0.map { var f = $0; if f.url.path == url.path { f.stamp = stamp }; return f } }
     }
 
     /// Keeps undo pointing at a result after "Move To…".

@@ -320,6 +320,7 @@ struct FileBatchView<Options: View>: View {
         JobActivity.begin()
         defer {
             SaveUndo.shared.record(trashable, since: started)
+            if movesInputs, !successes.isEmpty { SaveUndo.shared.forget() }
             running = false; progress = nil; job = nil
             let failed = outputs.filter { if case .failure = $0.result { true } else { false } }.count
             JobActivity.end(tool: toolName, saved: successes, failed: failed - (stopped ? 1 : 0),

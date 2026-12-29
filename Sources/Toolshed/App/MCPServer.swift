@@ -64,7 +64,7 @@ enum MCPServer {
             do {
                 let lines = try await action.run(Arguments(raw: params["arguments"] as? [String: Any] ?? [:]))
                 var result: [String: Any] = ["content": [["type": "text", "text": lines.map(\.text).joined(separator: "\n")]]]
-                if lines.allSatisfy(\.failed) { result["isError"] = true } // only if every file failed
+                if lines.contains(where: \.failed) { result["isError"] = true } // any file, like the CLI's exit status
                 reply(id, result)
             } catch {
                 reply(id, ["content": [["type": "text", "text": error.localizedDescription]], "isError": true])
