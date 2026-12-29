@@ -10,6 +10,8 @@ enum SaveLocation {
         case folder(URL)
     }
 
+    static let folderKey = "Save.defaultFolder"
+
     /// The saved default: a folder, or nil for "next to the originals".
     static var defaultFolder: URL? {
         get {
