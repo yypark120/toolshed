@@ -14,6 +14,15 @@ CATEGORIES = {"video": "Video", "audio": "Audio", "images": "Images", "docs": "D
 SHORTCUTS = ["compress-video", "remove-background", "convert-images", "compress-images", "merge-pdfs",
              "extract-text", "download-video", "compress-pdf", "transcribe", "clipboard-history"]
 
+# Tools that also have a real file action under the tool's own name (App/FileIntents.swift), so
+# their "open" action says so.
+HAS_FILE_ACTION = {"compress-images", "convert-images", "resize-images", "remove-metadata",
+                   "remove-background", "merge-pdfs", "split-pdf", "extract-pages", "compress-pdf",
+                   "ocr-pdf", "compress-video", "extract-audio"}
+
+def open_title(t):
+    return ("Open " if t["id"] in HAS_FILE_ACTION else "") + t["name"]
+
 def lit(s):
     return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
@@ -35,7 +44,7 @@ for t in tools:
     kw = ", ".join(lit(w) for w in words[:16])
     out += [
         f"struct {type_name(t['id'])}: AppIntent {{",
-        f"    static let title: LocalizedStringResource = {lit(t['name'])}",
+        f"    static let title: LocalizedStringResource = {lit(open_title(t))}",
         f"    static let description = IntentDescription({lit(t['summary'])}, categoryName: {lit(CATEGORIES[t['category']])}, searchKeywords: [{kw}])",
         "    // Bring Toolshed forward right away (the default can cold-launch it in the background first).",
         "    static let supportedModes: IntentModes = .foreground(.immediate)",
@@ -54,7 +63,7 @@ for sid in SHORTCUTS:
     out += [f"        AppShortcut(intent: {type_name(sid)}(), phrases: [",
             f"            \"{name} with \\(.applicationName)\",",
             f"            \"{name} in \\(.applicationName)\",",
-            f"        ], shortTitle: {lit(name)}, systemImageName: {lit(t['symbol'])})"]
+            f"        ], shortTitle: {lit(open_title(t))}, systemImageName: {lit(t['symbol'])})"]
 out += ["    }", "}", "",
         "/// Tells the system a tool was used, so Spotlight and Siri Suggestions rank it higher.",
         "enum ToolIntentDonation {",
