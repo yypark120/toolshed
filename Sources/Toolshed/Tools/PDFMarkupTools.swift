@@ -89,10 +89,7 @@ struct PageNumbersTool: View {
 // MARK: - Redact PDF
 
 /// Draws black boxes on pages by dragging.
-final class RedactPDFView: PDFView {
-    // PDFView claims file drags for itself, which would keep them from the page's drop target.
-    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
-
+final class RedactPDFView: ToolPDFView {
     var onBox: ((PDFPage, CGRect) -> Void)?
     var drawing = false
     private var start: (PDFPage, CGPoint)?

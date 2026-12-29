@@ -325,7 +325,11 @@ struct ZipUnzipTool: View {
         let name = urls.count == 1 ? urls[0].deletingPathExtension().lastPathComponent : "Archive"
         let out = OutputPath.named(name, in: parent, ext: "zip")
         if urls.count == 1 {
-            try await Shell.run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", urls[0].path, out.path])
+            // --keepParent puts a folder in the zip under its own name, but would put a file under its parent's.
+            var isFolder: ObjCBool = false
+            _ = FileManager.default.fileExists(atPath: urls[0].path, isDirectory: &isFolder)
+            try await Shell.run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc"] + (isFolder.boolValue ? ["--keepParent"] : [])
+                                + [urls[0].path, out.path])
         } else {
             guard urls.allSatisfy({ $0.deletingLastPathComponent() == parent }) else {
                 throw ToolError("To zip several items together, they need to be in the same folder.")

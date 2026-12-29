@@ -141,9 +141,13 @@ struct MediaPreview: View {
                 image = NSImage(systemSymbolName: "lock.doc", accessibilityDescription: nil)
             }
         case .folder:
-            let items = ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,
-                                                                      options: [.skipsHiddenFiles])) ?? [])
-                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            // Off the main thread: sorting an unzipped folder's hundred thousand names takes seconds.
+            let items = await Task.detached(priority: .userInitiated) {
+                ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,
+                                                              options: [.skipsHiddenFiles])) ?? [])
+                    .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            }.value
+            guard !Task.isCancelled else { return }
             detail = "\(items.count) item\(items.count == 1 ? "" : "s")"
             var thumbs: [NSImage] = []
             for item in items.prefix(8) {
