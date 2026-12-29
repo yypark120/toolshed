@@ -17,26 +17,36 @@ enum WorkspaceKind: String, CaseIterable, Identifiable {
     }
     var type: UTType { switch self { case .pdf: .pdf; case .video: .movie; case .audio: .audio } }
 
-    /// The tools offered as edits, by catalog id.
+    /// The tools offered, by catalog id: every one that takes this kind of file. What one makes of the same
+    /// kind becomes the next version; anything else (pictures, a transcript) is saved beside the original.
     var tools: [String] {
         switch self {
-        case .pdf: ["organize-pdf", "sign-pdf", "fill-forms", "redact-pdf", "crop-pdf", "page-numbers", "watermark-pdf",
-                    "merge-pdfs", "ocr-pdf", "compress-pdf", "add-password"]
-        case .video: ["trim-video", "crop-rotate-video", "change-speed", "resize-video", "mute-video",
-                      "replace-audio", "add-subtitles", "stabilize-video", "reverse-video", "compress-video", "convert-video"]
-        case .audio: ["trim-audio", "clean-audio", "even-loudness", "tempo-pitch", "merge-audio", "audio-tags", "convert-audio"]
+        case .pdf: ["organize-pdf", "delete-pages", "extract-pages", "split-pdf", "merge-pdfs", "sign-pdf", "fill-forms",
+                    "redact-pdf", "crop-pdf", "page-numbers", "watermark-pdf", "ocr-pdf", "compress-pdf", "add-password",
+                    "remove-password", "pdf-to-images", "extract-text", "pdf-to-csv", "compare-pdfs"]
+        case .video: ["trim-video", "split-media", "merge-videos", "crop-rotate-video", "resize-video", "change-speed",
+                      "reverse-video", "stabilize-video", "mute-video", "replace-audio", "clean-audio", "even-loudness",
+                      "add-subtitles", "transcribe", "compress-video", "convert-video", "extract-audio", "convert-audio",
+                      "extract-frames", "video-to-gif", "bpm-finder", "audio-quality", "media-info"]
+        case .audio: ["trim-audio", "split-media", "loop-chopper", "merge-audio", "clean-audio", "even-loudness",
+                      "tempo-pitch", "bpm-finder", "audio-quality", "audio-tags", "transcribe", "convert-audio", "media-info"]
         }
     }
 
     /// A tool's name in the strip, where the workspace already says what kind of file it is.
     func shortName(_ id: String) -> String? {
-        ["organize-pdf": "Organize", "sign-pdf": "Sign", "fill-forms": "Forms", "redact-pdf": "Redact", "crop-pdf": "Crop",
-         "page-numbers": "Numbers", "watermark-pdf": "Watermark", "merge-pdfs": "Merge", "ocr-pdf": "Text",
-         "compress-pdf": "Compress", "add-password": "Password", "trim-video": "Trim", "crop-rotate-video": "Crop",
-         "change-speed": "Speed", "resize-video": "Resize", "mute-video": "Mute", "replace-audio": "Soundtrack",
-         "add-subtitles": "Subtitles", "stabilize-video": "Stabilize", "reverse-video": "Reverse",
-         "compress-video": "Compress", "convert-video": "Convert", "trim-audio": "Trim", "clean-audio": "Clean Up",
-         "even-loudness": "Loudness", "merge-audio": "Merge", "convert-audio": "Convert", "tempo-pitch": "Tempo", "audio-tags": "Tags"][id]
+        ["organize-pdf": "Organize", "delete-pages": "Delete", "extract-pages": "Extract", "split-pdf": "Split",
+         "merge-pdfs": "Merge", "sign-pdf": "Sign", "fill-forms": "Forms", "redact-pdf": "Redact", "crop-pdf": "Crop",
+         "page-numbers": "Numbers", "watermark-pdf": "Watermark", "ocr-pdf": "OCR", "compress-pdf": "Compress",
+         "add-password": "Password", "remove-password": "Unlock", "pdf-to-images": "Images", "extract-text": "Text",
+         "pdf-to-csv": "Tables", "compare-pdfs": "Compare", "trim-video": "Trim", "split-media": "Split",
+         "merge-videos": "Merge", "crop-rotate-video": "Crop", "resize-video": "Resize", "change-speed": "Speed",
+         "reverse-video": "Reverse", "stabilize-video": "Stabilize", "mute-video": "Mute", "replace-audio": "Soundtrack",
+         "clean-audio": "Clean Up", "even-loudness": "Loudness", "add-subtitles": "Subtitles", "transcribe": "Transcribe",
+         "compress-video": "Compress", "convert-video": "Convert", "extract-audio": "Audio", "extract-frames": "Frames",
+         "video-to-gif": "GIF", "bpm-finder": "BPM", "audio-quality": "Quality", "media-info": "Info",
+         "trim-audio": "Trim", "loop-chopper": "Loops", "merge-audio": "Merge", "tempo-pitch": "Tempo",
+         "audio-tags": "Tags", "convert-audio": self == .video ? "To Audio" : "Convert"][id]
     }
 
     func accepts(_ url: URL) -> Bool { UTType(filenameExtension: url.pathExtension)?.conforms(to: type) == true }
@@ -93,6 +103,15 @@ struct WorkspaceSession: Equatable {
         try FileManager.default.copyItem(at: original, to: copy)
         self.original = original
         versions = [copy]
+    }
+
+    /// Writes a copy of something a tool made that the workspace can't go on editing, such as a folder of
+    /// pictures or a transcript, into `folder`. Returns nil for anything that isn't in the workspace's copies.
+    static func export(_ made: URL, into folder: URL) throws -> URL? {
+        guard WorkspaceFiles.contains(made), FileManager.default.fileExists(atPath: made.path) else { return nil }
+        let out = OutputPath.unique(folder.appendingPathComponent(made.lastPathComponent))
+        try FileManager.default.copyItem(at: made, to: out)
+        return out
     }
 
     /// Takes what a tool just made as the file to go on with. Anything written elsewhere is ignored.

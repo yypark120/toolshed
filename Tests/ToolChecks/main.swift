@@ -271,6 +271,17 @@ do {
     check("workspace redo brings it back", session.current != first && session.canUndo && !session.canRedo)
 
     // Another running copy's files stay; what a finished one left goes.
+    let shots = WorkspaceFiles.mine.appendingPathComponent("\(UUID().uuidString)/frames")
+    try FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: shots.appendingPathComponent("1.png"))
+    let kept = f("exported"); try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+    let copy = try WorkspaceSession.export(shots, into: kept), again = try WorkspaceSession.export(shots, into: kept)
+    check("workspace export copies a folder without overwriting",
+          copy?.lastPathComponent == "frames" && again != nil && again != copy
+              && FileManager.default.fileExists(atPath: copy!.appendingPathComponent("1.png").path))
+    check("workspace export ignores files outside its copies", try WorkspaceSession.export(one, into: kept) == nil)
+    check("every workspace tool has a short name",
+          WorkspaceKind.allCases.allSatisfy { kind in kind.tools.allSatisfy { kind.shortName($0) != nil } })
     let theirs = WorkspaceFiles.root.appendingPathComponent("\(getppid())/\(UUID().uuidString)")
     let gone = WorkspaceFiles.root.appendingPathComponent("999999/\(UUID().uuidString)") // no process has this number
     for folder in [theirs, gone] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }

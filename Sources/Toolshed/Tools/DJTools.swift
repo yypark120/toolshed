@@ -43,6 +43,7 @@ private struct Arrive: ViewModifier {
 // MARK: - BPM Finder
 
 struct BPMFinderTool: View {
+    @Environment(\.madeFile) private var madeFile
     @State var files: [URL]
     @State private var found: [URL: TrackAnalysis] = [:]
     @State private var tagged: String?
@@ -126,6 +127,8 @@ struct BPMFinderTool: View {
             if let out = try? await AudioTags.write(tags, artwork: nil, to: url) { made.append(out) } else { skipped += 1 }
         }
         SaveUndo.shared.record(made, since: started)
+        // In a workspace the tagged copy is the file to go on with.
+        if let first = made.first { madeFile?(first) }
         tagged = "Saved \(made.count) tagged cop\(made.count == 1 ? "y" : "ies") beside the originals."
             + (skipped > 0 ? " \(skipped) couldn't hold the tags." : "")
     }
