@@ -119,8 +119,18 @@ final class AppModel {
         path = [tool.id]
     }
 
+    func openWorkspace(_ kind: WorkspaceKind) {
+        path = [kind.pageID]
+    }
+
     /// Opens a tool from outside the window (Spotlight, Finder, menu bar), optionally with files.
     func openTool(id: String, files: [URL] = []) {
+        if let kind = WorkspaceKind(pageID: id) {
+            showMainWindow()
+            sidebar = .home
+            if let file = files.first { WorkspaceStore.shared.open(file, in: kind) }
+            return openWorkspace(kind)
+        }
         guard let tool = catalog.tool(id: id) else { return showMainWindow() }
         showMainWindow()
         if sidebar != .home { sidebar = .home }

@@ -28,6 +28,9 @@ struct HomeView: View {
                 .padding(.top, 20)
 
                 if !SearchPanel.isActive(model) {
+                    WorkspaceCards()
+                        .padding(.horizontal, 32)
+
                     QuickStart()
                         .padding(.horizontal, 32)
 

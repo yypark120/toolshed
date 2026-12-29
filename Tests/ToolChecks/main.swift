@@ -2,6 +2,7 @@ import ImageIO
 // Headless checks for every tool's core logic. Run: ./check-tools.sh
 // Compiled together with the app's Components/ and Tools/ sources; makes its own sample media.
 import AppKit
+import AVFoundation
 import PDFKit
 import CoreImage
 import CoreText
@@ -224,6 +225,48 @@ extension Loudness {
     static func integrated(_ url: URL) async throws -> Double {
         Double(try await measure(url, filter: chain(target: -16, evenOut: false))["input_i"] ?? "") ?? -.infinity
     }
+}
+
+// MARK: New tools and workspaces
+do {
+    let home = f("newtools")
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    let pic = home.appendingPathComponent("pic.png")
+    try FileManager.default.copyItem(at: f("test.png"), to: pic)
+    let source = try ImageFile.load(pic)
+    let big = try ImageFile.load(try UpscaleImageTool.upscale(pic, factor: 2))
+    check("upscale doubles both sides", big.width == source.width * 2 && big.height == source.height * 2)
+
+    // A box in the top left corner must land there in the saved file too.
+    let green = CGColor(red: 0, green: 1, blue: 0, alpha: 1)
+    let box = AnnotateImageTool.Mark(shape: .box, start: CGPoint(x: 4, y: 4), end: CGPoint(x: 60, y: 40), color: green, width: 6)
+    let marked = NSBitmapImageRep(cgImage: try ImageFile.load(try AnnotateImageTool.render(pic, marks: [box])))
+    let edge = marked.colorAt(x: 4, y: 20)?.usingColorSpace(.sRGB)
+    check("annotation lands where it was drawn", (edge?.greenComponent ?? 0) > 0.8 && (edge?.redComponent ?? 1) < 0.4)
+
+    let one = try ImagesToPDFTool.make([pic])
+    let other = home.appendingPathComponent("other.pdf")
+    try FileManager.default.copyItem(at: try ImagesToPDFTool.make([try AnnotateImageTool.render(pic, marks: [box])]), to: other)
+    check("compare finds no change in a copy", try ComparePDFsTool.compare(one, one).allSatisfy { !$0.changed })
+    check("compare finds a change", try ComparePDFsTool.compare(one, other).contains { $0.changed })
+
+    if hasFFmpeg {
+        let joined = try await MergeAudioTool.merge([f("voice.wav"), f("voice.wav")])
+        let seconds = try await AVURLAsset(url: joined).load(.duration).seconds
+        check("merged audio is both lengths", abs(seconds - 8) < 0.3, "\(seconds)")
+        try? FileManager.default.removeItem(at: joined)
+    }
+
+    var session = try WorkspaceSession(opening: one)
+    let first = session.current
+    session.apply(other) // outside the workspace: not an edit
+    check("workspace ignores files made elsewhere", session.current == first && !session.unsaved)
+    session.apply(try SplitPDFTool.split(first, every: 1).appendingPathComponent("\(first.deletingPathExtension().lastPathComponent) part 1.pdf"))
+    check("workspace takes an edit", session.unsaved && session.current != first)
+    let out = try session.save(into: home)
+    check("workspace saves beside, never over", exists(out) && out.lastPathComponent.hasSuffix(" edited.pdf") && !session.unsaved && exists(one))
+    session.undo()
+    check("workspace undo goes back", session.current == first)
 }
 
 // MARK: Recipes

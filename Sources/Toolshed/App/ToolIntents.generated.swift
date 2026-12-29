@@ -254,6 +254,17 @@ struct OpenEvenLoudnessIntent: AppIntent {
     }
 }
 
+struct OpenMergeAudioIntent: AppIntent {
+    static let title: LocalizedStringResource = "Merge Audio"
+    static let description = IntentDescription("Join several recordings into one audio file.", categoryName: "Audio", searchKeywords: ["merge", "join", "combine", "concatenate", "append", "audio", "recording", "song", "mp3", "podcast"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "merge-audio")
+        return .result()
+    }
+}
+
 struct OpenBlurFacesIntent: AppIntent {
     static let title: LocalizedStringResource = "Blur Faces"
     static let description = IntentDescription("Find faces in photos and blur, pixelate or black them out.", categoryName: "Images", searchKeywords: ["blur", "face", "faces", "privacy", "hide", "people", "kids", "identity", "image", "person", "kid"])
@@ -371,6 +382,28 @@ struct OpenWatermarkIntent: AppIntent {
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "watermark")
+        return .result()
+    }
+}
+
+struct OpenAnnotateImageIntent: AppIntent {
+    static let title: LocalizedStringResource = "Annotate Image"
+    static let description = IntentDescription("Draw arrows, boxes, highlights and text on a picture or screenshot.", categoryName: "Images", searchKeywords: ["annotate", "markup", "draw", "arrow", "circle", "label", "highlight", "mark", "image", "screenshot", "photo", "picture"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "annotate-image")
+        return .result()
+    }
+}
+
+struct OpenUpscaleImageIntent: AppIntent {
+    static let title: LocalizedStringResource = "Upscale Image"
+    static let description = IntentDescription("Make a picture 2× or 4× larger, with some sharpening.", categoryName: "Images", searchKeywords: ["upscale", "enlarge", "bigger", "sharpen", "resolution", "zoom", "image", "photo", "picture"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "upscale-image")
         return .result()
     }
 }
@@ -624,6 +657,17 @@ struct OpenRedactPdfIntent: AppIntent {
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.openTool(id: "redact-pdf")
+        return .result()
+    }
+}
+
+struct OpenComparePdfsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Compare PDFs"
+    static let description = IntentDescription("See what changed between two versions of a PDF.", categoryName: "Docs", searchKeywords: ["compare", "diff", "difference", "changes", "versions", "revision", "pdf", "document", "contract"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "compare-pdfs")
         return .result()
     }
 }
@@ -1206,6 +1250,7 @@ enum ToolIntentDonation {
         case "extract-audio": OpenExtractAudioIntent()
         case "convert-audio": OpenConvertAudioIntent()
         case "even-loudness": OpenEvenLoudnessIntent()
+        case "merge-audio": OpenMergeAudioIntent()
         case "blur-faces": OpenBlurFacesIntent()
         case "beautify-screenshot": OpenBeautifyScreenshotIntent()
         case "remove-background": OpenRemoveBackgroundIntent()
@@ -1217,6 +1262,8 @@ enum ToolIntentDonation {
         case "color-picker": OpenColorPickerIntent()
         case "crop-images": OpenCropImagesIntent()
         case "watermark": OpenWatermarkIntent()
+        case "annotate-image": OpenAnnotateImageIntent()
+        case "upscale-image": OpenUpscaleImageIntent()
         case "scan-document": OpenScanDocumentIntent()
         case "fill-forms": OpenFillFormsIntent()
         case "ocr-pdf": OpenOcrPdfIntent()
@@ -1240,6 +1287,7 @@ enum ToolIntentDonation {
         case "markdown-to-pdf": OpenMarkdownToPdfIntent()
         case "page-numbers": OpenPageNumbersIntent()
         case "redact-pdf": OpenRedactPdfIntent()
+        case "compare-pdfs": OpenComparePdfsIntent()
         case "transcribe": OpenTranscribeIntent()
         case "extract-text": OpenExtractTextIntent()
         case "capture-text": OpenCaptureTextIntent()

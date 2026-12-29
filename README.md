@@ -1,6 +1,6 @@
 # Toolshed
 
-A personal, offline Mac toolbox: 103 tools behind one "I need to…" search bar. Everything runs on this Mac. Toolshed uploads nothing and uses no AI itself.
+A personal, offline Mac toolbox: 107 tools behind one "I need to…" search bar. Everything runs on this Mac. Toolshed uploads nothing and uses no AI itself.
 
 ## Build and run
 
@@ -27,6 +27,10 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
 
 On a tool page, ⌘O chooses files, ⌘Return runs the main action (except actions that delete or rewrite files), Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
+
+## Workspaces
+
+The PDF, Video and Audio cards on the home screen open one file for several edits in a row. Pick a tool from the strip, apply it with its button, then pick the next. Edits are made on a temporary copy. Save (⌘S) writes the result as “name edited” next to the original, or to your default save folder.
 
 ## Recipes
 

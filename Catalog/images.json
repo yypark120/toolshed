@@ -250,6 +250,8 @@
         "tile my name across a photo",
         "add a logo to a pdf or photo"
       ]
-    }
+    },
+    {"id": "annotate-image", "name": "Annotate Image", "symbol": "pencil.tip.crop.circle", "summary": "Draw arrows, boxes, highlights and text on a picture or screenshot.", "accepts": ["public.image"], "keywords": ["annotate", "markup", "draw", "arrow", "circle", "label", "highlight", "mark"], "objects": ["image", "screenshot", "photo", "picture"], "excludes": ["pdf", "video"], "phrases": ["annotate a screenshot", "draw an arrow on a picture", "mark up an image", "add text to a screenshot", "highlight part of an image", "put a box around something in a picture"]},
+    {"id": "upscale-image", "name": "Upscale Image", "symbol": "arrow.up.left.and.arrow.down.right", "summary": "Make a picture 2× or 4× larger, with some sharpening.", "accepts": ["public.image"], "keywords": ["upscale", "enlarge", "bigger", "sharpen", "resolution", "zoom"], "objects": ["image", "photo", "picture"], "excludes": ["pdf", "video"], "phrases": ["upscale an image", "make a photo bigger without it looking blurry", "enlarge a picture", "increase image resolution", "double the size of a photo"]}
   ]
 }

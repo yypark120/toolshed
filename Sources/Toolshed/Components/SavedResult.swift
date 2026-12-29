@@ -45,7 +45,14 @@ struct SavedResult: View {
     /// Off where the page already shows the document, as the PDF editors do.
     var preview = true
 
+    @Environment(\.madeFile) private var madeFile
+
     var body: some View {
+        Group { content }
+            .onChange(of: url, initial: true) { if let url { madeFile?(url) } }
+    }
+
+    @ViewBuilder private var content: some View {
         if let current = url {
             GlassPanel(title: preview ? "Result" : nil) {
                 if preview, MediaPreview.canPreview(current) { MediaPreview(url: current, isResult: true) }
