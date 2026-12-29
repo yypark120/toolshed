@@ -141,7 +141,7 @@ struct GroupedList: View {
             VStack(spacing: 0) {
                 ForEach(Array(tools.enumerated()), id: \.element.id) { index, tool in
                     if index > 0 { Divider().padding(.leading, 48) }
-                    SettingsRow(tool: tool) { model.open(tool) }
+                    SettingsRow(tool: tool) { model.open(tool, keepingPlace: title == "Recent") }
                         .contextMenu { PinButton(tool: tool) }
                 }
             }

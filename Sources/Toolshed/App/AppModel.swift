@@ -68,7 +68,10 @@ final class AppModel {
     var place: Place { Place(sidebar: sidebar, path: path) }
     private(set) var history = History(Place(sidebar: .home, path: []))
 
-    func visited(_ place: Place) { history.visit(place) }
+    func visited(_ place: Place) {
+        if let heldRecent, place.path.last != heldRecent { settleRecent() }
+        history.visit(place)
+    }
     /// ⌘[ or a swipe right.
     func goBack() { if let place = history.back() { show(place) } }
     /// ⌘] or a swipe left.
@@ -141,15 +144,35 @@ final class AppModel {
         publishRecentTools()
     }
 
-    func open(_ tool: Tool) {
-        // A recipe has a page of its own, and isn't one of the recent tools.
-        if Self.recipe(pageID: tool.id) != nil { return path = [tool.id] }
-        if !droppedFiles.isEmpty { pendingFiles[tool.id] = droppedFiles }
-        recentIDs.removeAll { $0 == tool.id }
-        recentIDs.insert(tool.id, at: 0)
+    /// A tool picked under Recent keeps its place in the list until you go somewhere else.
+    private var heldRecent: String?
+
+    /// Moves the held tool to the top, now that you've left it.
+    func settleRecent() {
+        guard let id = heldRecent else { return }
+        heldRecent = nil
+        if recentIDs.contains(id) { moveToTop(id) }
+    }
+
+    private func moveToTop(_ id: String) {
+        recentIDs.removeAll { $0 == id }
+        recentIDs.insert(id, at: 0)
         recentIDs = Array(recentIDs.prefix(6))
         UserDefaults.standard.set(recentIDs, forKey: "recentTools")
         publishRecentTools()
+    }
+
+    func open(_ tool: Tool, keepingPlace: Bool = false) {
+        if heldRecent != tool.id { settleRecent() }
+        // A recipe has a page of its own, and isn't one of the recent tools.
+        if Self.recipe(pageID: tool.id) != nil { return path = [tool.id] }
+        if !droppedFiles.isEmpty { pendingFiles[tool.id] = droppedFiles }
+        if keepingPlace, recentIDs.contains(tool.id) {
+            heldRecent = tool.id
+        } else {
+            heldRecent = nil
+            moveToTop(tool.id)
+        }
         // Usage signals for Spotlight and Siri Suggestions.
         SpotlightIndex.markUsed(tool)
         ToolIntentDonation.donate(tool.id)
@@ -233,7 +256,7 @@ final class AppModel {
         switch item {
         case .recent(let id), .pinned(let id):
             clickedRow = item
-            if let tool = self.item(id: id) { open(tool) }
+            if let tool = self.item(id: id) { open(tool, keepingPlace: item == .recent(id)) }
             return
         default: break
         }

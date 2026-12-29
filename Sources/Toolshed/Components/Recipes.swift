@@ -10,7 +10,7 @@ struct Recipe: Codable, Identifiable, Equatable {
     var steps: [Step] = []
     /// Files that appear in this folder are run through the recipe while Toolshed is open.
     var watchFolder: String?
-    /// Shown on the card. The example uses it to say how recipes work.
+    /// Your description, shown on the card and the recipe's page.
     var note: String?
 
     static let exampleNote = "An example: each step feeds the next."
@@ -19,7 +19,7 @@ struct Recipe: Codable, Identifiable, Equatable {
     static var example: Recipe {
         var resize = Step(.resizeImage), convert = Step(.convertImage)
         resize.number = 2000
-        convert.choice = "JPG"
+        convert.choice = "JPEG"
         return Recipe(name: "Example: share photos", steps: [resize, convert, Step(.removeMetadata), Step(.zip)],
                       note: exampleNote)
     }
@@ -153,6 +153,20 @@ struct Recipe: Codable, Identifiable, Equatable {
     var nextKinds: [Kind] {
         guard let made = steps.last?.kind.output else { return Kind.allCases }
         return Kind.allCases.filter { made == .any || $0.input == .any || $0.input == made }
+    }
+
+    /// A few likely next steps, given what the recipe makes so far.
+    var suggestedKinds: [Kind] {
+        let likely: [Kind] = switch steps.last?.kind.output {
+        case nil: [.resizeImage, .compressVideo, .mergePDFs]
+        case .image: [.resizeImage, .compressImage, .convertImage, .removeMetadata, .zip]
+        case .pdf: [.makeSearchable, .numberPages, .compressPDF, .zip]
+        case .video: [.compressVideo, .extractAudio, .zip]
+        case .audio, .archive: [.zip]
+        case .any: [.resizeImage, .mergePDFs, .zip]
+        }
+        let used = Set(steps.map(\.kind)), fits = Set(nextKinds)
+        return Array(likely.filter { !used.contains($0) && fits.contains($0) }.prefix(3))
     }
 
     var summary: String { steps.map(\.kind.title).joined(separator: " → ") }
@@ -305,8 +319,11 @@ final class RecipeStore {
     private init() {
         if let data = UserDefaults.standard.data(forKey: "recipes"),
            let saved = try? JSONDecoder().decode([Recipe].self, from: data) { recipes = saved }
-        // Only the example has a note, and it should read as this version words it.
-        for i in recipes.indices where recipes[i].note != nil { recipes[i].note = Recipe.exampleNote }
+        // Earlier builds of the example wrote a long description and a format that doesn't exist.
+        for i in recipes.indices {
+            if recipes[i].note?.hasPrefix("Drop photos on this card") == true { recipes[i].note = Recipe.exampleNote }
+            for j in recipes[i].steps.indices where recipes[i].steps[j].choice == "JPG" { recipes[i].steps[j].choice = "JPEG" }
+        }
         // Added once, so deleting it is final.
         if !UserDefaults.standard.bool(forKey: "recipeExampleAdded") {
             UserDefaults.standard.set(true, forKey: "recipeExampleAdded")
