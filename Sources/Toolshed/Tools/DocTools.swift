@@ -104,6 +104,7 @@ struct PDFDropStage: View {
 // MARK: - Fill & flatten forms
 
 struct FillFormsTool: View {
+    @Environment(\.madeFile) private var madeFile
     @State var files: [URL]
     @State private var url: URL?
     @State private var doc: PDFDocument?
@@ -126,9 +127,9 @@ struct FillFormsTool: View {
             Text("Click a field to type. Checkboxes and menus work too.").font(.caption).foregroundStyle(.secondary)
             if let message { Text(message).foregroundStyle(.red) }
         } actions: {
-            Button("Save Flattened") { save(flatten: true) }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(doc == nil)
+            Button(madeFile == nil ? "Save Flattened" : "Apply & Flatten") { save(flatten: true) }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(doc == nil)
                 .help("Bakes the answers into the page so they can't be edited")
-            Button("Save Copy") { save(flatten: false) }.disabled(doc == nil)
+            Button(madeFile == nil ? "Save Copy" : "Apply Answers") { save(flatten: false) }.disabled(doc == nil)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; saved = nil; message = nil }
@@ -195,6 +196,7 @@ final class ImageStampAnnotation: PDFAnnotation {
 }
 
 struct SignPDFTool: View {
+    @Environment(\.madeFile) private var madeFile
     @State var files: [URL]
     @State private var url: URL?
     @State private var doc: PDFDocument?
@@ -271,7 +273,7 @@ struct SignPDFTool: View {
             Button("Undo Placement") { undo() }.disabled(placed.isEmpty)
             if let message { Text(message).foregroundStyle(.red) }
         } actions: {
-            Button("Save Signed PDF") { save() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(placed.isEmpty)
+            Button(madeFile == nil ? "Save Signed PDF" : "Apply Signature") { save() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(placed.isEmpty)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; placed = []; saved = nil; message = nil }
@@ -454,6 +456,7 @@ struct SignatureStrokes: View {
 // MARK: - Organize PDF
 
 struct OrganizePDFTool: View {
+    @Environment(\.madeFile) private var madeFile
     struct Item: Identifiable { let id = UUID(); let page: PDFPage; var rotation = 0 }
     @State var files: [URL]
     @State private var url: URL?
@@ -498,7 +501,7 @@ struct OrganizePDFTool: View {
             if !items.isEmpty { Text("\(items.count) page\(items.count == 1 ? "" : "s") · drag to reorder").foregroundStyle(.secondary) }
             if let message { Text(message).foregroundStyle(.red) }
         } actions: {
-            Button("Save Copy") { save() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(items.isEmpty)
+            Button(madeFile == nil ? "Save Copy" : "Apply Changes") { save() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(items.isEmpty)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {

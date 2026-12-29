@@ -296,13 +296,16 @@ struct FileBatchView<Options: View>: View {
         .controlSize(.large)
     }
 
+    /// A workspace edits one file, already named in its title, unless the tool joins several.
+    private var listsFiles: Bool { madeFile == nil || mode == .combine }
+
     private var column: some View {
         VStack(alignment: .leading, spacing: 0) {
             if wide { actionBar.padding(12) }
             noteView
-            filesSection
+            if listsFiles { filesSection }
             if hasOptions {
-                Divider()
+                if listsFiles { Divider() }
                 optionsSection
             }
         }
@@ -317,7 +320,7 @@ struct FileBatchView<Options: View>: View {
             HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     noteView.padding(.top, 8)
-                    filesSection
+                    if listsFiles { filesSection }
                 }
                 if hasOptions {
                     Divider()
