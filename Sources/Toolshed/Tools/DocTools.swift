@@ -108,6 +108,13 @@ struct FillFormsTool: View {
     @State var files: [URL]
     @State private var url: URL?
     @State private var doc: PDFDocument?
+
+    /// The file is open before the first frame, so the page never flashes an empty drop area.
+    init(files: [URL]) {
+        _files = State(initialValue: files)
+        _url = State(initialValue: files.first)
+        _doc = State(initialValue: files.first.flatMap { PDFDocument(url: $0) })
+    }
     @State private var message: String?
     @State private var saved: URL?
 
@@ -132,7 +139,7 @@ struct FillFormsTool: View {
             Button(madeFile == nil ? "Save Copy" : "Apply Answers") { save(flatten: false) }.disabled(doc == nil)
         }
         .onAppear { if url == nil { url = files.first } }
-        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; saved = nil; message = nil }
+        .onChange(of: url, initial: true) { if doc?.documentURL != url || url == nil { doc = url.flatMap { PDFDocument(url: $0) } }; saved = nil; message = nil }
     }
 
     private func save(flatten: Bool) {
@@ -212,6 +219,12 @@ struct SignPDFTool: View {
     @State private var message: String?
     @State private var saved: URL?
 
+    init(files: [URL]) {
+        _files = State(initialValue: files)
+        _url = State(initialValue: files.first)
+        _doc = State(initialValue: files.first.flatMap { PDFDocument(url: $0) })
+    }
+
     var body: some View {
         ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
             if let doc {
@@ -276,7 +289,7 @@ struct SignPDFTool: View {
             Button(madeFile == nil ? "Save Signed PDF" : "Apply Signature") { save() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(placed.isEmpty)
         }
         .onAppear { if url == nil { url = files.first } }
-        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; placed = []; saved = nil; message = nil }
+        .onChange(of: url, initial: true) { if doc?.documentURL != url || url == nil { doc = url.flatMap { PDFDocument(url: $0) } }; placed = []; saved = nil; message = nil }
     }
 
     private func useDrawn() {
@@ -465,6 +478,19 @@ struct OrganizePDFTool: View {
     @State private var message: String?
     @State private var saved: URL?
 
+    init(files: [URL]) {
+        _files = State(initialValue: files)
+        _url = State(initialValue: files.first)
+        let doc = files.first.flatMap { PDFDocument(url: $0) }
+        _document = State(initialValue: doc)
+        _items = State(initialValue: Self.pages(of: doc))
+    }
+
+    private static func pages(of doc: PDFDocument?) -> [Item] {
+        guard let doc else { return [] }
+        return (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map { Item(page: $0) }
+    }
+
     var body: some View {
         ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
             if items.isEmpty {
@@ -506,9 +532,9 @@ struct OrganizePDFTool: View {
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {
             saved = nil; message = nil
-            guard let url, let doc = PDFDocument(url: url) else { items = []; document = nil; return }
-            document = doc
-            items = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map { Item(page: $0) }
+            if url != nil, document?.documentURL == url { return }
+            document = url.flatMap { PDFDocument(url: $0) }
+            items = Self.pages(of: document)
         }
     }
 

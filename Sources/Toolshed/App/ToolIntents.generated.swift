@@ -276,6 +276,61 @@ struct OpenMergeAudioIntent: AppIntent {
     }
 }
 
+struct OpenBpmFinderIntent: AppIntent {
+    static let title: LocalizedStringResource = "BPM Finder"
+    static let description = IntentDescription("Find the tempo and key of your tracks.", categoryName: "Audio", searchKeywords: ["bpm", "tempo", "key", "camelot", "dj", "beat", "harmonic", "song", "track", "music", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "bpm-finder")
+        return .result()
+    }
+}
+
+struct OpenAudioQualityIntent: AppIntent {
+    static let title: LocalizedStringResource = "Track Quality Check"
+    static let description = IntentDescription("Check loudness, clipping and frequency range.", categoryName: "Audio", searchKeywords: ["quality", "lufs", "clipping", "bitrate", "fake", "spectrum", "dj", "master", "song", "track", "music", "mp3", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "audio-quality")
+        return .result()
+    }
+}
+
+struct OpenAudioTagsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Tag Editor"
+    static let description = IntentDescription("Edit artist, title, BPM, key and cover art on audio files.", categoryName: "Audio", searchKeywords: ["tag", "tags", "metadata", "id3", "artist", "title", "album", "cover", "artwork", "song", "track", "music", "mp3", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "audio-tags")
+        return .result()
+    }
+}
+
+struct OpenTempoPitchIntent: AppIntent {
+    static let title: LocalizedStringResource = "Tempo and Pitch"
+    static let description = IntentDescription("Speed up, slow down or change the key of audio.", categoryName: "Audio", searchKeywords: ["tempo", "pitch", "semitone", "transpose", "slow", "nightcore", "timestretch", "key", "song", "track", "music", "beat", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "tempo-pitch")
+        return .result()
+    }
+}
+
+struct OpenLoopChopperIntent: AppIntent {
+    static let title: LocalizedStringResource = "Loop Chopper"
+    static let description = IntentDescription("Cut a track into loops of 1, 2, 4, 8 or 16 bars.", categoryName: "Audio", searchKeywords: ["loop", "loops", "sample", "bars", "chop", "slice", "producer", "song", "track", "music", "beat", "audio"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "loop-chopper")
+        return .result()
+    }
+}
+
 struct OpenBlurFacesIntent: AppIntent {
     static let title: LocalizedStringResource = "Blur Faces"
     static let description = IntentDescription("Find faces in photos and blur, pixelate or black them out.", categoryName: "Images", searchKeywords: ["blur", "face", "faces", "privacy", "hide", "people", "kids", "identity", "image", "person", "kid"])
@@ -1318,6 +1373,11 @@ enum ToolIntentDonation {
         case "convert-audio": OpenConvertAudioIntent()
         case "even-loudness": OpenEvenLoudnessIntent()
         case "merge-audio": OpenMergeAudioIntent()
+        case "bpm-finder": OpenBpmFinderIntent()
+        case "audio-quality": OpenAudioQualityIntent()
+        case "audio-tags": OpenAudioTagsIntent()
+        case "tempo-pitch": OpenTempoPitchIntent()
+        case "loop-chopper": OpenLoopChopperIntent()
         case "blur-faces": OpenBlurFacesIntent()
         case "beautify-screenshot": OpenBeautifyScreenshotIntent()
         case "remove-background": OpenRemoveBackgroundIntent()

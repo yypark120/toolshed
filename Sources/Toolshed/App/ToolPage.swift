@@ -37,7 +37,7 @@ struct ToolPage: View {
                     .help(pinned ? "Remove from Quick Start" : "Add to Quick Start on the home page")
             }
         }
-        .task(id: visitKey) { loaded = (visitKey, model.takePendingFiles(for: tool.id)) }
+        .onChange(of: visitKey, initial: true) { loaded = (visitKey, model.takePendingFiles(for: tool.id)) }
     }
 }
 

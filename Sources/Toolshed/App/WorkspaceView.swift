@@ -8,6 +8,7 @@ struct WorkspaceView: View {
     @State private var tool: String
     @State private var saved: URL?
     @State private var error: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How often each tool has been picked, so only the one just picked bounces.
     @State private var picks: [String: Int] = [:]
 
@@ -71,7 +72,8 @@ struct WorkspaceView: View {
     private func editor(_ session: WorkspaceSession) -> some View {
         VStack(spacing: 0) {
             toolStrip
-            status
+            VStack(spacing: 0) { status }
+                .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: saved)
             Divider()
             // A new identity for each tool and version, so the tool starts on the current file.
             if let view = ToolRegistry.view(for: tool, files: [session.current]) {
@@ -137,6 +139,7 @@ struct WorkspaceView: View {
             }
             .font(.callout)
             .padding(.horizontal, 16).padding(.bottom, 6)
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 

@@ -23,6 +23,15 @@ struct MediaPreview: View {
     @State private var thumbnails: [NSImage] = []
     @State private var detail = ""
 
+    /// Starts with the picture already there when it can be had at once, so switching to a page that
+    /// shows a file doesn't draw an empty frame first.
+    init(url: URL, height: CGFloat? = 230, isResult: Bool = false) {
+        self.url = url
+        self.height = height
+        self.isResult = isResult
+        _image = State(initialValue: PreviewCache.still(url, kind: Self.kind(of: url)))
+    }
+
     static func kind(of url: URL) -> Kind {
         if url.hasDirectoryPath { return .folder }
         guard let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType else { return .other }
@@ -71,16 +80,23 @@ struct MediaPreview: View {
     @ViewBuilder private func content(_ kind: Kind) -> some View {
         switch kind {
         case .video:
-            if let player { PlayerView(player: player) } else { ProgressView() }
+            ZStack {
+                if let image { Image(nsImage: image).resizable().scaledToFit() } // until the player has a frame
+                if let player { PlayerView(player: player) } else if image == nil { LateSpinner() }
+            }
         case .audio:
-            VStack(spacing: 10) {
-                Image(systemName: "waveform").font(.system(size: 44)).foregroundStyle(.secondary).accessibilityHidden(true)
-                if let player { PlayerView(player: player, compact: true).frame(height: 44).padding(.horizontal) }
+            if let player {
+                // Small panes (a result above its row) get the waveform without the bars.
+                ViewThatFits(in: .vertical) {
+                    AudioPlayerView(player: player, url: url).frame(minHeight: 200)
+                    AudioPlayerView(player: player, url: url, compact: true)
+                }
+                .padding(16)
             }
         case .gif:
             AnimatedImage(url: url)
         case .image, .pdf, .other:
-            if let image { Image(nsImage: image).resizable().scaledToFit().padding(6).accessibilityLabel(url.lastPathComponent) } else { ProgressView() }
+            if let image { Image(nsImage: image).resizable().scaledToFit().padding(6).accessibilityLabel(url.lastPathComponent) } else { LateSpinner() }
         case .folder:
             if thumbnails.isEmpty {
                 Image(systemName: "folder").font(.system(size: 44)).foregroundStyle(.secondary)
@@ -105,7 +121,9 @@ struct MediaPreview: View {
 
     private func load(_ kind: Kind) async {
         player?.pause()
-        player = nil; image = nil; thumbnails = []
+        player = nil; thumbnails = []
+        // A still that is ready stays up; anything else starts empty, so no file shows another's picture.
+        image = PreviewCache.still(url, kind: kind)
         let size = FileSize.string(url)
         detail = url.hasDirectoryPath ? "" : size
         switch kind {
@@ -224,5 +242,44 @@ struct BeforeAfter: View {
             if let title { Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
             content()
         }
+    }
+}
+
+/// A spinner that only shows if the wait is long enough to notice, so quick loads don't flicker.
+struct LateSpinner: View {
+    @State private var shown = false
+    var body: some View {
+        ProgressView().opacity(shown ? 1 : 0)
+            .task { try? await Task.sleep(for: .milliseconds(200)); shown = true }
+    }
+}
+
+/// First pictures of files, made at once and kept, for previews that must not flash.
+@MainActor
+enum PreviewCache {
+    private static let cache = NSCache<NSString, NSImage>()
+    /// Past this size making one would stall the window, so the preview loads it the slow way.
+    private static let limit = 25_000_000
+
+    static func still(_ url: URL, kind: MediaPreview.Kind) -> NSImage? {
+        guard kind == .image || kind == .pdf || kind == .video,
+              let info = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { return nil }
+        let key = "\(url.path)|\(info.contentModificationDate?.timeIntervalSince1970 ?? 0)|\(info.fileSize ?? 0)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        var made: NSImage?
+        switch kind {
+        case .pdf where info.fileSize ?? 0 < limit:
+            made = PDFDocument(url: url)?.page(at: 0)?.thumbnail(of: CGSize(width: 1400, height: 1800), for: .cropBox)
+        case .image where info.fileSize ?? 0 < limit:
+            made = (try? ImageFile.load(url, maxPixel: 1600)).map { NSImage(cgImage: $0, size: .zero) }
+        case .video:
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 1600, height: 1600)
+            made = (try? generator.copyCGImage(at: .zero, actualTime: nil)).map { NSImage(cgImage: $0, size: .zero) }
+        default: break
+        }
+        if let made { cache.setObject(made, forKey: key) }
+        return made
     }
 }
