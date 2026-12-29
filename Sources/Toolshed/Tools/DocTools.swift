@@ -55,6 +55,19 @@ struct PDFPickerHeader: View {
     }
 
     static func pdf(in urls: [URL]) -> URL? { urls.first { $0.pathExtension.lowercased() == "pdf" } }
+
+    /// The PDF a drop should open. Edits live only in the open document, so replacing one asks first,
+    /// and dragging a page's own file back onto it does nothing.
+    static func dropped(_ urls: [URL], over current: URL?, saved: URL?) -> URL? {
+        guard let pdf = pdf(in: urls), pdf.path != current?.path, pdf.path != saved?.path else { return nil }
+        guard current != nil else { return pdf }
+        let alert = NSAlert()
+        alert.messageText = "Open “\(pdf.lastPathComponent)” instead?"
+        alert.informativeText = "Changes you haven't saved to the current PDF will be lost."
+        alert.addButton(withTitle: "Open")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? pdf : nil
+    }
 }
 
 /// What those tools show before a PDF is chosen.
@@ -82,7 +95,7 @@ struct FillFormsTool: View {
     @State private var saved: URL?
 
     var body: some View {
-        ToolLayout(onDrop: { if let pdf = PDFPickerHeader.pdf(in: $0) { url = pdf } }) {
+        ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
             if let doc {
                 VStack(spacing: 8) {
                     SavedResult(url: $saved, originals: url?.deletingLastPathComponent(), preview: false)
@@ -182,7 +195,7 @@ struct SignPDFTool: View {
     @State private var saved: URL?
 
     var body: some View {
-        ToolLayout(onDrop: { if let pdf = PDFPickerHeader.pdf(in: $0) { url = pdf } }) {
+        ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
             if let doc {
                 VStack(spacing: 8) {
                     SavedResult(url: $saved, originals: url?.deletingLastPathComponent(), preview: false)
@@ -249,7 +262,9 @@ struct SignPDFTool: View {
     }
 
     private func useDrawn() {
-        adopt(ImageRenderer(content: SignatureStrokes(strokes: strokes).frame(width: padSize.width, height: padSize.height)))
+        let points = strokes.flatMap { $0 }
+        let width = max(padSize.width, (points.map(\.x).max() ?? 0) + 4), height = max(padSize.height, (points.map(\.y).max() ?? 0) + 4)
+        adopt(ImageRenderer(content: SignatureStrokes(strokes: strokes).frame(width: width, height: height)))
     }
 
     private func useTyped() {
@@ -272,6 +287,7 @@ struct SignPDFTool: View {
                                               bounds: CGRect(x: point.x - width / 2, y: point.y - h / 2, width: width, height: h))
         page.addAnnotation(annotation)
         placed.append((page, annotation))
+        SaveUndo.shared.forget()
     }
 
     private func undo() {
@@ -431,7 +447,7 @@ struct OrganizePDFTool: View {
     @State private var saved: URL?
 
     var body: some View {
-        ToolLayout(onDrop: { if let pdf = PDFPickerHeader.pdf(in: $0) { url = pdf } }) {
+        ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
             if items.isEmpty {
                 PDFDropStage(url: $url)
             } else {

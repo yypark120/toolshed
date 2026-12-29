@@ -232,6 +232,7 @@ struct StorageExplorerTool: View {
     private func trash(_ e: Entry) {
         if (try? FileManager.default.trashItem(at: e.url, resultingItemURL: nil)) != nil {
             entries.removeAll { $0.id == e.id }
+            SaveUndo.shared.forget()
             // The trashed item changes the size of every folder above it.
             cache.removeAll()
         }
@@ -507,6 +508,7 @@ struct UninstallAppTool: View {
             if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) == nil { failures += 1 }
         }
         leftovers.removeAll { !exists($0.url) }
+        SaveUndo.shared.forget()
         message = failures == 0 ? "Done. Everything is in the Trash." : "\(failures) items couldn't be moved (they may need admin rights)."
         if failures == 0 { self.app = nil }
     }

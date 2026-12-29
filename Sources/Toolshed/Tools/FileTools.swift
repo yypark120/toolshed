@@ -282,6 +282,7 @@ struct FindDuplicatesTool: View {
             }
         }
         groups = []
+        if moved > 0 { SaveUndo.shared.forget() }
         message = "Moved \(moved) files to the Trash."
     }
 }

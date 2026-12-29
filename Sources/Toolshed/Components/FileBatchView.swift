@@ -412,6 +412,7 @@ struct FileBatchView<Options: View>: View {
                 moved.append((input, url, inTrash as URL))
             }
         }
+        if !moved.isEmpty { SaveUndo.shared.forget() }
         let gone = Set(moved.map(\.saved))
         outputs.removeAll { if case .success(let u) = $0.result { gone.contains(u) } else { false } }
         selectedOutput = nil
