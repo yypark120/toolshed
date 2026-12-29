@@ -4,15 +4,37 @@ A personal, offline Mac toolbox: 120 tools behind one "I need to…" search bar.
 
 ![Toolshed home screen with the search bar, workspaces, recipes and Quick Start](docs/images/home.png)
 
-## Build and run
+## Install
 
-```bash
-./build.sh release --install
-```
+There is no ready-made download yet, so you build the app on your own Mac. You type one line, and your Mac does the rest.
 
-`--install` copies the app to `/Applications` (where macOS picks up its Spotlight actions) and opens it. To run it from `build/` without installing, use `--open` in place of `--install`.
+**You need** a Mac with Apple silicon (an M-series chip) running macOS 26 or later. To check, open the Apple menu → About This Mac.
 
-This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Command Line Tools if Xcode is missing). Needs macOS 26 or later. Spotlight actions also need the app signed with an Apple Development certificate (see Signing under [Notes](#notes)).
+1. **Install Xcode**, Apple's free app-building tool, from the App Store. It is a large download. Open it once and accept the license, then you can quit it.
+2. **Open Terminal.** Press ⌘Space, type `Terminal` and press Return.
+3. **Copy the line below**, paste it into Terminal and press Return:
+
+   ```bash
+   git clone https://github.com/yypark120/toolshed.git && cd toolshed && ./build.sh release --install
+   ```
+
+   This downloads Toolshed into a `toolshed` folder, builds it and puts it in your Applications folder. It can take a few minutes. It has worked when you see `Installed to /Applications/Toolshed.app` and Toolshed opens.
+
+   To update Toolshed later, or to try again after it stops partway, run this instead, because the `toolshed` folder already exists:
+
+   ```bash
+   cd ~/toolshed && git pull && ./build.sh release --install
+   ```
+
+   If it still fails, email the address under [Credits](#credits).
+
+**Optional: Spotlight actions.** Spotlight is the search box you opened with ⌘Space (⌘ is the Command key). For it to run Toolshed's tools directly, Apple requires the app to be signed with a certificate, which is free with your Apple ID:
+
+1. Open Xcode again. In the menu bar, choose Xcode → Settings → Accounts and sign in with your Apple ID.
+2. Select your account, click Manage Certificates, then **+** → Apple Development.
+3. In Terminal, run `cd ~/toolshed && ./build.sh release --install` again.
+
+**For developers:** to run the app from `build/` without installing it, use `--open` in place of `--install`. Without Xcode, the build falls back to the Command Line Tools.
 
 The first launch shows what to try first:
 
