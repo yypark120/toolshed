@@ -25,6 +25,8 @@ struct WelcomeView: View {
                     "Type “shrink this video” or “heic to jpg” in the search bar. Press ⌘K to search from anywhere in the app.")
                 tip("arrow.down.document", "Drop files to get suggestions",
                     "Drop files on the search bar and Toolshed shows the tools that fit them. In Finder, right-click files and choose Services.")
+                tip(RecipesView.symbol, "Chain tools into recipes",
+                    "Press New Recipe on the home screen to run several tools in a row, such as resize, convert, then zip.")
                 tip("pin", "Pin your favorites",
                     "Right-click any tool and choose Add to Quick Start. Pinned tools also appear in the menu bar icon.")
                 ffmpegRow

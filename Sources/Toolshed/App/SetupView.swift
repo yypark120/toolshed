@@ -69,6 +69,8 @@ struct SetupView: View {
                 }
             }
 
+            AutomationSettings()
+
             Section {
                 LabeledContent {
                     HStack {

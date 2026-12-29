@@ -91,6 +91,8 @@ private struct NewRecipeCard: View {
 /// The tools of a recipe as their icons, in the order they run.
 private struct StepIcons: View {
     let steps: [Recipe.Step]
+    /// Set to the tool under the pointer, for the card to name. Faster and surer than a tooltip.
+    @Binding var pointed: Recipe.Step?
     @Environment(AppModel.self) private var model
     private static let shown = 7
 
@@ -99,8 +101,11 @@ private struct StepIcons: View {
             ForEach(Array(steps.prefix(Self.shown).enumerated()), id: \.element.id) { index, step in
                 if index > 0 { Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.tertiary) }
                 Image(systemName: model.catalog.tool(id: step.kind.toolID)?.symbol ?? RecipesView.symbol)
-                    .font(.system(size: 14)).foregroundStyle(Color.app).frame(height: 18)
-                    .help(step.kind.title)
+                    .font(.system(size: 14)).foregroundStyle(Color.app).frame(width: 20, height: 18)
+                    .contentShape(.rect)
+                    .onHover { over in
+                        if over { pointed = step } else if pointed?.id == step.id { pointed = nil }
+                    }
             }
             if steps.count > Self.shown {
                 Text("+\(steps.count - Self.shown)").font(.caption).foregroundStyle(.secondary)
@@ -119,38 +124,41 @@ private struct RecipeCard: View {
     @State private var deleting = false
     @State private var targeted = false
     @State private var hovering = false
+    @State private var pointed: Recipe.Step?
 
     var body: some View {
-        Button { model.open(AppModel.item(for: recipe)) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(recipe.name).font(.headline).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if store.running[recipe.id] != nil {
-                        ProgressView().controlSize(.small)
-                    } else if recipe.watchFolder != nil {
-                        Image(systemName: "eye").foregroundStyle(.secondary).help("Watching a folder")
-                    }
-                }
-                StepIcons(steps: recipe.steps)
-                if let note = recipe.note {
-                    Text(note).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+        // Not a Button, so the step icons can tell when the pointer is on them.
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(recipe.name).font(.headline).lineLimit(1)
+                Spacer(minLength: 4)
+                if store.running[recipe.id] != nil {
+                    ProgressView().controlSize(.small)
+                } else if recipe.watchFolder != nil {
+                    Image(systemName: "eye").foregroundStyle(.secondary).help("Watching a folder")
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: homeCardHeight, maxHeight: homeCardHeight, alignment: .leading)
-            .background(.quinary, in: .rect(cornerRadius: 16))
-            .background(hovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 16))
-            .overlay {
-                if targeted { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.app, lineWidth: 3) }
-            }
-            .contentShape(.rect)
+            StepIcons(steps: recipe.steps, pointed: $pointed)
+            // The line stays when empty, so naming a tool doesn't move the icons.
+            Text(pointed?.kind.title ?? recipe.note ?? " ").font(.callout).lineLimit(1)
+                .foregroundStyle(pointed == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: homeCardHeight, maxHeight: homeCardHeight, alignment: .leading)
+        .background(.quinary, in: .rect(cornerRadius: 16))
+        .background(hovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 16))
+        .overlay {
+            if targeted { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.app, lineWidth: 3) }
+        }
+        .contentShape(.rect)
+        .onTapGesture(perform: open)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, open)
         .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
         .dropFiles(isTargeted: { targeted = $0 }) { urls in
-            model.open(AppModel.item(for: recipe))
+            open()
             store.run(recipe, on: urls)
         }
         .contextMenu {
@@ -161,6 +169,8 @@ private struct RecipeCard: View {
         .sheet(item: $editing) { RecipeEditor(recipe: $0) }
         .deletes(recipe, asking: $deleting)
     }
+
+    private func open() { model.open(AppModel.item(for: recipe)) }
 }
 
 /// One recipe, laid out like a workspace: its steps in a strip, then where the files go.

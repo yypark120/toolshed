@@ -20,7 +20,12 @@ struct HomeView: View {
             // the whole All Tools block on every scroll step. Laid out once, scrolling just moves it.
             VStack(alignment: .leading, spacing: 40) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Toolshed").font(.system(size: 34, weight: .bold))
+                    HStack(spacing: 10) {
+                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48)
+                            .padding(.leading, -4) // the icon's own margin
+                            .accessibilityHidden(true)
+                        Text("Toolshed").font(.system(size: 34, weight: .bold))
+                    }
                     SearchPanel()
                         .frame(maxWidth: 720)
                 }
