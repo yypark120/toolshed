@@ -164,7 +164,7 @@ struct FileBatchView<Options: View>: View {
     @ViewBuilder private var dropHighlight: some View {
         if isTargeted {
             RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.accentColor, lineWidth: 3)
+                .strokeBorder(Color.app, lineWidth: 3)
                 .padding(8)
                 .allowsHitTesting(false)
         }
@@ -269,7 +269,7 @@ struct FileBatchView<Options: View>: View {
                     OutcomeRow(outcome: outcome)
                         .frame(minHeight: OutcomeRow.height - 8)
                         .padding(.vertical, 2).padding(.horizontal, 8)
-                        .background(isShown(outcome) && outputs.count > 1 ? Color.accentColor.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
+                        .background(isShown(outcome) && outputs.count > 1 ? Color.app.opacity(0.14) : .clear, in: .rect(cornerRadius: 8))
                         .contentShape(.rect)
                         .onTapGesture {
                             if case .success(let u) = outcome.result { selectedOutput = u }

@@ -23,6 +23,7 @@ struct ToolshedApp: App {
         Window("Toolshed", id: "main") {
             ContentView()
                 .environment(model)
+                .modifier(Accented())
                 .frame(minWidth: 900, minHeight: 600)
         }
         .defaultSize(width: 1180, height: 780)
@@ -65,7 +66,7 @@ struct ToolshedApp: App {
         }
 
         Settings {
-            SetupView().frame(width: 640, height: 720).environment(model)
+            SetupView().frame(width: 640, height: 720).environment(model).modifier(Accented())
         }
     }
 }

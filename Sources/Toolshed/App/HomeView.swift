@@ -56,7 +56,7 @@ struct HomeView: View {
             if isDropTargeted {
                 ZStack {
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                        .strokeBorder(Color.app, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
                     Label("Drop to see tools for these files", systemImage: "arrow.down.document")
                         .font(.title3.weight(.medium))
                         .padding(.horizontal, 20).padding(.vertical, 12)
@@ -245,7 +245,7 @@ struct AllToolsList: View {
                 .font(.callout.weight(on ? .semibold : .regular))
                 .padding(.horizontal, 11).padding(.vertical, 5)
                 .foregroundStyle(on ? Color.white : .primary)
-                .background(on ? Color.accentColor : Color.primary.opacity(0.06), in: .capsule)
+                .background(on ? Color.app : Color.primary.opacity(0.06), in: .capsule)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -398,14 +398,14 @@ private struct IndexRow: View {
         HStack(spacing: 8) {
             Image(systemName: tool.symbol)
                 .font(.system(size: 13))
-                .foregroundStyle(hovering ? Color.accentColor : AppleType.gray)
+                .foregroundStyle(hovering ? Color.app : AppleType.gray)
                 .frame(width: 20)
             Text(tool.name).lineLimit(1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, minHeight: ToolIndex.rowHeight, maxHeight: ToolIndex.rowHeight, alignment: .leading)
-        .background(keyboard ? Color.accentColor.opacity(0.22) : hovering ? Color.primary.opacity(0.06) : .clear,
+        .background(keyboard ? Color.app.opacity(0.22) : hovering ? Color.primary.opacity(0.06) : .clear,
                     in: .rect(cornerRadius: 7, style: .continuous))
         // VoiceOver still reads each tool as a button.
         .accessibilityElement(children: .combine)
@@ -600,7 +600,7 @@ struct ResultRow: View {
         .padding(.vertical, 7)
         .background {
             if isHighlighted {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.accentColor)
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.app)
             }
         }
     }

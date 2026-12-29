@@ -49,6 +49,10 @@ struct SetupView: View {
 
     var body: some View {
         Form {
+            Section("Appearance") {
+                LabeledContent("Accent color") { AccentPicker() }
+            }
+
             Section("General") {
                 Toggle("Launch Toolshed at login", isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.set($0) }))
                 if loginItem.needsApproval {

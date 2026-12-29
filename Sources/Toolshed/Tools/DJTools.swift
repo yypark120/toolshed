@@ -140,7 +140,7 @@ private struct BeatDot: View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
             let beat = context.date.timeIntervalSinceReferenceDate * bpm / 60
             let fade = reduceMotion ? 0 : pow(1 - (beat - beat.rounded(.down)), 3)
-            Circle().fill(Color.accentColor.opacity(0.35 + 0.65 * fade))
+            Circle().fill(Color.app.opacity(0.35 + 0.65 * fade))
                 .frame(width: 14, height: 14)
                 .scaleEffect(1 + 0.45 * fade)
                 .frame(width: 24, height: 24)
@@ -488,7 +488,7 @@ struct TempoPitchTool: View {
             .controlSize(.large)
             Image(systemName: "waveform")
                 .font(.system(size: 40))
-                .foregroundStyle(preview.playing ? Color.accentColor : .secondary)
+                .foregroundStyle(preview.playing ? Color.app : .secondary)
                 .symbolEffect(.variableColor.iterative, options: .speed(percent / 100), isActive: preview.playing && !reduceMotion)
                 .accessibilityHidden(true)
             if let failed { Text(failed).foregroundStyle(.red) }
@@ -552,7 +552,7 @@ struct LoopChopperTool: View {
                                         Text("Loop \(i + 1)").font(.caption)
                                     }
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
-                                    .background(auditioning == i ? AnyShapeStyle(Color.accentColor.opacity(0.3)) : AnyShapeStyle(.quinary), in: .rect(cornerRadius: 10))
+                                    .background(auditioning == i ? AnyShapeStyle(Color.app.opacity(0.3)) : AnyShapeStyle(.quinary), in: .rect(cornerRadius: 10))
                                     .contentShape(.rect)
                                 }
                                 .buttonStyle(.plain)

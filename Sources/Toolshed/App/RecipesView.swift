@@ -71,7 +71,7 @@ private struct RecipeCard: View {
             .padding(4)
         }
         .overlay {
-            if targeted { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 3) }
+            if targeted { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.app, lineWidth: 3) }
         }
         .contentShape(.rect)
         .dropFiles(isTargeted: { targeted = $0 }) { store.run(recipe, on: $0) }

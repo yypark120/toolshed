@@ -29,7 +29,7 @@ struct BeautifyScreenshotTool: View {
                         Button { background = i } label: {
                             Circle().fill(LinearGradient(colors: Self.backgrounds[i].1.map(Color.init), startPoint: .topLeading, endPoint: .bottomTrailing))
                                 .frame(width: 30, height: 30)
-                                .overlay(Circle().strokeBorder(background == i ? Color.accentColor : .clear, lineWidth: 3))
+                                .overlay(Circle().strokeBorder(background == i ? Color.app : .clear, lineWidth: 3))
                         }.buttonStyle(.plain).help(Self.backgrounds[i].0)
                     }
                 }
@@ -532,7 +532,7 @@ struct RecordAudioTool: View {
                         Image(systemName: model.isRecording ? "stop.fill" : "mic.fill")
                             .font(.system(size: 28)).frame(width: 70, height: 70)
                     }
-                    .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(model.isRecording ? .red : .accentColor)
+                    .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(model.isRecording ? .red : Color.app)
                     .accessibilityLabel(model.isRecording ? "Stop recording" : "Start recording")
                     Text(model.isRecording ? Timecode.format(model.elapsed) : "Ready")
                         .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
@@ -731,7 +731,7 @@ struct RecordScreenTool: View {
             Button(model.recording ? "Stop Recording" : "Start Recording") {
                 Task { model.recording ? await model.stop() : await model.start() }
             }
-            .buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).tint(model.recording ? .red : .accentColor)
+            .buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).tint(model.recording ? .red : Color.app)
         }
         .task {
             await model.load()
