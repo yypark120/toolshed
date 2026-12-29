@@ -344,7 +344,7 @@ struct OpenRemoveMetadataIntent: AppIntent {
 
 struct OpenColorPickerIntent: AppIntent {
     static let title: LocalizedStringResource = "Color Picker"
-    static let description = IntentDescription("Pick any color on screen and copy it as HEX, RGB, HSL or SwiftUI code.", categoryName: "Images", searchKeywords: ["eyedropper", "color", "colour", "hex", "rgb", "hsl", "pick", "sample", "shade", "screen", "pixel", "image", "webpage"])
+    static let description = IntentDescription("Pick a color on screen or from an image's main colors, and copy it as HEX, RGB, HSL or SwiftUI code.", categoryName: "Images", searchKeywords: ["eyedropper", "color", "colour", "hex", "rgb", "hsl", "pick", "sample", "shade", "screen", "pixel", "image", "webpage"])
     // Bring Toolshed forward right away (the default can cold-launch it in the background first).
     static let supportedModes: IntentModes = .foreground(.immediate)
     @MainActor func perform() async throws -> some IntentResult {

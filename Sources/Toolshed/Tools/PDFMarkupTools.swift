@@ -182,7 +182,7 @@ struct RedactPDFTool: View {
     @State private var saving = false
 
     var body: some View {
-        ToolLayout(onDrop: { if let pdf = PDFPickerHeader.pdf(in: $0) { url = pdf } }) {
+        ToolLayout(onDrop: { urls in Task { if let pdf = PDFPickerHeader.dropped(urls, over: url, saved: saved) { url = pdf } } }) {
             if let doc {
                 VStack(spacing: 8) {
                     SavedResult(url: $saved, originals: url?.deletingLastPathComponent(), preview: false)
@@ -241,6 +241,7 @@ struct RedactPDFTool: View {
         let box = Self.previewBox(mark.rect)
         page.addAnnotation(box)
         marks.append(mark); shown.append(box)
+        SaveUndo.shared.forget()
     }
 
     private func undo() {

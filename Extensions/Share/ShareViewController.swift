@@ -50,6 +50,7 @@ final class ShareViewController: NSViewController {
             } else {
                 throw problem ?? CocoaError(.featureUnsupported)
             }
+            if let problem { throw problem }
             extensionContext?.completeRequest(returningItems: nil)
         } catch {
             NSLog("Toolshed share failed: %@", "\(error)")

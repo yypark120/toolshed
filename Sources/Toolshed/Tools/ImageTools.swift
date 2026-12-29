@@ -509,28 +509,19 @@ struct FaceBrackets: Shape {
 // MARK: - Color picker
 
 struct ColorPickerTool: View {
+    var files: [URL] = []
     @State private var color: NSColor?
     @State private var history: [NSColor] = []
+    @State private var image: URL?
+    /// The image's main colors; nil while they are being worked out.
+    @State private var palette: [NSColor]?
 
     var body: some View {
-        ToolLayout {
-            if let c = color {
+        ToolLayout(onDrop: use) {
+            if color != nil || image != nil {
                 PaneStage {
-                    GlassPanel {
-                        HStack(spacing: 20) {
-                            RoundedRectangle(cornerRadius: 18)
-                                .fill(Color(nsColor: c))
-                                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary))
-                                .frame(width: 110, height: 110)
-                                .accessibilityLabel("Picked color")
-                            VStack(alignment: .leading, spacing: 8) {
-                                ValueRow(label: "HEX", value: Self.hex(c))
-                                ValueRow(label: "RGB", value: Self.rgb(c))
-                                ValueRow(label: "HSL", value: Self.hsl(c))
-                                ValueRow(label: "SwiftUI", value: Self.swiftUI(c))
-                            }
-                        }
-                    }
+                    if let image { imagePanel(image) }
+                    if let color { valuesPanel(color) }
                     HStack {
                         ForEach(Array(history.enumerated()), id: \.offset) { _, c in
                             Button { color = c } label: {
@@ -539,12 +530,67 @@ struct ColorPickerTool: View {
                             }.buttonStyle(.plain).help(Self.hex(c)).accessibilityLabel(Self.hex(c))
                         }
                         Spacer()
+                        chooseButton.controlSize(.large)
                         pickButton
                     }
                 }
             } else {
-                EmptyStage(title: "Pick a Color", symbol: "eyedropper", message: "Click Pick Color, then click anywhere on screen.") {
+                EmptyStage(title: "Pick a Color", symbol: "eyedropper",
+                           message: "Click Pick Color, then click anywhere on screen. Or drop an image to see its main colors.") {
                     pickButton
+                    chooseButton
+                }
+            }
+        }
+        .onAppear { if image == nil { use(files) } }
+        .task(id: image) {
+            guard let url = image else { return }
+            let found = await Task.detached { Self.mainColors(of: url) }.value
+            guard !Task.isCancelled else { return }
+            palette = found
+            if let first = found.first { color = first }
+        }
+    }
+
+    private func imagePanel(_ url: URL) -> some View {
+        GlassPanel(title: "Main Colors") {
+            MediaPreview(url: url, height: 220)
+            if let palette {
+                if palette.isEmpty {
+                    Text("Couldn't read any colors from that image.").foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 10) {
+                        ForEach(Array(palette.enumerated()), id: \.offset) { _, c in
+                            Button { add(c) } label: {
+                                VStack(spacing: 4) {
+                                    RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: c)).frame(height: 44)
+                                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+                                    Text(Self.hex(c)).font(.caption.monospaced()).lineLimit(1).minimumScaleFactor(0.7)
+                                }
+                            }
+                            .buttonStyle(.plain).accessibilityLabel(Self.hex(c))
+                        }
+                    }
+                }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+    }
+
+    private func valuesPanel(_ c: NSColor) -> some View {
+        GlassPanel {
+            HStack(spacing: 20) {
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(Color(nsColor: c))
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary))
+                    .frame(width: 110, height: 110)
+                    .accessibilityLabel("Picked color")
+                VStack(alignment: .leading, spacing: 8) {
+                    ValueRow(label: "HEX", value: Self.hex(c))
+                    ValueRow(label: "RGB", value: Self.rgb(c))
+                    ValueRow(label: "HSL", value: Self.hsl(c))
+                    ValueRow(label: "SwiftUI", value: Self.swiftUI(c))
                 }
             }
         }
@@ -554,12 +600,65 @@ struct ColorPickerTool: View {
         Button("Pick Color", systemImage: "eyedropper") {
             NSColorSampler().show { picked in
                 guard let picked = picked?.usingColorSpace(.sRGB) else { return }
-                color = picked
-                history.insert(picked, at: 0)
-                history = Array(history.prefix(12))
+                add(picked)
             }
         }
         .buttonStyle(.glassProminent).controlSize(.large)
+    }
+
+    private var chooseButton: some View {
+        Button("Choose Image…", systemImage: "photo") { use(ChosenItem.panel([.image])) }
+            .buttonStyle(.bordered)
+    }
+
+    private func use(_ urls: [URL]) {
+        guard let url = urls.first(where: { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }),
+              url != image else { return }
+        palette = nil
+        image = url
+    }
+
+    private func add(_ c: NSColor) {
+        color = c
+        history.insert(c, at: 0)
+        history = Array(history.prefix(12))
+    }
+
+    /// The colors that cover the most of an image, largest first, leaving out near-duplicates.
+    nonisolated static func mainColors(of url: URL, count: Int = 6) -> [NSColor] {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                       kCGImageSourceCreateThumbnailWithTransform: true,
+                       kCGImageSourceThumbnailMaxPixelSize: 120] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: small.width, height: small.height, bitsPerComponent: 8,
+                                      bytesPerRow: small.width * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+        context.draw(small, in: CGRect(x: 0, y: 0, width: small.width, height: small.height))
+        guard let data = context.data else { return [] }
+        let bytes = data.bindMemory(to: UInt8.self, capacity: small.width * small.height * 4)
+        // Group pixels into coarse cells, then average each cell.
+        var cells: [Int: (n: Int, r: Int, g: Int, b: Int)] = [:]
+        for i in stride(from: 0, to: small.width * small.height * 4, by: 4) {
+            let a = Int(bytes[i + 3])
+            guard a >= 128 else { continue }
+            let r = min(255, Int(bytes[i]) * 255 / a), g = min(255, Int(bytes[i + 1]) * 255 / a), b = min(255, Int(bytes[i + 2]) * 255 / a)
+            let key = (r >> 4) << 8 | (g >> 4) << 4 | (b >> 4)
+            let old = cells[key] ?? (0, 0, 0, 0)
+            cells[key] = (old.n + 1, old.r + r, old.g + g, old.b + b)
+        }
+        var chosen: [(Int, Int, Int)] = []
+        let total = cells.values.reduce(0) { $0 + $1.n }
+        for (_, cell) in cells.sorted(by: { $0.value.n != $1.value.n ? $0.value.n > $1.value.n : $0.key < $1.key }) {
+            // Under 1% is mostly the blend along an edge between two colors.
+            if cell.n * 100 < total && !chosen.isEmpty { break }
+            let c = (cell.r / cell.n, cell.g / cell.n, cell.b / cell.n)
+            let close = chosen.contains { abs($0.0 - c.0) + abs($0.1 - c.1) + abs($0.2 - c.2) < 48 }
+            if !close { chosen.append(c) }
+            if chosen.count == count { break }
+        }
+        return chosen.map { NSColor(srgbRed: Double($0.0) / 255, green: Double($0.1) / 255, blue: Double($0.2) / 255, alpha: 1) }
     }
 
     static func comps(_ c: NSColor) -> (Int, Int, Int) {
