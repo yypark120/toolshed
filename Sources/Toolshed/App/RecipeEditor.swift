@@ -38,6 +38,12 @@ struct RecipeEditor: View {
             .padding(12)
         }
         .frame(width: 860, height: 620)
+        .presentationBackground(Color(nsColor: Self.background))
+    }
+
+    /// The standard light and dark backgrounds as fixed colors, so the sheet doesn't take on the wallpaper's.
+    private static let background = NSColor(name: nil) {
+        NSColor(white: $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.145 : 0.965, alpha: 1)
     }
 
     // MARK: The recipe
