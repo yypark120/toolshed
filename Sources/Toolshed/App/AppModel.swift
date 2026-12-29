@@ -4,7 +4,12 @@ import UniformTypeIdentifiers
 
 enum SidebarItem: Hashable {
     case home
+    case recipes
     case category(ToolCategory)
+    /// A row under Recent. Choosing one opens the tool; the sidebar never stays on it.
+    case recent(String)
+    /// The same for a row under Pinned (its own case: a tool can be in both lists).
+    case pinned(String)
     case setup
 }
 
@@ -93,6 +98,13 @@ final class AppModel {
         UserDefaults.standard.set(pinnedIDs, forKey: "pinnedTools")
     }
 
+    /// Forgets one recently used tool, or all of them.
+    func removeRecent(_ tool: Tool? = nil) {
+        if let tool { recentIDs.removeAll { $0 == tool.id } } else { recentIDs = [] }
+        UserDefaults.standard.set(recentIDs, forKey: "recentTools")
+        publishRecentTools()
+    }
+
     func open(_ tool: Tool) {
         if !droppedFiles.isEmpty { pendingFiles[tool.id] = droppedFiles }
         recentIDs.removeAll { $0 == tool.id }
@@ -170,6 +182,12 @@ final class AppModel {
     /// Clicking a sidebar row always lands on that row's top level, even if it's already
     /// selected and a tool is open on top of it. "All Tools" also resets the search (home button).
     func sidebarClicked(_ item: SidebarItem) {
+        switch item {
+        case .recent(let id), .pinned(let id):
+            if let tool = catalog.tool(id: id) { open(tool) }
+            return
+        default: break
+        }
         if sidebar != item { sidebar = item }
         path = []
         if item == .home {

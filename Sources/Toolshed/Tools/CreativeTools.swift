@@ -410,7 +410,7 @@ struct TextToSpeechTool: View {
             if let message { Text(message).foregroundStyle(.secondary) }
         } actions: {
             Button(speaker.speaking ? "Stop" : "Speak", systemImage: speaker.speaking ? "stop.fill" : "play.fill") { toggle() }
-                .buttonStyle(.glassProminent).disabled(text.isEmpty)
+                .buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(text.isEmpty)
             Button("Save as Audio…") { Task { await export() } }.disabled(text.isEmpty)
         }
         .task { await loadVoices() }
@@ -731,7 +731,7 @@ struct RecordScreenTool: View {
             Button(model.recording ? "Stop Recording" : "Start Recording") {
                 Task { model.recording ? await model.stop() : await model.start() }
             }
-            .buttonStyle(.glassProminent).tint(model.recording ? .red : .accentColor)
+            .buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).tint(model.recording ? .red : .accentColor)
         }
         .task {
             await model.load()

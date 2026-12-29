@@ -35,6 +35,7 @@ struct ToolshedApp: App {
                     .keyboardShortcut("z", modifiers: [.command, .shift])
             }
             CommandGroup(after: .newItem) {
+                OpenFilesButton()
                 Button("Find a Tool…") { model.focusSearch() }
                     .keyboardShortcut("k", modifiers: .command)
             }
@@ -66,6 +67,17 @@ struct ToolshedApp: App {
     }
 }
 
+/// ⌘O: what the open tool's "Choose…" button does.
+private struct OpenFilesButton: View {
+    @FocusedValue(\.chooseFiles) private var choose
+
+    var body: some View {
+        Button("Open…") { choose?() }
+            .keyboardShortcut("o", modifiers: .command)
+            .disabled(choose == nil)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static func undo() {
         let window = NSApp.keyWindow
@@ -87,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.publishRecentTools()
         // Background helpers that work while Toolshed is open.
         ClipboardHistory.shared.start()
+        RecipeStore.shared.startWatching()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }
         Task { await SpotlightIndex.updateIfNeeded(AppModel.shared.catalog) }
         // Trace card symbols ahead of time so scrolling never waits on Vision.

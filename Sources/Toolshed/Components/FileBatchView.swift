@@ -91,6 +91,7 @@ struct FileBatchView<Options: View>: View {
                 selectedOutput = nil
                 trashed += back.map { (input: $0.0, saved: $0.1, inTrash: $0.2) }
             }
+            .focusedSceneValue(\.chooseFiles, running ? nil : choose)
             .onChange(of: stageKey) { showingResult = false }
             .onChange(of: selectedInput) {
                 if let selectedInput { selectedOutput = outputFor(selectedInput) }

@@ -421,11 +421,12 @@ struct FindReplaceFilesTool: View {
         do {
             let n = try await offMain { try FindReplace.apply(m, q, backup: backup) }
             lastBackup = backup
+            SaveUndo.shared.forget() // these files changed in place: ⌘Z mustn't reach past that to an older save
             matches = []
             message = "Changed \(n) file\(n == 1 ? "" : "s"). The originals are saved, so Undo can put them back."
         } catch {
             message = error.localizedDescription
-            if let partial = error as? FindReplace.PartialReplace, partial.changed > 0 { lastBackup = backup; matches = [] }
+            if let partial = error as? FindReplace.PartialReplace, partial.changed > 0 { lastBackup = backup; matches = []; SaveUndo.shared.forget() }
         }
     }
 

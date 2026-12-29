@@ -158,7 +158,7 @@ struct UUIDTool: View {
                 .pickerStyle(.radioGroup)
             Toggle("Uppercase", isOn: $uppercase)
         } actions: {
-            Button("Generate") { generate() }.buttonStyle(.glassProminent)
+            Button("Generate") { generate() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
             CopyButton(text: uuids.joined(separator: "\n"), label: "Copy All")
         }
         .onAppear(perform: generate)

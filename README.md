@@ -26,7 +26,13 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
 
-On a tool page, Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
+On a tool page, ⌘O chooses files, ⌘Return runs the main action (except actions that delete or rewrite files), Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
+
+## Recipes
+
+A recipe runs several file tools in a row, such as resize, convert, then zip. Make one under Recipes in the sidebar, then press Run or drop files onto it. Steps work on temporary copies, so only the final results are saved, next to the originals.
+
+A recipe can also watch a folder. While Toolshed is open, files added to that folder run through the recipe and the results go in a `Processed` folder inside it. Files already there, or added while Toolshed was closed, are left alone.
 
 Long jobs show progress and can be cancelled; each tool remembers its last settings. Media tools show a Before & after preview (video and audio play, GIFs animate, PDFs and folders show thumbnails); Blur Faces previews live, with soft-edged ovals.
 
