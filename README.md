@@ -2,43 +2,79 @@
 
 A personal, offline Mac toolbox: 120 tools behind one "I need to…" search bar. Everything runs on this Mac. Toolshed uploads nothing and uses no AI itself.
 
+![Toolshed home screen with the search bar, workspaces, recipes and Quick Start](docs/images/home.png)
+
 ## Build and run
 
 ```bash
 ./build.sh release --install
 ```
 
-`--install` copies the app to `/Applications` (where macOS picks up its Spotlight actions) and opens it. Use `--open` to run it from `build/` instead.
+`--install` copies the app to `/Applications` (where macOS picks up its Spotlight actions) and opens it. To run it from `build/` without installing, use `--open` in place of `--install`.
 
-This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Command Line Tools if Xcode is missing). Needs macOS 26 or later.
+This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Command Line Tools if Xcode is missing). Needs macOS 26 or later. Spotlight actions also need the app signed with an Apple Development certificate (see Signing under [Notes](#notes)).
+
+The first launch shows what to try first:
+
+![Welcome sheet: say what you need, drop files, chain tools into recipes, pin favorites](docs/images/welcome.png)
+
+## Using Toolshed
+
+Type what you need in plain words. Press Return to open the top match, or ⌘K to search from anywhere in the app.
+
+![Searching "make this pdf smaller" lists Compress PDF first](docs/images/search.png)
+
+Add files, set the options and press the main button. Results are saved next to the originals, or in the default folder you choose in Setup (in the sidebar, or ⌘,). Click a result to compare it with the original, or drag it out.
+
+![Compress Images showing the original and the result side by side, with the size of each file](docs/images/before-after.png)
+
+Some tools preview the output before you run them. Stitch Images redraws the layout as you reorder files or change the options:
+
+![Stitch Images previewing three pictures joined top to bottom](docs/images/stitch-preview.png)
+
+Long jobs show progress and can be cancelled, and each tool remembers its last settings. Media tools show a Before & after preview (video and audio play, GIFs animate, PDFs and folders show thumbnails). Blur Faces previews live, with soft-edged ovals over the faces.
+
+| Key or gesture | What it does |
+|---|---|
+| ⌘O | Choose files |
+| ⌘Return | Run the main action (except actions that delete or rewrite files) |
+| Space | Quick Look the result |
+| ⌘Z (on a tool page) | Move the files the last run saved to the Trash. Originals and files changed since the save are left alone. |
+| ⌘[ and ⌘], or a two-finger swipe | Go back and forward. The swipe follows the “Swipe between pages” trackpad setting. |
+
+Setup has an accent color setting: the Mac’s own, one of the System Settings colors, or any color from the color wheel.
+
+## Workspaces
+
+The PDF, Video and Audio cards on the home screen open one file for several edits in a row. The Workspaces page in the sidebar shows all three and the tools each one offers. Inside a workspace, a tool strip across the top lists the tools that take that kind of file. Pick one, apply it with its button, then pick the next. Something of another kind, such as frames, a GIF or a transcript, is saved next to the original, or to your default save folder, and leaves the file you are editing as it was. Edits are made on a temporary copy. In a workspace, ⌘Z and ⇧⌘Z undo and redo edits. Save (⌘S) writes the result as “name edited” next to the original, or to your default save folder.
+
+![PDF workspace with the tool strip above the page list](docs/images/workspace-pdf.png)
+
+![Audio workspace with a waveform and the trim controls](docs/images/workspace-audio.png)
+
+## Recipes
+
+A recipe runs several file tools in a row, such as resize, convert, then zip. To make one, press New Recipe on the home screen or under Recipes in the sidebar. Give it a name and, if you like, a description, then click tools or drag them into the list in the order they should run. Any tool that works from files and a few settings can be a step, such as trimming a video, watermarking a PDF or leveling audio. Tools you work by hand (crop a PDF page by eye, sign, redact), tools that only report something, and the password tools are not steps. The editor has a search box and suggests steps that fit what the recipe makes so far. Press Run on the finished recipe, or drop files onto it. Steps work on temporary copies, so only the final results are saved, next to the originals.
+
+![Recipe editor with three steps on the left and the tool list on the right](docs/images/recipe-editor.png)
+
+The Recipes page starts with an example that resizes and converts photos, removes their metadata and zips them. Recipes are listed on the home screen and can be pinned to Quick Start.
+
+A recipe can also watch a folder: tick Watch a folder in the editor. While Toolshed is open, files added to that folder run through the recipe and the results go in a `Processed` folder inside it. Files already there, or added while Toolshed was closed, are left alone.
 
 ## Ways in
 
 - **Spotlight:** every tool is a Spotlight *action* (an App Intent generated from the catalog by `Support/gen-intents.py`), which Spotlight lists above files. Tools are also indexed as content with their search phrases, and each use boosts that tool's ranking. The 10 most common tools are App Shortcuts ("Compress Video with Toolshed").
-- **Raycast:** an extension in `Raycast/` adds every tool as a Raycast command, with its catalog phrases as keywords, so "compress video" or "pdf to jpg" finds it from Raycast's main search. It also adds Browse Toolshed Tools (every tool by category) and Search Toolshed, which hands a query to Toolshed's own search. Setup is below.
+- **Raycast:** an extension in `Raycast/` adds every tool as a Raycast command, with its catalog phrases as keywords, so "compress video" or "pdf to jpg" finds it from Raycast's main search. It also adds Browse Toolshed Tools (every tool by category) and Search Toolshed, which hands a query to Toolshed's own search. See [Raycast setup](#raycast-setup).
 - **Links:** `toolshed://tool/<id>` opens a tool (ids are in `Catalog/*.json`), `toolshed://search?q=<text>` opens the search with that text typed, and `toolshed://category/<name>` opens a category. Any launcher or script that can open a URL can use these.
 - **Shortcuts:** file actions take files and return files, so they chain and work as Quick Actions: compress, convert and resize images, remove metadata or backgrounds, merge, split, extract, compress and OCR PDFs, compress video, extract audio, zip and unzip. Results are saved next to the originals unless "Save Next to Originals" is off.
 - **Open With and the Dock:** open files with Toolshed, or drop them on its Dock icon, to see the tools that fit them. It never becomes a default app.
 - **Share menu:** send files, images or a web link (to Web Page to PDF) from other apps. Image data with no file behind it is saved to Downloads first. If Toolshed isn't listed, turn it on in System Settings → General → Login Items & Extensions → Sharing.
 - **Control Center and widgets:** controls for Keep Awake, Record Screen and the last tool you used, and a Toolshed widget with recent tools. Pressing one brings Toolshed forward.
 - **Finder:** right-click files → Quick Actions/Services → "Compress with Toolshed", "Remove Background with Toolshed", "Open in Toolshed" and more (declared under `NSServices` in `Support/Info.plist`).
-- **AI agents (MCP) and terminal:** `Toolshed --mcp` lets an agent run file tools itself, and the `toolshed` command runs them from a shell; see below.
+- **AI agents (MCP) and terminal:** `Toolshed --mcp` lets an agent run file tools itself, and the `toolshed` command runs them from a shell; see [MCP setup](#mcp-setup) and [Command line](#command-line).
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
-
-Swipe with two fingers, or press ⌘[ and ⌘], to go back and forward between pages. The swipe follows the “Swipe between pages” trackpad setting. Setup has an accent color setting: the Mac’s own, one of the System Settings colors, or any color from the color wheel. Recipes starts with an example that resizes and converts photos, removes their metadata and zips them. Recipes are listed on the home screen and can be pinned to Quick Start. A tool clicked under Recent stays where it is in the list until you go somewhere else. Workspaces in the sidebar lists the PDF, video and audio workspaces with the tools each one offers. On a tool page, ⌘O chooses files, ⌘Return runs the main action (except actions that delete or rewrite files), Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
-
-## Workspaces
-
-The PDF, Video and Audio cards on the home screen open one file for several edits in a row. The strip lists the tools that take that kind of file. Pick one, apply it with its button, then pick the next. Something of another kind, such as frames, a GIF or a transcript, is saved next to the original, or to your default save folder, and leaves the file you are editing as it was. Edits are made on a temporary copy. ⌘Z and ⇧⌘Z undo and redo edits. Save (⌘S) writes the result as “name edited” next to the original, or to your default save folder.
-
-## Recipes
-
-A recipe runs several file tools in a row, such as resize, convert, then zip. To make one, press New Recipe on the home screen or under Recipes in the sidebar. Give it a name and, if you like, a description, then click tools or drag them into the list in the order they should run. Any tool that works from files and a few settings can be a step, such as trimming a video, watermarking a PDF or leveling audio. Tools you work by hand (crop a PDF page by eye, sign, redact), tools that only report something, and the password tools are not steps. The editor has a search box and suggests steps that fit what the recipe makes so far. Press Run on the finished recipe, or drop files onto it. Steps work on temporary copies, so only the final results are saved, next to the originals.
-
-A recipe can also watch a folder. While Toolshed is open, files added to that folder run through the recipe and the results go in a `Processed` folder inside it. Files already there, or added while Toolshed was closed, are left alone.
-
-Long jobs show progress and can be cancelled; each tool remembers its last settings. Media tools show a Before & after preview (video and audio play, GIFs animate, PDFs and folders show thumbnails); Blur Faces previews live, with soft-edged ovals.
 
 **Spotlight tips:** assign *quick keys* to the Toolshed actions you use most (Spotlight shows "Add quick keys" next to a result) to pin them to the top, and turn on *Launch at login* in Setup so actions don't have to start the app.
 
@@ -67,6 +103,8 @@ The app binary is also a [Model Context Protocol](https://modelcontextprotocol.i
 ```bash
 claude mcp add --scope user toolshed -- /Applications/Toolshed.app/Contents/MacOS/Toolshed --mcp
 ```
+
+![Setup switches for the toolshed command and AI agents, with buttons that copy the connect commands](docs/images/setup-agents.png)
 
 Other MCP clients take the same command with the `--mcp` argument. Setup in the app has buttons that copy these commands, and a switch that stops connected agents from running anything.
 
@@ -157,6 +195,10 @@ macOS asks the first time a tool needs one:
 
 - **Signing:** `build.sh` signs with your "Apple Development" certificate when one exists (Xcode → Settings → Accounts → Manage Certificates). This is required for Spotlight actions: macOS won't run App Intents from an app without a Team ID ("Unable to get teamId" in `linkd` logs). It also keeps privacy permissions across rebuilds. If the certificate shows as invalid, install Apple's WWDR G3 intermediate from apple.com/certificateauthority. Without a certificate the build falls back to ad-hoc signing.
 - **Background helpers:** Clipboard History and mouse scroll reversal run only while Toolshed is open.
+
+## Credits
+
+Contact yypark@umich.edu
 
 ## License
 
