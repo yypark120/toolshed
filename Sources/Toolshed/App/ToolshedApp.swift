@@ -84,6 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = FinderServices()
         NotificationHandler.install()
         QuickLookState.shared.install()
+        // Widgets and controls: nothing is being kept awake yet, whatever the last run left behind.
+        ControlState.publish(keepAwake: false)
+        AppModel.shared.publishRecentTools()
         // Background helpers that work while Toolshed is open.
         ClipboardHistory.shared.start()
         if ScrollReverser.enabled, Accessibility.isTrusted { ScrollReverser.start() }
@@ -91,6 +94,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Trace card symbols ahead of time so scrolling never waits on Vision.
         SymbolOutline.prepare(AppModel.shared.catalog.tools.map(\.symbol), side: ToolArtCard.symbolSide)
         SelfTest.runIfRequested()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        ControlState.publish(keepAwake: false)
     }
 
     /// Keep running in the menu bar when the window closes.
