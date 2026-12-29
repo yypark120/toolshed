@@ -15,7 +15,8 @@ final class SaveUndo {
 
     private struct File {
         var url: URL
-        var stamp: Stamp
+        /// Taken off the main thread: an unzipped folder can hold hundreds of thousands of files.
+        var stamp: Task<Stamp?, Never>
     }
     private struct Stamp: Equatable {
         var size = 0
@@ -52,9 +53,13 @@ final class SaveUndo {
                 guard let created = try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.creationDateKey]).creationDate,
                       created >= start.addingTimeInterval(-1) else { return nil }
             }
-            return Stamp(url).map { File(url: url, stamp: $0) }
+            return File(url: url, stamp: Self.stamp(url))
         }
         if !files.isEmpty { saves.append(files) }
+    }
+
+    private static func stamp(_ url: URL) -> Task<Stamp?, Never> {
+        Task.detached(priority: .userInitiated) { Stamp(url) }
     }
 
     /// Call after a save that can't be undone (it replaced or renamed a file), so ⌘Z doesn't reach
@@ -63,7 +68,7 @@ final class SaveUndo {
 
     /// Call when a recorded file has finished being written after all.
     func restamp(_ url: URL) {
-        guard let stamp = Stamp(url) else { return }
+        let stamp = Self.stamp(url)
         saves = saves.map { $0.map { var f = $0; if f.url.path == url.path { f.stamp = stamp }; return f } }
     }
 
@@ -77,17 +82,23 @@ final class SaveUndo {
         while let files = saves.popLast() {
             let present = files.filter { FileManager.default.fileExists(atPath: $0.url.path) }
             if present.isEmpty { continue } // already thrown away by hand
-            var trashed: [URL: URL] = [:]
-            for file in present where Stamp(file.url) == file.stamp {
-                var inTrash: NSURL?
-                if (try? FileManager.default.trashItem(at: file.url, resultingItemURL: &inTrash)) != nil, let inTrash {
-                    trashed[file.url] = inTrash as URL
-                }
-            }
-            if trashed.count < present.count { NSSound.beep() } // changed since it was saved: left alone
-            last = Undone(trashed: trashed)
+            Task { await trash(present) }
             return true
         }
         return false
+    }
+
+    private func trash(_ files: [File]) async {
+        var trashed: [URL: URL] = [:]
+        for file in files {
+            let url = file.url
+            guard let saved = await file.stamp.value, await Self.stamp(url).value == saved else { continue }
+            var inTrash: NSURL?
+            if (try? FileManager.default.trashItem(at: url, resultingItemURL: &inTrash)) != nil, let inTrash {
+                trashed[url] = inTrash as URL
+            }
+        }
+        if trashed.count < files.count { NSSound.beep() } // changed since it was saved: left alone
+        last = Undone(trashed: trashed)
     }
 }
