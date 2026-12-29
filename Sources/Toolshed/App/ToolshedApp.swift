@@ -136,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        AppModel.shared.settleRecent()
         ControlState.publish(keepAwake: false)
     }
 

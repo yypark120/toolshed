@@ -26,7 +26,7 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
 
-Swipe with two fingers, or press ⌘[ and ⌘], to go back and forward between pages. The swipe follows the “Swipe between pages” trackpad setting. Setup has an accent color setting: the Mac’s own, one of the System Settings colors, or any color from the color wheel. Recipes starts with an example that resizes, converts and zips photos. Recipes are listed on the home screen and can be pinned to Quick Start. On a tool page, ⌘O chooses files, ⌘Return runs the main action (except actions that delete or rewrite files), Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
+Swipe with two fingers, or press ⌘[ and ⌘], to go back and forward between pages. The swipe follows the “Swipe between pages” trackpad setting. Setup has an accent color setting: the Mac’s own, one of the System Settings colors, or any color from the color wheel. Recipes starts with an example that resizes, converts and zips photos. Recipes are listed on the home screen and can be pinned to Quick Start. A tool clicked under Recent stays where it is in the list until you go somewhere else. On a tool page, ⌘O chooses files, ⌘Return runs the main action (except actions that delete or rewrite files), Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
 
 ## Workspaces
 
@@ -34,7 +34,7 @@ The PDF, Video and Audio cards on the home screen open one file for several edit
 
 ## Recipes
 
-A recipe runs several file tools in a row, such as resize, convert, then zip. Make one under Recipes in the sidebar, then press Run or drop files onto it. Steps work on temporary copies, so only the final results are saved, next to the originals.
+A recipe runs several file tools in a row, such as resize, convert, then zip. To make one, press New Recipe on the home screen or under Recipes in the sidebar. Give it a name and, if you like, a description, then click tools or drag them into the list in the order they should run. The editor has a search box and suggests steps that fit what the recipe makes so far. Press Run on the finished recipe, or drop files onto it. Steps work on temporary copies, so only the final results are saved, next to the originals.
 
 A recipe can also watch a folder. While Toolshed is open, files added to that folder run through the recipe and the results go in a `Processed` folder inside it. Files already there, or added while Toolshed was closed, are left alone.
 

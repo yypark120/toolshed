@@ -181,8 +181,11 @@ struct WorkspaceCards: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 16) {
-            ForEach(WorkspaceKind.allCases) { WorkspaceCard(kind: $0) }
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Workspaces").font(.title2.bold())
+            HStack(spacing: 16) {
+                ForEach(WorkspaceKind.allCases) { WorkspaceCard(kind: $0) }
+            }
         }
     }
 }

@@ -35,15 +35,14 @@ struct RecipeShelf: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if !store.recipes.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Recipes").font(.title2.bold())
-                    Spacer()
-                    Button("Show All") { model.sidebarClicked(.recipes) }.buttonStyle(.plain).foregroundStyle(Color.app)
-                }
-                RecipeGrid(recipes: Array(store.recipes.prefix(3)))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Recipes").font(.title2.bold())
+                Spacer()
+                Button("Show All") { model.sidebarClicked(.recipes) }.buttonStyle(.plain).foregroundStyle(Color.app)
             }
+            // One row: two recipes and the way to make another.
+            RecipeGrid(recipes: Array(store.recipes.prefix(2)))
         }
     }
 }
@@ -54,7 +53,33 @@ private struct RecipeGrid: View {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3), spacing: 16) {
             ForEach(recipes) { RecipeCard(recipe: $0) }
+            NewRecipeCard()
         }
+    }
+}
+
+private struct NewRecipeCard: View {
+    @State private var creating: Recipe?
+    @State private var hovering = false
+
+    var body: some View {
+        Button { creating = Recipe() } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 28, weight: .medium)).foregroundStyle(Color.app)
+                Text("New Recipe").font(.headline)
+            }
+            .frame(maxWidth: .infinity, minHeight: 100, maxHeight: .infinity)
+            .padding(16)
+            .background(hovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.smooth(duration: 0.15), value: hovering)
+        .sheet(item: $creating) { RecipeEditor(recipe: $0) }
     }
 }
 
@@ -81,7 +106,7 @@ private struct RecipeCard: View {
                     }
                 }
                 Text(recipe.name).font(.title2.bold()).lineLimit(1)
-                Text(recipe.summary).font(.callout).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
+                Text(recipe.note ?? recipe.summary).font(.callout).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
@@ -253,105 +278,5 @@ private struct DeleteRecipe: ViewModifier {
                 RecipeStore.shared.delete(recipe)
             }
         } message: { Text("Files it has already made are kept.") }
-    }
-}
-
-private extension Recipe.Kind {
-    /// The catalog tool that does the same job, for its icon.
-    var toolID: String {
-        switch self {
-        case .convertImage: "convert-images"
-        case .resizeImage: "resize-images"
-        case .compressImage: "compress-images"
-        case .removeMetadata: "remove-metadata"
-        case .removeBackground: "remove-background"
-        case .imagesToPDF: "images-to-pdf"
-        case .mergePDFs: "merge-pdfs"
-        case .makeSearchable: "ocr-pdf"
-        case .numberPages: "page-numbers"
-        case .compressPDF: "compress-pdf"
-        case .splitPDF: "split-pdf"
-        case .compressVideo: "compress-video"
-        case .extractAudio: "extract-audio"
-        case .zip, .unzip: "zip-unzip"
-        }
-    }
-}
-
-private struct RecipeEditor: View {
-    @State var recipe: Recipe
-    @Environment(\.dismiss) private var dismiss
-
-    private var name: String { recipe.name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        Form {
-            Section {
-                TextField("Name", text: $recipe.name, prompt: Text("Shrink and zip photos"))
-            }
-            Section("Steps") {
-                ForEach($recipe.steps) { $step in row($step) }
-                Menu("Add Step", systemImage: "plus") {
-                    ForEach(recipe.nextKinds, id: \.self) { kind in
-                        Button(kind.title) { recipe.steps.append(Recipe.Step(kind)) }
-                    }
-                }
-                .fixedSize()
-                if !recipe.steps.isEmpty, let problem = recipe.problem {
-                    Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                }
-            }
-            Section {
-                Toggle("Watch a folder", isOn: Binding(
-                    get: { recipe.watchFolder != nil },
-                    set: { on in recipe.watchFolder = on ? ChosenItem.panel(folders: true).first?.path : nil }))
-                if let folder = recipe.watchFolder {
-                    ChosenItem(url: URL(fileURLWithPath: folder)) {
-                        if let picked = ChosenItem.panel(folders: true).first { recipe.watchFolder = picked.path }
-                    }
-                }
-            } footer: {
-                Text("While Toolshed is open, files added to the folder run through the steps. Results go in a \(RecipeStore.processedFolder) folder inside it, and originals stay as they are.")
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 520, height: 520)
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    recipe.name = name
-                    RecipeStore.shared.save(recipe)
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(name.isEmpty || recipe.problem != nil)
-            }
-            .padding(12)
-        }
-    }
-
-    private func row(_ step: Binding<Recipe.Step>) -> some View {
-        let kind = step.wrappedValue.kind
-        let index = recipe.steps.firstIndex { $0.id == step.wrappedValue.id } ?? 0
-        return HStack {
-            Text("\(index + 1). \(kind.title)")
-            Spacer()
-            if let number = kind.number {
-                TextField(number.label, value: step.number, format: .number.grouping(.never))
-                    .labelsHidden().frame(width: 70).help(number.label)
-                Text(number.label).font(.callout).foregroundStyle(.secondary)
-            } else if !kind.choices.isEmpty {
-                Picker(kind.title, selection: step.choice) {
-                    ForEach(kind.choices, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden().fixedSize()
-            }
-            Button("Move Up", systemImage: "chevron.up") { recipe.steps.swapAt(index, index - 1) }
-                .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(index == 0)
-            Button("Remove", systemImage: "xmark") { recipe.steps.removeAll { $0.id == step.wrappedValue.id } }
-                .labelStyle(.iconOnly).buttonStyle(.borderless)
-        }
     }
 }
