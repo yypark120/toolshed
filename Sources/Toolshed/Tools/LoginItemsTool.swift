@@ -136,7 +136,7 @@ struct LoginItemsTool: View {
     @AppStorage("LoginItemsTool.showOff") private var showOff = true
 
     var body: some View {
-        VStack(spacing: 16) {
+        ToolLayout { PaneStage {
             GlassPanel {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
@@ -185,7 +185,7 @@ struct LoginItemsTool: View {
                     }.buttonStyle(.bordered)
                 }
             }
-        }
+        } }
         .task { await load() }
     }
 
@@ -193,6 +193,7 @@ struct LoginItemsTool: View {
         HStack(spacing: 10) {
             if let app = item.app {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
             } else {
                 Image(systemName: "gearshape.2").font(.title3).foregroundStyle(.secondary).frame(width: 28, height: 28)
             }
@@ -206,8 +207,8 @@ struct LoginItemsTool: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(item.disabled ? Color.secondary : item.pid != nil ? Color.green : Color.primary)
             Button { NSWorkspace.shared.activateFileViewerSelecting([item.plist]) } label: { Image(systemName: "folder") }
-                .buttonStyle(.borderless).help("Show in Finder")
-            Toggle("", isOn: Binding(get: { !item.disabled }, set: { on in Task { await set(item, on) } }))
+                .buttonStyle(.borderless).help("Show in Finder").accessibilityLabel("Show \(item.name) in Finder")
+            Toggle(item.name, isOn: Binding(get: { !item.disabled }, set: { on in Task { await set(item, on) } }))
                 .toggleStyle(.switch).labelsHidden().disabled(busy != nil)
         }
         .opacity(busy == item.id ? 0.5 : 1)

@@ -35,8 +35,6 @@ struct ToolIcon: View {
     var size: CGFloat = 34
     /// Hovered or selected: the sheen brightens.
     var active = false
-    /// Draw the symbol in, stroke by stroke, when the icon first appears (tool page headers).
-    var drawsIn = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
@@ -56,15 +54,10 @@ struct ToolIcon: View {
             .animation(.easeOut(duration: 0.22), value: active)
     }
 
-    @ViewBuilder private var glyph: some View {
-        if drawsIn {
-            DrawnSymbol(name: tool.symbol, drawsOnAppear: true, duration: 1.0)
-                .frame(width: size * 0.56, height: size * 0.56)
-        } else {
-            Image(systemName: tool.symbol)
-                .font(.system(size: size * 0.48, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-        }
+    private var glyph: some View {
+        Image(systemName: tool.symbol)
+            .font(.system(size: size * 0.48, weight: .semibold))
+            .symbolRenderingMode(.hierarchical)
     }
 }
 

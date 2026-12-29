@@ -156,6 +156,7 @@ enum SymbolOutline {
 /// shelf of cards costs nothing extra to scroll. The strokes only exist while a drawing plays,
 /// and since they end up covering exactly the symbol, handing back to it can't be seen.
 struct DrawnSymbol: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let name: String
     let trigger: Int
     /// Start blank and draw in when first shown (tool page headers).
@@ -216,7 +217,7 @@ struct DrawnSymbol: View {
                 await play(fromBlank: true)
             }
         }
-        .onChange(of: trigger) { Task { await play(fromBlank: false) } }
+        .onChange(of: trigger) { if !reduceMotion { Task { await play(fromBlank: false) } } }
     }
 
     private func play(fromBlank: Bool) async {

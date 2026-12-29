@@ -31,35 +31,41 @@ struct DiffCheckerTool: View {
     var body: some View {
         let input = Input(left: left, right: right, ignoreWhitespace: ignoreWhitespace)
         let diff = result.lines, added = result.added, removed = result.removed
-        VStack(spacing: 16) {
-            HStack(spacing: 16) {
-                GlassPanel(title: "Original") { CodeEditor(text: $left).frame(minHeight: 180) }
-                GlassPanel(title: "Changed") { CodeEditor(text: $right).frame(minHeight: 180) }
-            }
-            GlassPanel {
-                HStack {
-                    Text("Differences").font(.headline)
-                    Text("+\(added)").foregroundStyle(.green).monospacedDigit()
-                    Text("−\(removed)").foregroundStyle(.red).monospacedDigit()
-                    if slow { ProgressView().controlSize(.small) }
-                    Spacer()
-                    Toggle("Ignore whitespace", isOn: $ignoreWhitespace)
+        ToolLayout {
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    GlassPanel(title: "Original") { CodeEditor(text: $left, label: "Original") }
+                    GlassPanel(title: "Changed") { CodeEditor(text: $right, label: "Changed") }
                 }
-                if !left.isEmpty || !right.isEmpty {
-                    if result.input == input && added == 0 && removed == 0 { Label("Identical", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                GlassPanel {
+                    HStack {
+                        Text("Differences").font(.headline)
+                        Text("+\(added)").foregroundStyle(.green).monospacedDigit()
+                        Text("−\(removed)").foregroundStyle(.red).monospacedDigit()
+                        if slow { ProgressView().controlSize(.small) }
+                        Spacer()
+                        Toggle("Ignore whitespace", isOn: $ignoreWhitespace)
+                    }
+                    if !left.isEmpty || !right.isEmpty, result.input == input && added == 0 && removed == 0 {
+                        Label("Identical", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(diff.enumerated()), id: \.offset) { _, line in
-                                switch line {
-                                case .same(let s): row(" ", s, nil)
-                                case .added(let s): row("+", s, .green)
-                                case .removed(let s): row("−", s, .red)
+                            if !left.isEmpty || !right.isEmpty {
+                                ForEach(Array(diff.enumerated()), id: \.offset) { _, line in
+                                    switch line {
+                                    case .same(let s): row(" ", s, nil)
+                                    case .added(let s): row("+", s, .green)
+                                    case .removed(let s): row("−", s, .red)
+                                    }
                                 }
                             }
                         }
-                    }.frame(maxHeight: 420)
+                    }
+                    .frame(maxHeight: .infinity)
                 }
             }
+            .padding(16)
         }
         .task(id: input) {
             let spinner = Task { try await Task.sleep(for: .milliseconds(200)); try Task.checkCancellation(); slow = true }
@@ -151,43 +157,49 @@ struct RegexTesterTool: View {
         }()
         let ns = text as NSString
         let matches = regex?.matches(in: text, range: NSRange(location: 0, length: ns.length)) ?? []
-        VStack(spacing: 16) {
-            GlassPanel(title: "Pattern") {
-                TextField("Regular expression", text: $pattern).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
-                HStack {
-                    Toggle("Ignore case", isOn: $caseInsensitive)
-                    Toggle("^ and $ match each line", isOn: $multiline)
-                    Spacer()
-                    if regex == nil && !pattern.isEmpty { Text("Invalid pattern").foregroundStyle(.red) }
-                    else { Text("\(matches.count) match\(matches.count == 1 ? "" : "es")").foregroundStyle(.secondary) }
-                }
-            }
-            GlassPanel(title: "Test text") {
-                CodeEditor(text: $text).frame(minHeight: 120, maxHeight: 220)
-                Text(Self.highlight(text, matches)).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if !matches.isEmpty {
-                GlassPanel(title: "Matches") {
-                    ForEach(Array(matches.prefix(50).enumerated()), id: \.offset) { i, m in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(i + 1). \(ns.substring(with: m.range))").font(.system(.callout, design: .monospaced))
-                            ForEach(1..<max(m.numberOfRanges, 1), id: \.self) { g in
-                                let r = m.range(at: g)
-                                Text("   group \(g): \(r.location == NSNotFound ? "–" : ns.substring(with: r))")
-                                    .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+        ToolLayout {
+            VStack(spacing: 12) {
+                GlassPanel(title: "Test text") { CodeEditor(text: $text).frame(height: 120) }
+                ScrollView {
+                    VStack(spacing: 12) {
+                        GlassPanel {
+                            Text(Self.highlight(text, matches)).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if let regex, !replacement.isEmpty {
+                            GlassPanel(title: "Replaced") {
+                                Text(regex.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: ns.length), withTemplate: replacement))
+                                    .font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                            }
+                        }
+                        if !matches.isEmpty {
+                            GlassPanel(title: "Matches") {
+                                ForEach(Array(matches.prefix(50).enumerated()), id: \.offset) { i, m in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(i + 1). \(ns.substring(with: m.range))").font(.system(.callout, design: .monospaced))
+                                        ForEach(1..<max(m.numberOfRanges, 1), id: \.self) { g in
+                                            let r = m.range(at: g)
+                                            Text("   group \(g): \(r.location == NSNotFound ? "–" : ns.substring(with: r))")
+                                                .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-            GlassPanel(title: "Replace") {
-                TextField("Replacement ($1 for group 1)", text: $replacement).textFieldStyle(.roundedBorder)
-                if let regex, !replacement.isEmpty {
-                    Text(regex.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: ns.length), withTemplate: replacement))
-                        .font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                }
-            }
+            .padding(16)
+        } controls: {
+            Text("Pattern").font(.headline)
+            TextField("Regular expression", text: $pattern, axis: .vertical).lineLimit(1...4)
+                .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+            if regex == nil && !pattern.isEmpty { Text("Invalid pattern").foregroundStyle(.red) }
+            else { Text("\(matches.count) match\(matches.count == 1 ? "" : "es")").foregroundStyle(.secondary) }
+            Toggle("Ignore case", isOn: $caseInsensitive)
+            Toggle("^ and $ match each line", isOn: $multiline)
+            Text("Replace").font(.headline)
+            TextField("Replacement ($1 for group 1)", text: $replacement).textFieldStyle(.roundedBorder)
         }
     }
 
@@ -286,26 +298,26 @@ struct CoordinatePickerTool: View {
     @State private var overlay = CoordinateOverlay.shared
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack(spacing: 18) {
-                    Image(systemName: "scope").font(.system(size: 40)).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Pick a point anywhere on screen").font(.title3.weight(.semibold))
-                        Text("Click to record its coordinates (points, top-left origin). Drag to measure a width and height, which is also copied. Esc cancels.")
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Pick") { overlay.start() }.buttonStyle(.glassProminent).controlSize(.large)
+        ToolLayout {
+            if overlay.picked.isEmpty {
+                EmptyStage(title: "Pick a Point Anywhere on Screen", symbol: "scope",
+                           message: "Click to record its coordinates (points, top-left origin). Drag to measure a width and height, which is also copied. Esc cancels.") {
+                    pickButton
                 }
-            }
-            if !overlay.picked.isEmpty {
-                GlassPanel(title: "Picked") {
-                    ForEach(Array(overlay.picked.prefix(20).enumerated()), id: \.offset) { _, p in
-                        ValueRow(label: p.1, value: "\(Int(p.0.x)), \(Int(p.0.y))")
+            } else {
+                PaneStage {
+                    GlassPanel(title: "Picked") {
+                        ForEach(Array(overlay.picked.prefix(20).enumerated()), id: \.offset) { _, p in
+                            ValueRow(label: p.1, value: "\(Int(p.0.x)), \(Int(p.0.y))")
+                        }
                     }
+                    pickButton
                 }
             }
         }
+    }
+
+    private var pickButton: some View {
+        Button("Pick") { overlay.start() }.buttonStyle(.glassProminent).controlSize(.large)
     }
 }

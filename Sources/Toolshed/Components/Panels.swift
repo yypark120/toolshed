@@ -37,55 +37,75 @@ extension View {
     }
 }
 
-/// Input text on top, live output below. Used by most text and developer tools.
-struct TextIOView<Options: View>: View {
+/// Input and live output filling the window, side by side when there's room, with any options in the
+/// inspector. Used by most text and developer tools.
+struct TextIOView<Options: View, Actions: View>: View {
     @Binding var input: String
     let output: String
     var inputLabel = "Input"
     var outputLabel = "Output"
     var isError = false
     @ViewBuilder var options: Options
+    @ViewBuilder var actions: Actions
+
+    @State private var width = 0.0
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel(title: inputLabel) {
-                CodeEditor(text: $input)
-                    .frame(minHeight: 140, maxHeight: 260)
-            }
-            if !(Options.self == EmptyView.self) {
-                GlassPanel { options }
-            }
-            GlassPanel {
-                HStack {
-                    Text(outputLabel).font(.headline)
-                    Spacer()
-                    CopyButton(text: output).disabled(output.isEmpty || isError)
+        ToolLayout {
+            let layout = width >= 620 ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
+            layout {
+                GlassPanel(title: inputLabel) {
+                    CodeEditor(text: $input, label: inputLabel).frame(maxHeight: .infinity)
                 }
-                // SwiftUI's Text lays out the whole string on every change (seconds for thousands of
-                // lines). Past this size the box is full height anyway, so an NSTextView, which
-                // only lays out what's visible, takes its place.
-                if output.utf8.count > 20_000 && !isError {
-                    LargeTextView(text: output).frame(height: 320)
-                } else {
-                    ScrollView {
-                        Text(output.isEmpty ? " " : output)
-                            .font(.system(.body, design: .monospaced))
-                            .foregroundStyle(isError ? .red : .primary)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(minHeight: 120, maxHeight: 320)
+                outputPanel
+            }
+            .padding(16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        } controls: {
+            options
+        } actions: {
+            actions
+        }
+    }
+
+    private var outputPanel: some View {
+        GlassPanel {
+            HStack {
+                Text(outputLabel).font(.title3.weight(.semibold)).lineLimit(1)
+                Spacer()
+                CopyButton(text: output).disabled(output.isEmpty || isError)
+            }
+            // SwiftUI's Text lays out the whole string on every change (seconds for thousands of
+            // lines). Past this size an NSTextView, which only lays out what's visible, takes its place.
+            if output.utf8.count > 20_000 && !isError {
+                LargeTextView(text: output).frame(maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    Text(output.isEmpty ? " " : output)
+                        .font(.system(.body, design: .monospaced))
+                        .foregroundStyle(isError ? .red : .primary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxHeight: .infinity)
             }
         }
     }
 }
 
-extension TextIOView where Options == EmptyView {
+extension TextIOView where Actions == EmptyView {
+    init(input: Binding<String>, output: String, inputLabel: String = "Input",
+         outputLabel: String = "Output", isError: Bool = false, @ViewBuilder options: () -> Options) {
+        self.init(input: input, output: output, inputLabel: inputLabel,
+                  outputLabel: outputLabel, isError: isError, options: options) { EmptyView() }
+    }
+}
+
+extension TextIOView where Options == EmptyView, Actions == EmptyView {
     init(input: Binding<String>, output: String, inputLabel: String = "Input",
          outputLabel: String = "Output", isError: Bool = false) {
         self.init(input: input, output: output, inputLabel: inputLabel,
-                  outputLabel: outputLabel, isError: isError) { EmptyView() }
+                  outputLabel: outputLabel, isError: isError, options: { EmptyView() }, actions: { EmptyView() })
     }
 }
 
@@ -122,8 +142,11 @@ struct LargeTextView: NSViewRepresentable {
 
 struct CodeEditor: View {
     @Binding var text: String
+    /// What VoiceOver calls the field.
+    var label = "Text"
     var body: some View {
         TextEditor(text: $text)
+            .accessibilityLabel(label)
             .font(.system(.body, design: .monospaced))
             .scrollContentBackground(.hidden)
             .padding(8)
@@ -157,14 +180,42 @@ struct ValueRow: View {
     let label: String
     let value: String
     var secret = false
+    @Environment(\.inInspector) private var narrow
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
-            Text(value).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                .lineLimit(3).truncationMode(.middle)
-            Spacer()
-            CopyButton(text: value, label: "", secret: secret).labelStyle(.iconOnly)
+        if narrow {
+            stacked
+        } else {
+            // One line where it fits; otherwise the label goes above, so the value keeps the width.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(label).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
+                    valueText
+                    Spacer()
+                    copy
+                }
+                stacked
+            }
         }
+    }
+
+    private var stacked: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                valueText
+            }
+            Spacer(minLength: 4)
+            copy
+        }
+    }
+
+    private var valueText: some View {
+        Text(value).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+            .lineLimit(3).truncationMode(.middle)
+    }
+
+    private var copy: some View {
+        CopyButton(text: value, label: "", secret: secret).labelStyle(.iconOnly)
     }
 }

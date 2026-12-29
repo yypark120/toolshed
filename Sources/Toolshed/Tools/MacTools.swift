@@ -12,34 +12,37 @@ struct QRCodeTool: View {
 
     var body: some View {
         let image = Self.make(text, correction: correction)
-        return VStack(spacing: 16) {
-            GlassPanel(title: "Link or text") {
-                TextField("https://example.com", text: $text, axis: .vertical)
-                    .textFieldStyle(.roundedBorder).lineLimit(1...4)
-                Picker("Error correction", selection: $correction) {
-                    Text("Low").tag("L"); Text("Medium").tag("M"); Text("High").tag("Q"); Text("Max").tag("H")
-                }.pickerStyle(.segmented)
-            }
-            GlassPanel {
-                HStack(alignment: .center, spacing: 24) {
-                    if let image {
-                        Image(nsImage: image).interpolation(.none).resizable()
-                            .frame(width: 220, height: 220)
-                            .padding(12).background(.white, in: .rect(cornerRadius: 14))
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        Button("Copy Image", systemImage: "doc.on.doc") {
-                            guard let image else { return }
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.writeObjects([image])
-                        }.buttonStyle(.bordered)
-                        Button("Save PNG…", systemImage: "square.and.arrow.down") { save(image) }
-                            .buttonStyle(.glassProminent)
-                    }
-                    .disabled(image == nil)
+        return ToolLayout {
+            Group {
+                if let image {
+                    Image(nsImage: image).interpolation(.none).resizable().scaledToFit()
+                        .padding(12).background(.white, in: .rect(cornerRadius: 14))
+                        .frame(maxWidth: 420, maxHeight: 420)
+                        .accessibilityLabel("QR code")
+                } else {
+                    Text("Type a link or some text.").foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity)
             }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.quinary, in: .rect(cornerRadius: 12))
+            .padding(16)
+        } controls: {
+            TextField("https://example.com", text: $text, axis: .vertical)
+                .textFieldStyle(.roundedBorder).lineLimit(1...6)
+                .accessibilityLabel("Link or text")
+            Text("Error correction")
+            Picker("Error correction", selection: $correction) {
+                Text("Low").tag("L"); Text("Medium").tag("M"); Text("High").tag("Q"); Text("Max").tag("H")
+            }.pickerStyle(.segmented).labelsHidden()
+        } actions: {
+            Button("Save PNG…", systemImage: "square.and.arrow.down") { save(image) }
+                .buttonStyle(.glassProminent).disabled(image == nil)
+            Button("Copy Image", systemImage: "doc.on.doc") {
+                guard let image else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.writeObjects([image])
+            }.disabled(image == nil)
         }
     }
 
@@ -106,31 +109,41 @@ struct KeepAwakeTool: View {
                                                       ("8 hours", 28800), ("Until I stop it", nil)]
 
     var body: some View {
-        GlassPanel {
-            HStack(spacing: 18) {
-                Image(systemName: awake.isOn ? "cup.and.saucer.fill" : "moon.zzz")
-                    .font(.system(size: 40))
-                    .foregroundStyle(awake.isOn ? .orange : .secondary)
-                    .contentTransition(.symbolEffect(.replace))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(awake.isOn ? "Your Mac is staying awake" : "Normal sleep settings").font(.title3.weight(.semibold))
-                    if let until = awake.until {
-                        Text("Until \(until.formatted(date: .omitted, time: .shortened))").foregroundStyle(.secondary)
-                    } else if awake.isOn {
-                        Text("Until you stop it or quit Toolshed").foregroundStyle(.secondary)
+        ToolLayout {
+            PaneStage {
+                GlassPanel {
+                    HStack(spacing: 18) {
+                        Image(systemName: awake.isOn ? "cup.and.saucer.fill" : "moon.zzz")
+                            .font(.system(size: 40))
+                            .foregroundStyle(awake.isOn ? .orange : .secondary)
+                            .contentTransition(.symbolEffect(.replace))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(awake.isOn ? "Your Mac is staying awake" : "Normal sleep settings").font(.title3.weight(.semibold))
+                            if let until = awake.until {
+                                Text("Until \(until.formatted(date: .omitted, time: .shortened))").foregroundStyle(.secondary)
+                            } else if awake.isOn {
+                                Text("Until you stop it or quit Toolshed").foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        if awake.isOn { Button("Stop") { awake.stop() }.buttonStyle(.glassProminent).controlSize(.large) }
                     }
+                    Divider()
+                    ViewThatFits(in: .horizontal) {
+                        HStack { durationButtons }
+                        VStack(alignment: .leading) { durationButtons }
+                    }
+                    Text("Keeps the display and Mac from sleeping while Toolshed is open.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
-                if awake.isOn { Button("Stop") { awake.stop() }.buttonStyle(.glassProminent).controlSize(.large) }
             }
-            Divider()
-            HStack {
-                ForEach(options, id: \.0) { option in
-                    Button(option.0) { awake.start(for: option.1) }.buttonStyle(.bordered)
-                }
-            }
-            Text("Keeps the display and Mac from sleeping while Toolshed is open.")
-                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var durationButtons: some View {
+        ForEach(options, id: \.0) { option in
+            Button(option.0) { awake.start(for: option.1) }.buttonStyle(.bordered)
         }
     }
 }
@@ -143,23 +156,23 @@ struct SpeedTestTool: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassEffectContainer(spacing: 12) {
+        ToolLayout {
+            PaneStage {
                 HStack(spacing: 12) {
                     Gauge(label: "Download", value: mbps("dl_throughput"))
                     Gauge(label: "Upload", value: mbps("ul_throughput"))
                     Gauge(label: "Responsiveness", value: (result["responsiveness"] as? Double).map { "\(Int($0)) RPM" })
                 }
+                HStack {
+                    Text("Uses Apple's built-in networkQuality test (Apple's servers).")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if running { ProgressView().controlSize(.small); Text("Testing… about 20 seconds").foregroundStyle(.secondary) }
+                    Button(result.isEmpty ? "Start Test" : "Test Again") { Task { await run() } }
+                        .buttonStyle(.glassProminent).controlSize(.large).disabled(running)
+                }
+                if let error { Text(error).foregroundStyle(.red) }
             }
-            HStack {
-                Text("Uses Apple's built-in networkQuality test (Apple's servers).")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if running { ProgressView().controlSize(.small); Text("Testing… about 20 seconds").foregroundStyle(.secondary) }
-                Button(result.isEmpty ? "Start Test" : "Test Again") { Task { await run() } }
-                    .buttonStyle(.glassProminent).controlSize(.large).disabled(running)
-            }
-            if let error { Text(error).foregroundStyle(.red) }
         }
     }
 
@@ -202,7 +215,7 @@ struct BatteryHealthTool: View {
     struct Report: Sendable { var maxCapacity: Int?; var condition: String?; var cycles: Int? }
 
     var body: some View {
-        Group {
+        ToolLayout { PaneStage {
             if let p = props {
                 let design = Self.int(p, "DesignCapacity") ?? 0
                 let full = Self.int(p, "AppleRawMaxCapacity") ?? Self.int(p, "FullChargeCapacity") ?? Self.int(p, "NominalChargeCapacity") ?? 0
@@ -238,7 +251,7 @@ struct BatteryHealthTool: View {
             } else {
                 GlassPanel { Label("No battery found. This Mac is probably a desktop.", systemImage: "powerplug") }
             }
-        }
+        } }
         .task {
             props = Self.read()
             guard props != nil else { loaded = true; return }

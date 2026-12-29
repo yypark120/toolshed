@@ -128,7 +128,6 @@ struct Requires<Content: View>: View {
     var package: String? = nil
     var path: String? = nil
     @ViewBuilder var content: Content
-    @Environment(\.onePage) private var onePage
 
     var body: some View {
         // FFmpeg may only be installed as the keg-only ffmpeg-full, which `FFmpeg.path` also looks for.
@@ -148,8 +147,8 @@ struct Requires<Content: View>: View {
                 .padding(10)
                 .background(.background.opacity(0.5), in: .rect(cornerRadius: 10))
             }
-            .frame(maxWidth: onePage ? 560 : nil)
-            .padding(onePage ? 24 : 0)
+            .frame(maxWidth: 560)
+            .padding(24)
         }
     }
 }

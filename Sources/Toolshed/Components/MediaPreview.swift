@@ -74,13 +74,13 @@ struct MediaPreview: View {
             if let player { PlayerView(player: player) } else { ProgressView() }
         case .audio:
             VStack(spacing: 10) {
-                Image(systemName: "waveform").font(.system(size: 44)).foregroundStyle(.secondary)
+                Image(systemName: "waveform").font(.system(size: 44)).foregroundStyle(.secondary).accessibilityHidden(true)
                 if let player { PlayerView(player: player, compact: true).frame(height: 44).padding(.horizontal) }
             }
         case .gif:
             AnimatedImage(url: url)
         case .image, .pdf, .other:
-            if let image { Image(nsImage: image).resizable().scaledToFit().padding(6) } else { ProgressView() }
+            if let image { Image(nsImage: image).resizable().scaledToFit().padding(6).accessibilityLabel(url.lastPathComponent) } else { ProgressView() }
         case .folder:
             if thumbnails.isEmpty {
                 Image(systemName: "folder").font(.system(size: 44)).foregroundStyle(.secondary)
@@ -93,6 +93,7 @@ struct MediaPreview: View {
                         ForEach(Array(thumbnails.enumerated()), id: \.offset) { _, t in
                             Image(nsImage: t).resizable().scaledToFit()
                                 .frame(height: max((geo.size.height - 16) / CGFloat(rows) - 6, 20))
+                                .accessibilityHidden(true)
                         }
                     }
                     .padding(8)
