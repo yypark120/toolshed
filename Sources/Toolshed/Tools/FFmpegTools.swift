@@ -254,7 +254,7 @@ struct TrimTool: View {
                     }
                     .textFieldStyle(.roundedBorder)
                     Text("e.g. 1:05 or 65.5").font(.caption).foregroundStyle(.secondary)
-                    Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
+                    Picker("Mode", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.labelsHidden()
                         .pickerStyle(.segmented)
                     if mode == .keep {
                         Toggle("Fast: no re-encoding (cuts snap to the nearest keyframe)", isOn: $fast)
@@ -429,7 +429,7 @@ struct ReplaceAudioTool: View {
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie, .audio], mode: .combine, actionTitle: "Add Audio", files: $files) {
-                Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+                Picker("Mode", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.labelsHidden().pickerStyle(.segmented)
                 if mode == .mix {
                     Slider(value: $originalVolume, in: 0...1) { Text("Original volume \(Int(originalVolume * 100))%") }
                 }
@@ -550,7 +550,7 @@ struct ExtractFramesTool: View {
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Extract Frames", files: $files) {
-                Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+                Picker("Mode", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.labelsHidden().pickerStyle(.segmented)
                 switch mode {
                 case .interval: Stepper("One frame every \(seconds.formatted()) s", value: $seconds, in: 0.1...600, step: 0.5)
                 case .count: Stepper("\(count) frames, evenly spaced", value: $count, in: 1...1000)
@@ -899,31 +899,34 @@ struct DownloadVideoTool: View {
 
     var body: some View {
         Requires(tool: "yt-dlp") {
-            VStack(spacing: 16) {
-                GlassPanel(title: "Link") {
-                    TextField("https://www.youtube.com/watch?v=…", text: $link).textFieldStyle(.roundedBorder)
-                        .onSubmit { Task { await download() } }
-                    Picker("Format", selection: $format) { ForEach(Format.allCases, id: \.self) { Text($0.rawValue) } }
-                        .pickerStyle(.segmented)
-                    Toggle("Download the whole playlist if the link is one", isOn: $playlist)
-                    Text("Sites change often; if downloads start failing, run `brew upgrade yt-dlp`.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                HStack {
-                    if let error { Text(error).foregroundStyle(.red).lineLimit(3) }
-                    Spacer()
-                    if running { ProgressView().controlSize(.small); Text("Downloading…").foregroundStyle(.secondary) }
-                    Button("Download") { Task { await download() } }
-                        .buttonStyle(.glassProminent).controlSize(.large)
-                        .disabled(running || URL(string: link)?.scheme?.hasPrefix("http") != true)
-                }
+            ToolLayout {
                 if !saved.isEmpty {
-                    GlassPanel(title: "Saved") {
-                        MediaPreview(url: saved[0], isResult: true)
-                        ForEach($saved, id: \.self) { $url in SavedFileRow(url: $url) }
+                    PaneStage {
+                        GlassPanel(title: "Saved") {
+                            MediaPreview(url: saved[0], isResult: true)
+                            ForEach($saved, id: \.self) { $url in SavedFileRow(url: $url) }
+                        }
                     }
                     .onChange(of: SaveUndo.shared.last) { saved.removeAll { SaveUndo.shared.last?.trashed[$0] != nil } }
+                } else if running {
+                    ProgressView("Downloading…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    EmptyStage(title: "Download a Video", symbol: "arrow.down.circle", message: "Paste a link, then press Download.")
                 }
+            } controls: {
+                TextField("https://www.youtube.com/watch?v=…", text: $link).textFieldStyle(.roundedBorder)
+                    .onSubmit { Task { await download() } }
+                    .accessibilityLabel("Link")
+                Picker("Format", selection: $format) { ForEach(Format.allCases, id: \.self) { Text($0.rawValue) } }
+                Toggle("Download the whole playlist if the link is one", isOn: $playlist)
+                Text("Sites change often; if downloads start failing, run `brew upgrade yt-dlp`.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if running && !saved.isEmpty { HStack { ProgressView().controlSize(.small); Text("Downloading…").foregroundStyle(.secondary) } }
+                if let error { Text(error).foregroundStyle(.red).lineLimit(6).textSelection(.enabled) }
+            } actions: {
+                Button("Download") { Task { await download() } }
+                    .buttonStyle(.glassProminent)
+                    .disabled(running || URL(string: link)?.scheme?.hasPrefix("http") != true)
             }
         }
     }

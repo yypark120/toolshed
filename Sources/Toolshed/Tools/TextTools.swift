@@ -12,43 +12,30 @@ struct ExtractTextTool: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    Image(systemName: "text.viewfinder").font(.title).foregroundStyle(.secondary)
-                    Text(files.isEmpty ? "Drop images or a PDF here" : files.map(\.lastPathComponent).joined(separator: ", "))
-                        .font(.headline).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    if running { ProgressView().controlSize(.small) }
-                    Button("Choose…") {
-                        let panel = NSOpenPanel()
-                        panel.allowsMultipleSelection = true
-                        panel.allowedContentTypes = [.image, .pdf]
-                        if panel.runModal() == .OK { files = panel.urls }
-                    }.buttonStyle(.bordered)
+        ToolLayout(onDrop: add) {
+            if files.isEmpty {
+                EmptyStage(title: "Drop Images or a PDF Here", symbol: "text.viewfinder") {
+                    Button("Choose…", action: choose)
                 }
-                .padding(.vertical, 8)
-            }
-            .dropDestination(for: URL.self) { urls, _ in
-                // Only images and PDFs can be read.
-                let readable = urls.filter { url in
-                    guard let t = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
-                    return t.conforms(to: .image) || t.conforms(to: .pdf)
+            } else {
+                VStack(spacing: 12) {
+                    if files.count == 1, let url = files.first { MediaPreview(url: url, height: nil) }
+                    GlassPanel {
+                        HStack {
+                            Text("Text").font(.title3.weight(.semibold))
+                            if running { ProgressView().controlSize(.small) }
+                            Spacer()
+                            CopyButton(text: text).disabled(text.isEmpty)
+                        }
+                        CodeEditor(text: $text).frame(minHeight: 100, maxHeight: .infinity)
+                    }
                 }
-                if !readable.isEmpty { files = readable }
-                return !readable.isEmpty
+                .padding(16)
             }
-
-            if files.count == 1, let url = files.first { GlassPanel(title: "Preview") { MediaPreview(url: url, height: 260) } }
+        } controls: {
+            ChosenItem(url: files.first, choose: choose)
+            if files.count > 1 { Text("and \(files.count - 1) more").font(.caption).foregroundStyle(.secondary) }
             if let error { Text(error).foregroundStyle(.red) }
-            GlassPanel {
-                HStack {
-                    Text("Text").font(.headline)
-                    Spacer()
-                    CopyButton(text: text).disabled(text.isEmpty)
-                }
-                CodeEditor(text: $text).frame(minHeight: 260)
-            }
         }
         .task(id: files) {
             guard !files.isEmpty else { return }
@@ -66,6 +53,20 @@ struct ExtractTextTool: View {
             }
             running = false
         }
+    }
+
+    private func choose() {
+        let picked = ChosenItem.panel([.image, .pdf], multiple: true)
+        if !picked.isEmpty { files = picked }
+    }
+
+    private func add(_ urls: [URL]) {
+        // Only images and PDFs can be read.
+        let readable = urls.filter { url in
+            guard let t = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
+            return t.conforms(to: .image) || t.conforms(to: .pdf)
+        }
+        if !readable.isEmpty { files = readable }
     }
 }
 
@@ -115,18 +116,18 @@ struct WordCounterTool: View {
         let paragraphs = text.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
         let minutes = Double(words) / 238
 
-        return VStack(spacing: 16) {
-            GlassEffectContainer(spacing: 12) {
-                HStack(spacing: 12) {
-                    Stat(text: words.formatted(), label: "Words")
-                    Stat(text: text.count.formatted(), label: "Characters")
-                    Stat(text: text.filter { !$0.isWhitespace }.count.formatted(), label: "No spaces")
-                    Stat(text: sentences.formatted(), label: "Sentences")
-                    Stat(text: paragraphs.formatted(), label: "Paragraphs")
-                    Stat(text: minutes < 1 ? "<1 min" : "\(Int(minutes.rounded())) min", label: "Reading time")
-                }
-            }
-            GlassPanel(title: "Text") { CodeEditor(text: $text).frame(minHeight: 320) }
+        return ToolLayout {
+            CodeEditor(text: $text)
+                .background(.quinary, in: .rect(cornerRadius: 12))
+                .padding(16)
+                .accessibilityLabel("Text")
+        } controls: {
+            Stat(text: words.formatted(), label: "Words")
+            Stat(text: text.count.formatted(), label: "Characters")
+            Stat(text: text.filter { !$0.isWhitespace }.count.formatted(), label: "No spaces")
+            Stat(text: sentences.formatted(), label: "Sentences")
+            Stat(text: paragraphs.formatted(), label: "Paragraphs")
+            Stat(text: minutes < 1 ? "<1 min" : "\(Int(minutes.rounded())) min", label: "Reading time")
         }
     }
 
@@ -134,13 +135,8 @@ struct WordCounterTool: View {
         let text: String
         let label: String
         var body: some View {
-            VStack(spacing: 4) {
-                Text(text).font(.title2.weight(.semibold)).monospacedDigit()
-                Text(label).font(.caption).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(.quinary, in: .rect(cornerRadius: 12))
+            LabeledContent(label) { Text(text).monospacedDigit().font(.title3.weight(.semibold)) }
+                .accessibilityElement(children: .combine)
         }
     }
 }

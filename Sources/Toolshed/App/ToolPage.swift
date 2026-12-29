@@ -22,47 +22,12 @@ struct ToolPage: View {
         }
     }
 
-    /// Text and editor tools: a header, then the tool, scrolling as one page.
-    private var scrollingPage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                // A System Settings pane header: the icon, the name, one line on what it does.
-                VStack(spacing: 8) {
-                    ToolIcon(tool: tool, size: 64, drawsIn: true)
-                        .padding(.bottom, 4)
-                    Text(tool.name).font(.system(size: 26, weight: .bold))
-                        .multilineTextAlignment(.center)
-                    Text(tool.summary)
-                        .font(.body)
-                        .foregroundStyle(AppleType.gray)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 520)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 8)
-                .padding(.bottom, 6)
-
-                toolView
-            }
-            .padding(32)
-            .frame(maxWidth: 960, alignment: .leading)
-            .frame(maxWidth: .infinity)
-        }
-    }
-
     var body: some View {
-        Group {
-            if ToolRegistry.isOnePage(tool.id) {
-                // One screen: the window's title bar carries the name and the one-line description.
-                // A ZStack, so the page exists (and runs its `.task`) before the tool is loaded into it.
-                ZStack { toolView }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .navigationSubtitle(tool.summary)
-                    .environment(\.onePage, true)
-            } else {
-                scrollingPage
-            }
-        }
+        // One screen: the window's title bar carries the name and the one-line description.
+        // A ZStack, so the page exists (and runs its `.task`) before the tool is loaded into it.
+        ZStack { toolView }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationSubtitle(tool.summary)
         .navigationTitle(tool.name)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

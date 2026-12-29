@@ -10,32 +10,19 @@ struct MediaInfoTool: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    Image(systemName: "film").font(.title).foregroundStyle(.secondary)
-                    Text(files.first?.lastPathComponent ?? "Drop a video or audio file here")
-                        .font(.headline).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Choose…") {
-                        let panel = NSOpenPanel()
-                        panel.allowedContentTypes = [.movie, .audio]
-                        if panel.runModal() == .OK, let url = panel.url { files = [url] }
-                    }.buttonStyle(.bordered)
-                }
-                .padding(.vertical, 8)
+        ToolLayout(onDrop: { if let url = $0.first { files = [url] } }) {
+            if let url = files.first {
+                MediaPreview(url: url, height: nil).padding(16)
+            } else {
+                EmptyStage(title: "Drop a Video or Audio File Here", symbol: "film") { Button("Choose…", action: choose) }
             }
-            .dropDestination(for: URL.self) { urls, _ in
-                if let url = urls.first { files = [url] }
-                return true
-            }
-
-            if let url = files.first { GlassPanel(title: "Preview") { MediaPreview(url: url, height: 280) } }
+        } controls: {
+            ChosenItem(url: files.first, choose: choose)
             if let error { Text(error).foregroundStyle(.red) }
             ForEach(info, id: \.0) { section in
-                GlassPanel(title: section.0) {
-                    ForEach(section.1, id: \.0) { ValueRow(label: $0.0, value: $0.1) }
-                }
+                Divider()
+                Text(section.0).font(.headline)
+                ForEach(section.1, id: \.0) { ValueRow(label: $0.0, value: $0.1) }
             }
         }
         .task(id: files.first) {
@@ -43,6 +30,10 @@ struct MediaInfoTool: View {
             do { info = try await Self.inspect(url); error = nil }
             catch { self.error = error.localizedDescription; info = [] }
         }
+    }
+
+    private func choose() {
+        if let url = ChosenItem.panel([.movie, .audio]).first { files = [url] }
     }
 
     static func inspect(_ url: URL) async throws -> [(String, [(String, String)])] {

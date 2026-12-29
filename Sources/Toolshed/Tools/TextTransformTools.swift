@@ -15,6 +15,7 @@ struct ChangeCaseTool: View {
     var body: some View {
         TextIOView(input: $input, output: Self.convert(input, to: style)) {
             Picker("Case", selection: $style) { ForEach(Style.allCases) { Text($0.rawValue).tag($0) } }
+                .pickerStyle(.radioGroup)
         }
     }
 
@@ -134,16 +135,12 @@ struct SortLinesTool: View {
         let result = Self.process(lines, options, seed: seed)
         TextIOView(input: $input, output: result.joined(separator: "\n"),
                    outputLabel: input.isEmpty ? "Output" : "Output · \(lines.count) → \(result.count) lines") {
-            HStack {
-                Picker("Order", selection: $order) { ForEach(Order.allCases) { Text($0.rawValue).tag($0) } }.frame(width: 260)
-                if order == .shuffle { Button("Shuffle Again") { seed = .random(in: 1...UInt64.max) }.buttonStyle(.bordered) }
-            }
-            HStack(spacing: 16) {
-                Toggle("Remove duplicates", isOn: $dedupe)
-                Toggle("Ignore case", isOn: $ignoreCase)
-                Toggle("Trim spaces", isOn: $trim)
-                Toggle("Remove empty lines", isOn: $dropEmpty)
-            }
+            Picker("Order", selection: $order) { ForEach(Order.allCases) { Text($0.rawValue).tag($0) } }
+            if order == .shuffle { Button("Shuffle Again") { seed = .random(in: 1...UInt64.max) } }
+            Toggle("Remove duplicates", isOn: $dedupe)
+            Toggle("Ignore case", isOn: $ignoreCase)
+            Toggle("Trim spaces", isOn: $trim)
+            Toggle("Remove empty lines", isOn: $dropEmpty)
         }
     }
 
@@ -339,75 +336,69 @@ struct FindReplaceFilesTool: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    Image(systemName: "folder").font(.title2).foregroundStyle(.secondary)
-                    Text(files.isEmpty ? "Drop a folder or files here" : files.map(\.lastPathComponent).joined(separator: ", "))
-                        .font(.headline).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Choose…") {
-                        let panel = NSOpenPanel()
-                        panel.canChooseDirectories = true
-                        panel.allowsMultipleSelection = true
-                        if panel.runModal() == .OK { files = panel.urls }
-                    }.buttonStyle(.bordered)
+        ToolLayout(onDrop: { files = $0 }) {
+            if files.isEmpty {
+                EmptyStage(title: "Drop a Folder or Files Here", symbol: "doc.text.magnifyingglass") {
+                    Button("Choose…", action: choose)
                 }
-            }
-            .dropDestination(for: URL.self) { urls, _ in files = urls; return true }
-
-            GlassPanel {
-                TextField("Find", text: $find).textFieldStyle(.roundedBorder)
-                TextField("Replace with", text: $replace).textFieldStyle(.roundedBorder)
-                HStack(spacing: 16) {
-                    Toggle("Match case", isOn: $matchCase)
-                    Toggle("Whole words", isOn: $wholeWords)
-                    Toggle("Regular expression", isOn: $regex)
-                    Toggle("Include hidden files", isOn: $includeHidden)
-                }
-                HStack {
-                    Text("Only these extensions")
-                    TextField("all text files (e.g. txt, md, html)", text: $extensions).textFieldStyle(.roundedBorder)
-                }
-            }
-
-            HStack {
-                if let message { Text(message).foregroundStyle(.secondary) }
-                Spacer()
-                if lastBackup != nil { Button("Undo Last Replace") { undo() }.buttonStyle(.bordered) }
-                Button("Preview") { Task { await preview() } }.buttonStyle(.bordered)
-                    .disabled(files.isEmpty || find.isEmpty || busy)
-                Button("Replace in \(matches.count) File\(matches.count == 1 ? "" : "s")") { Task { await apply() } }
-                    .buttonStyle(.glassProminent).controlSize(.large)
-                    .disabled(matches.isEmpty || busy)
-            }
-
-            if !matches.isEmpty {
-                GlassPanel(title: "\(matches.reduce(0) { $0 + $1.count }) matches in \(matches.count) of \(scanned) files") {
-                    ForEach(matches.prefix(200)) { m in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Text(m.url.lastPathComponent).bold()
-                                Text(m.url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                                Spacer()
-                                Text("\(m.count)").monospacedDigit().foregroundStyle(.secondary)
+            } else if matches.isEmpty {
+                EmptyStage(title: "Preview Before Replacing", symbol: "doc.text.magnifyingglass",
+                           message: "Type what to find, then press Preview to see every change first.")
+            } else {
+                ScrollView {
+                    GlassPanel(title: "\(matches.reduce(0) { $0 + $1.count }) matches in \(matches.count) of \(scanned) files") {
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            ForEach(matches.prefix(200)) { m in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack {
+                                        Text(m.url.lastPathComponent).bold()
+                                        Text(m.url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                                            .foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                                        Spacer()
+                                        Text("\(m.count)").monospacedDigit().foregroundStyle(.secondary)
+                                    }
+                                    ForEach(m.samples, id: \.0) { n, before, after in
+                                        let was = Text(before.trimmingCharacters(in: .whitespaces)).strikethrough().foregroundStyle(.red)
+                                        let now = Text(after.trimmingCharacters(in: .whitespaces)).foregroundStyle(.green)
+                                        Text("\(Text("\(n): ").foregroundStyle(.secondary))\(was)  →  \(now)")
+                                    }
+                                    .font(.system(.caption, design: .monospaced)).lineLimit(1)
+                                }
                             }
-                            ForEach(m.samples, id: \.0) { n, before, after in
-                                let was = Text(before.trimmingCharacters(in: .whitespaces)).strikethrough().foregroundStyle(.red)
-                                let now = Text(after.trimmingCharacters(in: .whitespaces)).foregroundStyle(.green)
-                                Text("\(Text("\(n): ").foregroundStyle(.secondary))\(was)  →  \(now)")
-                            }
-                            .font(.system(.caption, design: .monospaced)).lineLimit(1)
                         }
-                        .padding(.vertical, 2)
                     }
+                    .padding(16)
                 }
             }
+        } controls: {
+            ChosenItem(url: files.first, prompt: "No folder or files", choose: choose)
+            if files.count > 1 { Text("and \(files.count - 1) more").font(.caption).foregroundStyle(.secondary) }
+            TextField("Find", text: $find).textFieldStyle(.roundedBorder)
+            TextField("Replace with", text: $replace).textFieldStyle(.roundedBorder)
+            Toggle("Match case", isOn: $matchCase)
+            Toggle("Whole words", isOn: $wholeWords)
+            Toggle("Regular expression", isOn: $regex)
+            Toggle("Include hidden files", isOn: $includeHidden)
+            Text("Only these extensions")
+            TextField("all text files (e.g. txt, md)", text: $extensions).textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Only these extensions")
+            if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
+        } actions: {
+            Button("Replace in \(matches.count) File\(matches.count == 1 ? "" : "s")") { Task { await apply() } }
+                .buttonStyle(.glassProminent)
+                .disabled(matches.isEmpty || busy)
+            Button("Preview") { Task { await preview() } }
+                .disabled(files.isEmpty || find.isEmpty || busy)
+            if lastBackup != nil { Button("Undo Last Replace") { undo() } }
         }
         .onChange(of: [find, replace, extensions]) { matches = [] }
         .onChange(of: [matchCase, wholeWords, regex, includeHidden]) { matches = [] }
         .onChange(of: files) { matches = [] }
+    }
+
+    private func choose() {
+        let picked = ChosenItem.panel(folders: true, multiple: true)
+        if !picked.isEmpty { files = picked }
     }
 
     private func preview() async {

@@ -42,11 +42,13 @@ struct SavedFileRow: View {
 struct SavedResult: View {
     @Binding var url: URL?
     var originals: URL? = nil
+    /// Off where the page already shows the document, as the PDF editors do.
+    var preview = true
 
     var body: some View {
         if let current = url {
-            GlassPanel(title: "Result") {
-                if MediaPreview.canPreview(current) { MediaPreview(url: current, isResult: true) }
+            GlassPanel(title: preview ? "Result" : nil) {
+                if preview, MediaPreview.canPreview(current) { MediaPreview(url: current, isResult: true) }
                 SavedFileRow(url: Binding(get: { url ?? current }, set: { url = $0 }), originals: originals)
             }
             .onChange(of: SaveUndo.shared.last) {

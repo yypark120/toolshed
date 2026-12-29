@@ -5,8 +5,6 @@ import UserNotifications
 extension EnvironmentValues {
     /// The tool a component is running in, for notifications ("Compress Video finished").
     @Entry var toolName: String = "Toolshed"
-    /// The page fills the window and doesn't scroll.
-    @Entry var onePage = false
 }
 
 /// Keeps you posted on jobs while you're in another app: the Dock icon shows progress while

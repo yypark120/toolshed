@@ -294,6 +294,10 @@ struct BlurFacesTool: View {
     @State private var rendered: CGImage?
     @State private var phase: Phase = .idle
     @State private var showOriginal = false
+    /// The scan and the reveal appear at once, with nothing moving.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func motion(_ animation: Animation) -> Animation? { reduceMotion ? nil : animation }
 
     private func facePreview(_ source: CGImage) -> some View {
         VStack(spacing: 10) {
@@ -338,17 +342,17 @@ struct BlurFacesTool: View {
                 source = nil; faces = []; phase = .idle; return
             }
             source = image; faces = []; rendered = nil
-            withAnimation(.easeInOut(duration: 0.3)) { phase = .scanning }
+            withAnimation(motion(.easeInOut(duration: 0.3))) { phase = .scanning }
             let found = (try? await offMain { try Self.detectFaces(image) }) ?? []
             try? await Task.sleep(for: .seconds(0.9))     // let the scan read as a scan
             guard !Task.isCancelled else { return }       // another photo's scan has taken over
-            withAnimation(.smooth(duration: 0.45)) { faces = found; phase = .found }
+            withAnimation(motion(.smooth(duration: 0.45))) { faces = found; phase = .found }
             let preview = await renderPreview()
             guard !Task.isCancelled else { return }
             rendered = preview
             try? await Task.sleep(for: .seconds(0.7))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.6)) { phase = found.isEmpty ? .found : .applied }
+            withAnimation(motion(.easeInOut(duration: 0.6))) { phase = found.isEmpty ? .found : .applied }
         }
         .task(id: "\(style.rawValue)|\(strength)|\(feather)") {
             guard phase == .applied || phase == .found else { return }
@@ -422,6 +426,7 @@ struct FacePreview: View {
     let image: CGImage
     let faces: [CGRect]
     let phase: BlurFacesTool.Phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Image(decorative: image, scale: 1)
@@ -431,7 +436,7 @@ struct FacePreview: View {
                     let size = geo.size
                     ZStack(alignment: .topLeading) {
                         Color.black.opacity(phase == .scanning ? 0.18 : 0)
-                        if phase == .scanning {
+                        if phase == .scanning && !reduceMotion {
                             ScanSweep().transition(.opacity)
                         }
                         ForEach(Array(faces.enumerated()), id: \.offset) { index, f in
@@ -445,7 +450,7 @@ struct FacePreview: View {
                                 .frame(width: r.width, height: r.height)
                                 .position(x: r.midX, y: r.midY)
                                 .opacity(phase == .applied ? 0 : 1)
-                                .transition(.scale(scale: 1.12).combined(with: .opacity)
+                                .transition(reduceMotion ? .identity : .scale(scale: 1.12).combined(with: .opacity)
                                     .animation(.smooth(duration: 0.4).delay(Double(index) * 0.06)))
                         }
                     }
@@ -508,44 +513,53 @@ struct ColorPickerTool: View {
     @State private var history: [NSColor] = []
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack(spacing: 20) {
-                    RoundedRectangle(cornerRadius: 18)
-                        .fill(Color(nsColor: color ?? .clear))
-                        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary))
-                        .frame(width: 110, height: 110)
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let c = color {
-                            ValueRow(label: "HEX", value: Self.hex(c))
-                            ValueRow(label: "RGB", value: Self.rgb(c))
-                            ValueRow(label: "HSL", value: Self.hsl(c))
-                            ValueRow(label: "SwiftUI", value: Self.swiftUI(c))
-                        } else {
-                            Text("Click **Pick Color**, then click anywhere on screen.").foregroundStyle(.secondary)
+        ToolLayout {
+            if let c = color {
+                PaneStage {
+                    GlassPanel {
+                        HStack(spacing: 20) {
+                            RoundedRectangle(cornerRadius: 18)
+                                .fill(Color(nsColor: c))
+                                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary))
+                                .frame(width: 110, height: 110)
+                                .accessibilityLabel("Picked color")
+                            VStack(alignment: .leading, spacing: 8) {
+                                ValueRow(label: "HEX", value: Self.hex(c))
+                                ValueRow(label: "RGB", value: Self.rgb(c))
+                                ValueRow(label: "HSL", value: Self.hsl(c))
+                                ValueRow(label: "SwiftUI", value: Self.swiftUI(c))
+                            }
                         }
                     }
-                }
-            }
-            HStack {
-                ForEach(Array(history.enumerated()), id: \.offset) { _, c in
-                    Button { color = c } label: {
-                        Circle().fill(Color(nsColor: c)).frame(width: 26, height: 26)
-                            .overlay(Circle().strokeBorder(.quaternary))
-                    }.buttonStyle(.plain).help(Self.hex(c))
-                }
-                Spacer()
-                Button("Pick Color", systemImage: "eyedropper") {
-                    NSColorSampler().show { picked in
-                        guard let picked = picked?.usingColorSpace(.sRGB) else { return }
-                        color = picked
-                        history.insert(picked, at: 0)
-                        history = Array(history.prefix(12))
+                    HStack {
+                        ForEach(Array(history.enumerated()), id: \.offset) { _, c in
+                            Button { color = c } label: {
+                                Circle().fill(Color(nsColor: c)).frame(width: 26, height: 26)
+                                    .overlay(Circle().strokeBorder(.quaternary))
+                            }.buttonStyle(.plain).help(Self.hex(c)).accessibilityLabel(Self.hex(c))
+                        }
+                        Spacer()
+                        pickButton
                     }
                 }
-                .buttonStyle(.glassProminent).controlSize(.large)
+            } else {
+                EmptyStage(title: "Pick a Color", symbol: "eyedropper", message: "Click Pick Color, then click anywhere on screen.") {
+                    pickButton
+                }
             }
         }
+    }
+
+    private var pickButton: some View {
+        Button("Pick Color", systemImage: "eyedropper") {
+            NSColorSampler().show { picked in
+                guard let picked = picked?.usingColorSpace(.sRGB) else { return }
+                color = picked
+                history.insert(picked, at: 0)
+                history = Array(history.prefix(12))
+            }
+        }
+        .buttonStyle(.glassProminent).controlSize(.large)
     }
 
     static func comps(_ c: NSColor) -> (Int, Int, Int) {

@@ -90,6 +90,9 @@ struct PageNumbersTool: View {
 
 /// Draws black boxes on pages by dragging.
 final class RedactPDFView: PDFView {
+    // PDFView claims file drags for itself, which would keep them from the page's drop target.
+    override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
+
     var onBox: ((PDFPage, CGRect) -> Void)?
     var drawing = false
     private var start: (PDFPage, CGPoint)?
@@ -179,43 +182,45 @@ struct RedactPDFTool: View {
     @State private var saving = false
 
     var body: some View {
-        VStack(spacing: 16) {
+        ToolLayout(onDrop: { if let pdf = PDFPickerHeader.pdf(in: $0) { url = pdf } }) {
+            if let doc {
+                VStack(spacing: 8) {
+                    SavedResult(url: $saved, originals: url?.deletingLastPathComponent(), preview: false)
+                    RedactPagesView(document: doc, drawing: drawing) { page, rect in add(Mark(page: doc.index(for: page), rect: rect)) }
+                        .clipShape(.rect(cornerRadius: 12))
+                }
+                .padding(16)
+            } else {
+                PDFDropStage(url: $url)
+            }
+        } controls: {
             PDFPickerHeader(url: $url)
             if doc != nil {
-                GlassPanel(title: "Find and black out") {
-                    HStack {
-                        TextField("Words or names, separated by commas", text: $terms).textFieldStyle(.roundedBorder)
-                        Button("Mark Matches") { markMatches() }.buttonStyle(.bordered)
-                            .disabled(terms.trimmingCharacters(in: .whitespaces).isEmpty && presets.isEmpty)
-                    }
-                    HStack(spacing: 14) {
-                        ForEach(Preset.allCases) { p in
-                            Toggle(p.rawValue, isOn: Binding(get: { presets.contains(p) },
-                                                             set: { if $0 { presets.insert(p) } else { presets.remove(p) } }))
-                        }
-                    }
-                    if let message { Text(message).foregroundStyle(.secondary) }
+                Divider()
+                Text("Find and black out").font(.headline)
+                TextField("Words or names, separated by commas", text: $terms, axis: .vertical).lineLimit(1...3)
+                    .textFieldStyle(.roundedBorder)
+                ForEach(Preset.allCases) { p in
+                    Toggle(p.rawValue, isOn: Binding(get: { presets.contains(p) },
+                                                     set: { if $0 { presets.insert(p) } else { presets.remove(p) } }))
                 }
-            }
-            SavedResult(url: $saved, originals: url?.deletingLastPathComponent())
-            if let doc {
-                GlassPanel {
-                    HStack {
-                        Toggle("Drag on the page to draw a box", isOn: $drawing).toggleStyle(.button)
-                        Button("Undo") { undo() }.buttonStyle(.bordered).disabled(marks.isEmpty)
-                        Button("Clear") { clear() }.buttonStyle(.bordered).disabled(marks.isEmpty)
-                        Text("\(marks.count) box\(marks.count == 1 ? "" : "es")").foregroundStyle(.secondary).monospacedDigit()
-                        Spacer()
-                        Toggle("Keep the rest searchable", isOn: $keepSearchable)
-                        Button(saving ? "Saving…" : "Save Redacted PDF") { Task { await save() } }
-                            .buttonStyle(.glassProminent).disabled(marks.isEmpty || saving)
-                    }
-                    Text("Pages with boxes are rebuilt as images, so the hidden text is truly gone, not just covered. Other pages look the same. Bookmarks are removed, since they can repeat what you blacked out.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    RedactPagesView(document: doc, drawing: drawing) { page, rect in add(Mark(page: doc.index(for: page), rect: rect)) }
-                        .frame(minHeight: 560).clipShape(.rect(cornerRadius: 12))
+                Button("Mark Matches") { markMatches() }
+                    .disabled(terms.trimmingCharacters(in: .whitespaces).isEmpty && presets.isEmpty)
+                if let message { Text(message).foregroundStyle(.secondary) }
+                Divider()
+                Toggle("Drag on the page to draw a box", isOn: $drawing)
+                Text("\(marks.count) box\(marks.count == 1 ? "" : "es")").foregroundStyle(.secondary).monospacedDigit()
+                HStack {
+                    Button("Undo") { undo() }.disabled(marks.isEmpty)
+                    Button("Clear") { clear() }.disabled(marks.isEmpty)
                 }
+                Toggle("Keep the rest searchable", isOn: $keepSearchable)
+                Text("Pages with boxes are rebuilt as images, so the hidden text is truly gone, not just covered. Other pages look the same. Bookmarks are removed, since they can repeat what you blacked out.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
+        } actions: {
+            Button(saving ? "Saving…" : "Save Redacted PDF") { Task { await save() } }
+                .buttonStyle(.glassProminent).disabled(marks.isEmpty || saving)
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {
