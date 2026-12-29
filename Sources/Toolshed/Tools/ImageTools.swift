@@ -83,6 +83,14 @@ struct ConvertImagesTool: View {
     @AppStorage("ConvertImagesTool.quality") private var quality = 0.85
     @AppStorage("ConvertImagesTool.keepMetadata") private var keepMetadata = true
 
+    nonisolated static func convert(_ url: URL, to format: ImageFormat, quality: Double, keepMetadata: Bool) throws -> URL {
+        let image = try ImageFile.load(url)
+        let out = OutputPath.beside(url, suffix: "", ext: format.type.preferredFilenameExtension)
+        try ImageFile.write(image, to: out, type: format.type, quality: format.lossy ? quality : nil,
+                            metadata: keepMetadata ? ImageFile.metadata(url) : [:])
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Convert", files: $files) {
             Picker("Format", selection: $format) { ForEach(ImageFormat.allCases) { Text($0.rawValue).tag($0) } }
@@ -91,11 +99,7 @@ struct ConvertImagesTool: View {
             Toggle("Keep metadata (date, camera, location)", isOn: $keepMetadata)
         } process: { [format, quality, keepMetadata] url in
             try await offMain {
-                let image = try ImageFile.load(url)
-                let out = OutputPath.beside(url, suffix: "", ext: format.type.preferredFilenameExtension)
-                try ImageFile.write(image, to: out, type: format.type, quality: format.lossy ? quality : nil,
-                                    metadata: keepMetadata ? ImageFile.metadata(url) : [:])
-                return out
+                try Self.convert(url, to: format, quality: quality, keepMetadata: keepMetadata)
             }
         }
     }
@@ -110,6 +114,13 @@ struct CompressImagesTool: View {
     @AppStorage("CompressImagesTool.limitSize") private var limitSize = false
     @AppStorage("CompressImagesTool.maxSide") private var maxSide = 2560.0
 
+    nonisolated static func compress(_ url: URL, quality: Double, format: ImageFormat, maxSide: Int?) throws -> URL {
+        let image = try ImageFile.load(url, maxPixel: maxSide)
+        let out = OutputPath.beside(url, suffix: " compressed", ext: format.type.preferredFilenameExtension)
+        try ImageFile.write(image, to: out, type: format.type, quality: quality)
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Compress", files: $files) {
             Slider(value: $quality, in: 0.2...0.95) { Text("Quality \(Int(quality * 100))%") }
@@ -121,10 +132,7 @@ struct CompressImagesTool: View {
             if limitSize { Slider(value: $maxSide, in: 640...4096, step: 64) }
         } process: { [quality, format, limitSize, maxSide] url in
             try await offMain {
-                let image = try ImageFile.load(url, maxPixel: limitSize ? Int(maxSide) : nil)
-                let out = OutputPath.beside(url, suffix: " compressed", ext: format.type.preferredFilenameExtension)
-                try ImageFile.write(image, to: out, type: format.type, quality: quality)
-                return out
+                try Self.compress(url, quality: quality, format: format, maxSide: limitSize ? Int(maxSide) : nil)
             }
         }
     }
@@ -139,10 +147,28 @@ struct ResizeImagesTool: View {
     @AppStorage("ResizeImagesTool.pixels") private var pixels = 1920
     @AppStorage("ResizeImagesTool.percent") private var percent = 50.0
 
+    nonisolated static func resize(_ url: URL, mode: Mode, pixels: Int, percent: Double) throws -> URL {
+        guard (1...30_000).contains(pixels) || mode == .percent else { throw ToolError("Enter a size between 1 and 30,000 pixels.") }
+        let original = try ImageFile.load(url)
+        let w = Double(original.width), h = Double(original.height)
+        let scale: Double = switch mode {
+        case .longest: Double(pixels) / max(w, h)
+        case .percent: percent / 100
+        case .width: Double(pixels) / w
+        }
+        let size = CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
+        let resized = try Self.draw(original, size: size)
+        let type = ImageFile.outputType(for: url)
+        let out = OutputPath.beside(url, suffix: " \(Int(size.width))x\(Int(size.height))",
+                                    ext: type.preferredFilenameExtension)
+        try ImageFile.write(resized, to: out, type: type, quality: 0.9, metadata: ImageFile.metadata(url))
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Resize", files: $files) {
             Picker("Resize by", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
             if mode == .percent {
                 Slider(value: $percent, in: 5...200, step: 5) { Text("\(Int(percent))%") }
             } else {
@@ -151,21 +177,7 @@ struct ResizeImagesTool: View {
             Text("Aspect ratio is always kept.").font(.caption).foregroundStyle(.secondary)
         } process: { [mode, pixels, percent] url in
             try await offMain {
-                guard (1...30_000).contains(pixels) || mode == .percent else { throw ToolError("Enter a size between 1 and 30,000 pixels.") }
-                let original = try ImageFile.load(url)
-                let w = Double(original.width), h = Double(original.height)
-                let scale: Double = switch mode {
-                case .longest: Double(pixels) / max(w, h)
-                case .percent: percent / 100
-                case .width: Double(pixels) / w
-                }
-                let size = CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
-                let resized = try Self.draw(original, size: size)
-                let type = ImageFile.outputType(for: url)
-                let out = OutputPath.beside(url, suffix: " \(Int(size.width))x\(Int(size.height))",
-                                            ext: type.preferredFilenameExtension)
-                try ImageFile.write(resized, to: out, type: type, quality: 0.9, metadata: ImageFile.metadata(url))
-                return out
+                try Self.resize(url, mode: mode, pixels: pixels, percent: percent)
             }
         }
     }
@@ -199,7 +211,7 @@ struct RotateImagesTool: View {
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Rotate", files: $files) {
             Picker("Rotate", selection: $turn) { ForEach(Turn.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
         } process: { [turn] url in
             try await offMain {
                 let ci = CIImage(cgImage: try ImageFile.load(url)).oriented(turn.orientation)
@@ -218,21 +230,22 @@ struct RotateImagesTool: View {
 struct RemoveMetadataTool: View {
     @State var files: [URL]
 
+    nonisolated static func clean(_ url: URL) throws -> URL {
+        let type = ImageFile.outputType(for: url)
+        let out = OutputPath.beside(url, suffix: " clean", ext: type.preferredFilenameExtension)
+        // JPEGs lose their metadata without being re-encoded, when that can be done and verified.
+        if type == .jpeg, try JPEGMetadata.writeClean(url, to: out) { return out }
+        try ImageFile.write(try ImageFile.load(url), to: out, type: type, quality: 0.95)
+        return out
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Saves a clean copy with no EXIF, GPS location, camera or date info. The original is untouched.")
-                .foregroundStyle(.secondary)
-            FileBatchView(accepted: [.image], actionTitle: "Remove Metadata", files: $files) { url in
-                try await offMain {
-                    let type = ImageFile.outputType(for: url)
-                    let out = OutputPath.beside(url, suffix: " clean", ext: type.preferredFilenameExtension)
-                    // JPEGs lose their metadata without being re-encoded, when that can be done and verified.
-                    if type == .jpeg, try JPEGMetadata.writeClean(url, to: out) { return out }
-                    try ImageFile.write(try ImageFile.load(url), to: out, type: type, quality: 0.95)
-                    return out
-                }
+        FileBatchView(accepted: [.image], actionTitle: "Remove Metadata", files: $files) { url in
+            try await offMain {
+                try Self.clean(url)
             }
         }
+        .note("Saves a clean copy with no EXIF, GPS location, camera or date info. The original is untouched.")
     }
 }
 
@@ -241,23 +254,27 @@ struct RemoveMetadataTool: View {
 struct RemoveBackgroundTool: View {
     @State var files: [URL]
 
+    nonisolated static func cutOut(_ url: URL) throws -> URL {
+        let image = try ImageFile.load(url)
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        let handler = VNImageRequestHandler(cgImage: image)
+        try handler.perform([request])
+        guard let result = request.results?.first, !result.allInstances.isEmpty else {
+            throw ToolError("Couldn't find a clear subject in this photo.")
+        }
+        let buffer = try result.generateMaskedImage(ofInstances: result.allInstances, from: handler,
+                                                    croppedToInstancesExtent: false)
+        let ci = CIImage(cvPixelBuffer: buffer)
+        guard let cg = CIContext().createCGImage(ci, from: ci.extent) else { throw ToolError("Couldn't render.") }
+        let out = OutputPath.beside(url, suffix: " cutout", ext: "png")
+        try ImageFile.write(cg, to: out, type: .png)
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Remove Background", files: $files) { url in
             try await offMain {
-                let image = try ImageFile.load(url)
-                let request = VNGenerateForegroundInstanceMaskRequest()
-                let handler = VNImageRequestHandler(cgImage: image)
-                try handler.perform([request])
-                guard let result = request.results?.first, !result.allInstances.isEmpty else {
-                    throw ToolError("Couldn't find a clear subject in this photo.")
-                }
-                let buffer = try result.generateMaskedImage(ofInstances: result.allInstances, from: handler,
-                                                            croppedToInstancesExtent: false)
-                let ci = CIImage(cvPixelBuffer: buffer)
-                guard let cg = CIContext().createCGImage(ci, from: ci.extent) else { throw ToolError("Couldn't render.") }
-                let out = OutputPath.beside(url, suffix: " cutout", ext: "png")
-                try ImageFile.write(cg, to: out, type: .png)
-                return out
+                try Self.cutOut(url)
             }
         }
     }
@@ -277,23 +294,26 @@ struct BlurFacesTool: View {
     @State private var rendered: CGImage?
     @State private var phase: Phase = .idle
     @State private var showOriginal = false
+    /// The scan and the reveal appear at once, with nothing moving.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func motion(_ animation: Animation) -> Animation? { reduceMotion ? nil : animation }
+
+    private func facePreview(_ source: CGImage) -> some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text(statusText).foregroundStyle(.secondary).contentTransition(.numericText())
+                Spacer()
+                Toggle("Show original", isOn: $showOriginal).toggleStyle(.button)
+                    .disabled(phase != .applied)
+            }
+            FacePreview(image: showOriginal ? source : (phase == .applied ? (rendered ?? source) : source),
+                        faces: faces, phase: phase)
+                .frame(maxHeight: .infinity)
+        }
+    }
 
     var body: some View {
-        VStack(spacing: 16) {
-            if let source {
-                GlassPanel {
-                    HStack {
-                        Text("Preview").font(.headline)
-                        Spacer()
-                        Text(statusText).foregroundStyle(.secondary).contentTransition(.numericText())
-                        Toggle("Show original", isOn: $showOriginal).toggleStyle(.button).buttonStyle(.glass)
-                            .disabled(phase != .applied)
-                    }
-                    FacePreview(image: showOriginal ? source : (phase == .applied ? (rendered ?? source) : source),
-                                faces: faces, phase: phase)
-                        .frame(maxHeight: 420)
-                }
-            }
             FileBatchView(accepted: [.image], actionTitle: "Hide Faces", files: $files, preview: .resultOnly) {
                 Picker("Style", selection: $style) { ForEach(Style.allCases, id: \.self) { Text($0.rawValue) } }
                     .pickerStyle(.segmented)
@@ -315,24 +335,24 @@ struct BlurFacesTool: View {
                     return out
                 }
             }
-        }
+            .stage(key: "\(style)\(strength)\(feather)", source.map(facePreview))
         // New image: scan, outline each face, then fade the effect in.
         .task(id: files.first) {
             guard let url = files.first, let image = try? await offMain({ try ImageFile.load(url, maxPixel: 1400) }) else {
                 source = nil; faces = []; phase = .idle; return
             }
             source = image; faces = []; rendered = nil
-            withAnimation(.easeInOut(duration: 0.3)) { phase = .scanning }
+            withAnimation(motion(.easeInOut(duration: 0.3))) { phase = .scanning }
             let found = (try? await offMain { try Self.detectFaces(image) }) ?? []
             try? await Task.sleep(for: .seconds(0.9))     // let the scan read as a scan
             guard !Task.isCancelled else { return }       // another photo's scan has taken over
-            withAnimation(.smooth(duration: 0.45)) { faces = found; phase = .found }
+            withAnimation(motion(.smooth(duration: 0.45))) { faces = found; phase = .found }
             let preview = await renderPreview()
             guard !Task.isCancelled else { return }
             rendered = preview
             try? await Task.sleep(for: .seconds(0.7))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.6)) { phase = found.isEmpty ? .found : .applied }
+            withAnimation(motion(.easeInOut(duration: 0.6))) { phase = found.isEmpty ? .found : .applied }
         }
         .task(id: "\(style.rawValue)|\(strength)|\(feather)") {
             guard phase == .applied || phase == .found else { return }
@@ -406,6 +426,7 @@ struct FacePreview: View {
     let image: CGImage
     let faces: [CGRect]
     let phase: BlurFacesTool.Phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Image(decorative: image, scale: 1)
@@ -415,7 +436,7 @@ struct FacePreview: View {
                     let size = geo.size
                     ZStack(alignment: .topLeading) {
                         Color.black.opacity(phase == .scanning ? 0.18 : 0)
-                        if phase == .scanning {
+                        if phase == .scanning && !reduceMotion {
                             ScanSweep().transition(.opacity)
                         }
                         ForEach(Array(faces.enumerated()), id: \.offset) { index, f in
@@ -429,7 +450,7 @@ struct FacePreview: View {
                                 .frame(width: r.width, height: r.height)
                                 .position(x: r.midX, y: r.midY)
                                 .opacity(phase == .applied ? 0 : 1)
-                                .transition(.scale(scale: 1.12).combined(with: .opacity)
+                                .transition(reduceMotion ? .identity : .scale(scale: 1.12).combined(with: .opacity)
                                     .animation(.smooth(duration: 0.4).delay(Double(index) * 0.06)))
                         }
                     }
@@ -488,48 +509,156 @@ struct FaceBrackets: Shape {
 // MARK: - Color picker
 
 struct ColorPickerTool: View {
+    var files: [URL] = []
     @State private var color: NSColor?
     @State private var history: [NSColor] = []
+    @State private var image: URL?
+    /// The image's main colors; nil while they are being worked out.
+    @State private var palette: [NSColor]?
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack(spacing: 20) {
-                    RoundedRectangle(cornerRadius: 18)
-                        .fill(Color(nsColor: color ?? .clear))
-                        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary))
-                        .frame(width: 110, height: 110)
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let c = color {
-                            ValueRow(label: "HEX", value: Self.hex(c))
-                            ValueRow(label: "RGB", value: Self.rgb(c))
-                            ValueRow(label: "HSL", value: Self.hsl(c))
-                            ValueRow(label: "SwiftUI", value: Self.swiftUI(c))
-                        } else {
-                            Text("Click **Pick Color**, then click anywhere on screen.").foregroundStyle(.secondary)
+        ToolLayout(onDrop: use) {
+            if color != nil || image != nil {
+                PaneStage {
+                    if let image { imagePanel(image) }
+                    if let color { valuesPanel(color) }
+                    HStack {
+                        ForEach(Array(history.enumerated()), id: \.offset) { _, c in
+                            Button { color = c } label: {
+                                Circle().fill(Color(nsColor: c)).frame(width: 26, height: 26)
+                                    .overlay(Circle().strokeBorder(.quaternary))
+                            }.buttonStyle(.plain).help(Self.hex(c)).accessibilityLabel(Self.hex(c))
+                        }
+                        Spacer()
+                        chooseButton.controlSize(.large)
+                        pickButton
+                    }
+                }
+            } else {
+                EmptyStage(title: "Pick a Color", symbol: "eyedropper",
+                           message: "Click Pick Color, then click anywhere on screen. Or drop an image to see its main colors.") {
+                    pickButton
+                    chooseButton
+                }
+            }
+        }
+        .onAppear { if image == nil { use(files) } }
+        .task(id: image) {
+            guard let url = image else { return }
+            let found = await Task.detached { Self.mainColors(of: url) }.value
+            guard !Task.isCancelled else { return }
+            palette = found
+            if let first = found.first { color = first }
+        }
+    }
+
+    private func imagePanel(_ url: URL) -> some View {
+        GlassPanel(title: "Main Colors") {
+            MediaPreview(url: url, height: 220)
+            if let palette {
+                if palette.isEmpty {
+                    Text("Couldn't read any colors from that image.").foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 10) {
+                        ForEach(Array(palette.enumerated()), id: \.offset) { _, c in
+                            Button { add(c) } label: {
+                                VStack(spacing: 4) {
+                                    RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: c)).frame(height: 44)
+                                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
+                                    Text(Self.hex(c)).font(.caption.monospaced()).lineLimit(1).minimumScaleFactor(0.7)
+                                }
+                            }
+                            .buttonStyle(.plain).accessibilityLabel(Self.hex(c))
                         }
                     }
                 }
-            }
-            HStack {
-                ForEach(Array(history.enumerated()), id: \.offset) { _, c in
-                    Button { color = c } label: {
-                        Circle().fill(Color(nsColor: c)).frame(width: 26, height: 26)
-                            .overlay(Circle().strokeBorder(.quaternary))
-                    }.buttonStyle(.plain).help(Self.hex(c))
-                }
-                Spacer()
-                Button("Pick Color", systemImage: "eyedropper") {
-                    NSColorSampler().show { picked in
-                        guard let picked = picked?.usingColorSpace(.sRGB) else { return }
-                        color = picked
-                        history.insert(picked, at: 0)
-                        history = Array(history.prefix(12))
-                    }
-                }
-                .buttonStyle(.glassProminent).controlSize(.large)
+            } else {
+                ProgressView().controlSize(.small)
             }
         }
+    }
+
+    private func valuesPanel(_ c: NSColor) -> some View {
+        GlassPanel {
+            HStack(spacing: 20) {
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(Color(nsColor: c))
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary))
+                    .frame(width: 110, height: 110)
+                    .accessibilityLabel("Picked color")
+                VStack(alignment: .leading, spacing: 8) {
+                    ValueRow(label: "HEX", value: Self.hex(c))
+                    ValueRow(label: "RGB", value: Self.rgb(c))
+                    ValueRow(label: "HSL", value: Self.hsl(c))
+                    ValueRow(label: "SwiftUI", value: Self.swiftUI(c))
+                }
+            }
+        }
+    }
+
+    private var pickButton: some View {
+        Button("Pick Color", systemImage: "eyedropper") {
+            NSColorSampler().show { picked in
+                guard let picked = picked?.usingColorSpace(.sRGB) else { return }
+                add(picked)
+            }
+        }
+        .buttonStyle(.glassProminent).controlSize(.large)
+    }
+
+    private var chooseButton: some View {
+        Button("Choose Image…", systemImage: "photo") { use(ChosenItem.panel([.image])) }
+            .buttonStyle(.bordered)
+    }
+
+    private func use(_ urls: [URL]) {
+        guard let url = urls.first(where: { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }),
+              url != image else { return }
+        palette = nil
+        image = url
+    }
+
+    private func add(_ c: NSColor) {
+        color = c
+        history.insert(c, at: 0)
+        history = Array(history.prefix(12))
+    }
+
+    /// The colors that cover the most of an image, largest first, leaving out near-duplicates.
+    nonisolated static func mainColors(of url: URL, count: Int = 6) -> [NSColor] {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                       kCGImageSourceCreateThumbnailWithTransform: true,
+                       kCGImageSourceThumbnailMaxPixelSize: 120] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: small.width, height: small.height, bitsPerComponent: 8,
+                                      bytesPerRow: small.width * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+        context.draw(small, in: CGRect(x: 0, y: 0, width: small.width, height: small.height))
+        guard let data = context.data else { return [] }
+        let bytes = data.bindMemory(to: UInt8.self, capacity: small.width * small.height * 4)
+        // Group pixels into coarse cells, then average each cell.
+        var cells: [Int: (n: Int, r: Int, g: Int, b: Int)] = [:]
+        for i in stride(from: 0, to: small.width * small.height * 4, by: 4) {
+            let a = Int(bytes[i + 3])
+            guard a >= 128 else { continue }
+            let r = min(255, Int(bytes[i]) * 255 / a), g = min(255, Int(bytes[i + 1]) * 255 / a), b = min(255, Int(bytes[i + 2]) * 255 / a)
+            let key = (r >> 4) << 8 | (g >> 4) << 4 | (b >> 4)
+            let old = cells[key] ?? (0, 0, 0, 0)
+            cells[key] = (old.n + 1, old.r + r, old.g + g, old.b + b)
+        }
+        var chosen: [(Int, Int, Int)] = []
+        let total = cells.values.reduce(0) { $0 + $1.n }
+        for (_, cell) in cells.sorted(by: { $0.value.n != $1.value.n ? $0.value.n > $1.value.n : $0.key < $1.key }) {
+            // Under 1% is mostly the blend along an edge between two colors.
+            if cell.n * 100 < total && !chosen.isEmpty { break }
+            let c = (cell.r / cell.n, cell.g / cell.n, cell.b / cell.n)
+            let close = chosen.contains { abs($0.0 - c.0) + abs($0.1 - c.1) + abs($0.2 - c.2) < 48 }
+            if !close { chosen.append(c) }
+            if chosen.count == count { break }
+        }
+        return chosen.map { NSColor(srgbRed: Double($0.0) / 255, green: Double($0.1) / 255, blue: Double($0.2) / 255, alpha: 1) }
     }
 
     static func comps(_ c: NSColor) -> (Int, Int, Int) {

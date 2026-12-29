@@ -12,11 +12,9 @@ struct JSONFormatterTool: View {
     var body: some View {
         let (output, isError) = Self.format(input, mode: mode, sortKeys: sortKeys)
         TextIOView(input: $input, output: output, outputLabel: isError ? "Invalid JSON" : "Output", isError: isError) {
-            HStack {
-                Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
-                    .pickerStyle(.segmented).frame(width: 200)
-                Toggle("Sort keys", isOn: $sortKeys)
-            }
+            Picker("Format", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
+                .pickerStyle(.segmented).labelsHidden()
+            Toggle("Sort keys", isOn: $sortKeys)
         }
     }
 
@@ -60,11 +58,9 @@ struct Base64Tool: View {
     var body: some View {
         let result = Self.convert(input, decode: decode, urlSafe: urlSafe)
         TextIOView(input: $input, output: result ?? "Not valid Base64", isError: result == nil) {
-            HStack {
-                Picker("", selection: $decode) { Text("Encode").tag(false); Text("Decode").tag(true) }
-                    .pickerStyle(.segmented).frame(width: 200)
-                Toggle("URL-safe", isOn: $urlSafe)
-            }
+            Picker("Direction", selection: $decode) { Text("Encode").tag(false); Text("Decode").tag(true) }
+                .pickerStyle(.segmented).labelsHidden()
+            Toggle("URL-safe", isOn: $urlSafe)
         }
     }
 
@@ -99,34 +95,32 @@ struct HashTool: View {
 
     var body: some View {
         let hashes = fileURL == nil ? Self.hashes(Data(input.utf8)) : fileHashes
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    Text(fileURL == nil ? "Text" : "File").font(.headline)
-                    Spacer()
+        ToolLayout(onDrop: { fileURL = $0.first }) {
+            VStack(spacing: 12) {
+                GlassPanel(title: fileURL == nil ? "Text" : "File") {
                     if let fileURL {
-                        Text(fileURL.lastPathComponent).lineLimit(1)
-                        Button("Clear") { self.fileURL = nil }.buttonStyle(.glass)
+                        Label(fileURL.lastPathComponent, systemImage: "doc").lineLimit(1).truncationMode(.middle)
+                    } else {
+                        CodeEditor(text: $input).frame(maxHeight: .infinity)
                     }
-                    Button("Hash a File…") {
-                        let panel = NSOpenPanel()
-                        if panel.runModal() == .OK, let url = panel.url { fileURL = url }
-                    }.buttonStyle(.glass)
                 }
-                if fileURL == nil { CodeEditor(text: $input).frame(minHeight: 100, maxHeight: 200) }
-            }
-            .dropDestination(for: URL.self) { urls, _ in fileURL = urls.first; return true }
-
-            GlassPanel(title: "Hashes") {
-                if hashes.isEmpty { ProgressView().controlSize(.small) }
-                ForEach(hashes, id: \.0) { ValueRow(label: $0.0, value: $0.1) }
-                TextField("Paste an expected checksum to verify", text: $verify).textFieldStyle(.roundedBorder)
-                if !verify.isEmpty, !hashes.isEmpty {
-                    let match = hashes.first { $0.1.caseInsensitiveCompare(verify.trimmingCharacters(in: .whitespaces)) == .orderedSame }
-                    Label(match.map { "Matches \($0.0)" } ?? "No match", systemImage: match == nil ? "xmark.octagon" : "checkmark.seal")
-                        .foregroundStyle(match == nil ? .red : .green)
+                GlassPanel(title: "Hashes") {
+                    if hashes.isEmpty { ProgressView().controlSize(.small) }
+                    ForEach(hashes, id: \.0) { ValueRow(label: $0.0, value: $0.1) }
                 }
             }
+            .padding(16)
+        } controls: {
+            Text("Expected checksum").font(.headline)
+            TextField("Paste to verify", text: $verify).textFieldStyle(.roundedBorder)
+            if !verify.isEmpty, !hashes.isEmpty {
+                let match = hashes.first { $0.1.caseInsensitiveCompare(verify.trimmingCharacters(in: .whitespaces)) == .orderedSame }
+                Label(match.map { "Matches \($0.0)" } ?? "No match", systemImage: match == nil ? "xmark.octagon" : "checkmark.seal")
+                    .foregroundStyle(match == nil ? .red : .green)
+            }
+        } actions: {
+            Button("Hash a File…") { if let url = ChosenItem.panel().first { fileURL = url } }
+            if fileURL != nil { Button("Back to Text") { fileURL = nil } }
         }
         .task(id: fileURL) {
             fileHashes = []   // never show one file's hashes under another's name
@@ -152,22 +146,20 @@ struct UUIDTool: View {
     @State private var uuids: [String] = []
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    Stepper("Count: \(count)", value: $count, in: 1...500)
-                    Picker("", selection: $v7) { Text("v4 (random)").tag(false); Text("v7 (time-ordered)").tag(true) }
-                        .pickerStyle(.segmented).frame(width: 260)
-                    Toggle("Uppercase", isOn: $uppercase)
-                    Spacer()
-                    Button("Generate") { generate() }.buttonStyle(.glassProminent)
-                }
-            }
-            GlassPanel {
-                HStack { Text("UUIDs").font(.headline); Spacer(); CopyButton(text: uuids.joined(separator: "\n")) }
+        ToolLayout {
+            ScrollView {
                 Text(uuids.joined(separator: "\n")).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
             }
+        } controls: {
+            Stepper("Count: \(count)", value: $count, in: 1...500)
+            Picker("Version", selection: $v7) { Text("v4 (random)").tag(false); Text("v7 (time-ordered)").tag(true) }
+                .pickerStyle(.radioGroup)
+            Toggle("Uppercase", isOn: $uppercase)
+        } actions: {
+            Button("Generate") { generate() }.buttonStyle(.glassProminent)
+            CopyButton(text: uuids.joined(separator: "\n"), label: "Copy All")
         }
         .onAppear(perform: generate)
         .onChange(of: count) { generate() }
@@ -203,25 +195,27 @@ struct JWTTool: View {
             .replacingOccurrences(of: "Bearer ", with: "").split(separator: ".").map(String.init)
         let header = parts.count > 0 ? Self.decode(parts[0]) : nil
         let payload = parts.count > 1 ? Self.decode(parts[1]) : nil
-        VStack(spacing: 16) {
-            GlassPanel(title: "Token") { CodeEditor(text: $token).frame(minHeight: 90, maxHeight: 160) }
-            if !token.isEmpty && (header == nil || payload == nil) {
-                Text("That doesn't look like a JWT (header.payload.signature).").foregroundStyle(.red)
-            }
-            if let header { GlassPanel(title: "Header") { mono(header.text) } }
-            if let payload {
-                GlassPanel(title: "Payload") {
-                    mono(payload.text)
-                    ForEach(["iat", "nbf", "exp"], id: \.self) { key in
-                        if let t = payload.object?[key] as? Double {
-                            let date = Date(timeIntervalSince1970: t)
-                            ValueRow(label: key, value: date.formatted(date: .abbreviated, time: .standard)
-                                     + (key == "exp" ? (date < .now ? "  (expired)" : "  (valid)") : ""))
+        ToolLayout {
+            PaneStage(width: 900) {
+                GlassPanel(title: "Token") { CodeEditor(text: $token).frame(height: 120) }
+                if !token.isEmpty && (header == nil || payload == nil) {
+                    Text("That doesn't look like a JWT (header.payload.signature).").foregroundStyle(.red)
+                }
+                if let header { GlassPanel(title: "Header") { mono(header.text) } }
+                if let payload {
+                    GlassPanel(title: "Payload") {
+                        mono(payload.text)
+                        ForEach(["iat", "nbf", "exp"], id: \.self) { key in
+                            if let t = payload.object?[key] as? Double {
+                                let date = Date(timeIntervalSince1970: t)
+                                ValueRow(label: key, value: date.formatted(date: .abbreviated, time: .standard)
+                                         + (key == "exp" ? (date < .now ? "  (expired)" : "  (valid)") : ""))
+                            }
                         }
                     }
                 }
+                Text("The signature isn't verified; decoding happens locally.").font(.caption).foregroundStyle(.secondary)
             }
-            Text("The signature isn't verified; decoding happens locally.").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -245,23 +239,25 @@ struct TimestampTool: View {
 
     var body: some View {
         let date = Self.parse(input)
-        VStack(spacing: 16) {
-            GlassPanel(title: "Timestamp or date") {
-                HStack {
-                    TextField("1700000000, 1700000000000, or 2025-01-31T12:00:00Z", text: $input)
-                        .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
-                    Button("Now") { input = String(Int(Date().timeIntervalSince1970)) }.buttonStyle(.glass)
+        ToolLayout {
+            PaneStage {
+                GlassPanel(title: "Timestamp or date") {
+                    HStack {
+                        TextField("1700000000, 1700000000000, or 2025-01-31T12:00:00Z", text: $input)
+                            .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                        Button("Now") { input = String(Int(Date().timeIntervalSince1970)) }.buttonStyle(.bordered)
+                    }
                 }
-            }
-            GlassPanel(title: "Conversions") {
-                if let date {
-                    ValueRow(label: "Unix (s)", value: String(Int(date.timeIntervalSince1970)))
-                    ValueRow(label: "Unix (ms)", value: String(Int64(date.timeIntervalSince1970 * 1000)))
-                    ValueRow(label: "ISO 8601", value: date.ISO8601Format())
-                    ValueRow(label: "Local", value: date.formatted(date: .complete, time: .complete))
-                    ValueRow(label: "Relative", value: date.formatted(.relative(presentation: .named)))
-                } else {
-                    Text("Can't read that as a timestamp or date.").foregroundStyle(.secondary)
+                GlassPanel(title: "Conversions") {
+                    if let date {
+                        ValueRow(label: "Unix (s)", value: String(Int(date.timeIntervalSince1970)))
+                        ValueRow(label: "Unix (ms)", value: String(Int64(date.timeIntervalSince1970 * 1000)))
+                        ValueRow(label: "ISO 8601", value: date.ISO8601Format())
+                        ValueRow(label: "Local", value: date.formatted(date: .complete, time: .complete))
+                        ValueRow(label: "Relative", value: date.formatted(.relative(presentation: .named)))
+                    } else {
+                        Text("Can't read that as a timestamp or date.").foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -340,24 +336,31 @@ struct UnicodeTool: View {
     @State private var input = "Hello 👋🏽\u{200B}!"
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel(title: "Text") { CodeEditor(text: $input).frame(minHeight: 80, maxHeight: 140) }
-            GlassPanel(title: "\(input.unicodeScalars.count) code points in \(input.count) characters") {
-                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
-                    ForEach(Array(input.unicodeScalars.prefix(400).enumerated()), id: \.offset) { _, scalar in
-                        let invisible = scalar.properties.generalCategory == .format || scalar.properties.isWhitespace
-                        GridRow {
-                            Text(invisible ? "␣" : String(scalar)).font(.title3).frame(width: 30)
-                                .foregroundStyle(invisible ? .orange : .primary)
-                            Text(String(format: "U+%04X", scalar.value)).font(.system(.body, design: .monospaced))
-                            Text(scalar.properties.name ?? scalar.properties.nameAlias ?? "–").font(.callout)
-                            Text(scalar.utf8.map { String(format: "%02X", $0) }.joined(separator: " "))
-                                .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+        ToolLayout {
+            VStack(spacing: 12) {
+                GlassPanel(title: "Text") { CodeEditor(text: $input).frame(height: 100) }
+                GlassPanel(title: "\(input.unicodeScalars.count) code points in \(input.count) characters") {
+                    ScrollView {
+                        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+                            ForEach(Array(input.unicodeScalars.prefix(400).enumerated()), id: \.offset) { _, scalar in
+                                let invisible = scalar.properties.generalCategory == .format || scalar.properties.isWhitespace
+                                GridRow {
+                                    Text(invisible ? "␣" : String(scalar)).font(.title3).frame(width: 30)
+                                        .foregroundStyle(invisible ? .orange : .primary)
+                                    Text(String(format: "U+%04X", scalar.value)).font(.system(.body, design: .monospaced))
+                                    Text(scalar.properties.name ?? scalar.properties.nameAlias ?? "–").font(.callout)
+                                    Text(scalar.utf8.map { String(format: "%02X", $0) }.joined(separator: " "))
+                                        .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                                }
+                            }
                         }
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(maxHeight: .infinity)
                 }
-                .textSelection(.enabled)
             }
+            .padding(16)
         }
     }
 }
@@ -377,16 +380,16 @@ struct LoremTool: View {
 
     var body: some View {
         let text = Self.generate(paragraphs: paragraphs, seed: seed)
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    Stepper("Paragraphs: \(paragraphs)", value: $paragraphs, in: 1...50)
-                    Spacer()
-                    Button("Shuffle") { seed += 1 }.buttonStyle(.glass)
-                    CopyButton(text: text)
-                }
+        ToolLayout {
+            ScrollView {
+                Text(text).textSelection(.enabled).frame(maxWidth: 680, alignment: .leading)
+                    .padding(16).frame(maxWidth: .infinity)
             }
-            GlassPanel { Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+        } controls: {
+            Stepper("Paragraphs: \(paragraphs)", value: $paragraphs, in: 1...50)
+        } actions: {
+            CopyButton(text: text)
+            Button("Shuffle") { seed += 1 }
         }
     }
 
@@ -413,30 +416,31 @@ struct PasswordTool: View {
     @State private var password = ""
 
     var body: some View {
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack {
-                    Text(password).font(.system(size: 22, weight: .medium, design: .monospaced))
-                        .textSelection(.enabled).lineLimit(2)
-                    Spacer()
-                    Button("New", systemImage: "arrow.clockwise") { generate() }.buttonStyle(.glass)
-                    CopyButton(text: password, secret: true)
-                }
-            }
-            GlassPanel(title: "Options") {
-                Picker("", selection: $passphrase) { Text("Characters").tag(false); Text("Passphrase").tag(true) }
-                    .pickerStyle(.segmented).frame(width: 260)
-                Slider(value: $length, in: passphrase ? 3...10 : 8...64, step: 1) {
-                    Text(passphrase ? "\(Int(length)) words" : "\(Int(length)) characters")
-                }
-                if !passphrase {
-                    Toggle("Numbers", isOn: $digits)
-                    Toggle("Symbols", isOn: $symbols)
-                    Toggle("Avoid look-alikes (0/O, 1/l/I)", isOn: $avoidSimilar)
-                }
+        ToolLayout {
+            VStack(spacing: 12) {
+                Text(password).font(.system(size: 28, weight: .medium, design: .monospaced))
+                    .textSelection(.enabled).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.5)
                 Text("Generated with the system's secure random number generator. Never stored or logged.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.quinary, in: .rect(cornerRadius: 12))
+            .padding(16)
+        } controls: {
+            Picker("Kind", selection: $passphrase) { Text("Characters").tag(false); Text("Passphrase").tag(true) }
+                .pickerStyle(.segmented).labelsHidden()
+            Text(passphrase ? "\(Int(length)) words" : "\(Int(length)) characters")
+            Slider(value: $length, in: passphrase ? 3...10 : 8...64, step: 1) { Text("Length") }
+                .labelsHidden()
+            if !passphrase {
+                Toggle("Numbers", isOn: $digits)
+                Toggle("Symbols", isOn: $symbols)
+                Toggle("Avoid look-alikes (0/O, 1/l/I)", isOn: $avoidSimilar)
+            }
+        } actions: {
+            CopyButton(text: password, secret: true)
+            Button("New", systemImage: "arrow.clockwise") { generate() }
         }
         .onAppear(perform: generate)
         .onChange(of: length) { generate() }

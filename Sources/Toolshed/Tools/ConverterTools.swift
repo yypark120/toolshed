@@ -220,43 +220,48 @@ struct ColorConverterTool: View {
 
     var body: some View {
         let color = RGBA.parse(input)
-        VStack(spacing: 16) {
-            GlassPanel {
-                HStack(spacing: 14) {
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(color?.color ?? .clear)
-                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.secondary.opacity(0.4)) }
-                        .frame(width: 64, height: 64)
-                    VStack(alignment: .leading, spacing: 6) {
-                        TextField("#FF8800, rgb(255 136 0), hsl(32 100% 50%), oklch(…), coral", text: $input)
-                            .textFieldStyle(.roundedBorder).font(.system(.title3, design: .monospaced))
-                        Text(color == nil ? "Type a color in any format: hex, rgb, hsl, hsb, oklch, or a CSS name." : "Edit any format above, or pick one:")
-                            .font(.caption).foregroundStyle(color == nil && !input.isEmpty ? .red : .secondary)
+        ToolLayout {
+            PaneStage {
+                if let color {
+                    GlassPanel(title: "Formats") {
+                        ValueRow(label: "HEX", value: color.hex)
+                        ValueRow(label: "RGB", value: color.rgb)
+                        ValueRow(label: "HSL", value: color.hsl)
+                        ValueRow(label: "HSB / HSV", value: color.hsb)
+                        ValueRow(label: "OKLCH", value: color.oklch)
+                        ValueRow(label: "CMYK", value: color.cmyk)
+                        ValueRow(label: "SwiftUI", value: color.swiftUI)
+                        ValueRow(label: "AppKit", value: color.appKit)
                     }
-                    ColorPicker("", selection: Binding(get: { color?.color ?? .black },
-                                                       set: { if let c = RGBA($0) { input = c.hex } }), supportsOpacity: true)
-                        .labelsHidden()
+                    GlassPanel(title: "Contrast (WCAG)") {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { contrastCards(color) }
+                            VStack(spacing: 8) { contrastCards(color) }
+                        }
+                    }
+                } else {
+                    Text("Type a color to see it in every format.").foregroundStyle(.secondary).padding(.top, 40)
                 }
             }
-            if let color {
-                GlassPanel(title: "Formats") {
-                    ValueRow(label: "HEX", value: color.hex)
-                    ValueRow(label: "RGB", value: color.rgb)
-                    ValueRow(label: "HSL", value: color.hsl)
-                    ValueRow(label: "HSB / HSV", value: color.hsb)
-                    ValueRow(label: "OKLCH", value: color.oklch)
-                    ValueRow(label: "CMYK", value: color.cmyk)
-                    ValueRow(label: "SwiftUI", value: color.swiftUI)
-                    ValueRow(label: "AppKit", value: color.appKit)
-                }
-                GlassPanel(title: "Contrast (WCAG)") {
-                    HStack(spacing: 12) {
-                        contrastCard(color, on: RGBA(r: 1, g: 1, b: 1), "On white")
-                        contrastCard(color, on: RGBA(r: 0, g: 0, b: 0), "On black")
-                    }
-                }
-            }
+        } controls: {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(color?.color ?? .clear)
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.secondary.opacity(0.4)) }
+                .frame(height: 96)
+                .accessibilityLabel("Color swatch")
+            TextField("#FF8800, rgb(…), coral", text: $input)
+                .textFieldStyle(.roundedBorder).font(.system(.title3, design: .monospaced))
+                .accessibilityLabel("Color")
+            Text(color == nil ? "Type a color in any format: hex, rgb, hsl, hsb, oklch, or a CSS name." : "Edit any format above, or pick one:")
+                .font(.caption).foregroundStyle(color == nil && !input.isEmpty ? .red : .secondary)
+            ColorPicker("Pick a color", selection: Binding(get: { color?.color ?? .black },
+                                                           set: { if let c = RGBA($0) { input = c.hex } }), supportsOpacity: true)
         }
+    }
+
+    @ViewBuilder private func contrastCards(_ color: RGBA) -> some View {
+        contrastCard(color, on: RGBA(r: 1, g: 1, b: 1), "On white")
+        contrastCard(color, on: RGBA(r: 0, g: 0, b: 0), "On black")
     }
 
     private func contrastCard(_ color: RGBA, on background: RGBA, _ label: String) -> some View {
@@ -285,21 +290,19 @@ struct URLCodingTool: View {
 
     var body: some View {
         let result = Self.convert(input, mode: mode, plusIsSpace: plusIsSpace)
-        VStack(spacing: 16) {
-            TextIOView(input: $input, output: result ?? "Not valid percent-encoding", isError: result == nil) {
-                HStack {
-                    Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
-                        .pickerStyle(.segmented).labelsHidden().frame(width: 380)
-                    if mode == .decode { Toggle("Treat + as a space (form data)", isOn: $plusIsSpace) }
-                }
-                Text(mode == .encode ? "Encodes everything except letters, digits and - . _ ~ (for one query value or path part)."
-                     : mode == .encodeURL ? "Keeps the URL's structure (: / ? & = #) and encodes spaces, accents and other unsafe characters."
-                     : "Turns %20 and friends back into text.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+        TextIOView(input: $input, output: result ?? "Not valid percent-encoding", isError: result == nil) {
+            Picker("Mode", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
+                .pickerStyle(.radioGroup)
+            if mode == .decode { Toggle("Treat + as a space (form data)", isOn: $plusIsSpace) }
+            Text(mode == .encode ? "Encodes everything except letters, digits and - . _ ~ (for one query value or path part)."
+                 : mode == .encodeURL ? "Keeps the URL's structure (: / ? & = #) and encodes spaces, accents and other unsafe characters."
+                 : "Turns %20 and friends back into text.")
+                .font(.caption).foregroundStyle(.secondary)
             let parts = Self.parts(of: input, mode: mode, plusIsSpace: plusIsSpace)
             if !parts.isEmpty {
-                GlassPanel(title: "URL parts") { ForEach(parts, id: \.0) { ValueRow(label: $0.0, value: $0.1) } }
+                Divider()
+                Text("URL parts").font(.headline)
+                ForEach(parts, id: \.0) { ValueRow(label: $0.0, value: $0.1) }
             }
         }
     }

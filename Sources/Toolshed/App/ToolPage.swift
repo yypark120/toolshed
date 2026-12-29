@@ -11,38 +11,23 @@ struct ToolPage: View {
 
     private var visitKey: String { "\(tool.id)|\(model.pageToken)" }
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                // A System Settings pane header: the icon, the name, one line on what it does.
-                VStack(spacing: 8) {
-                    ToolIcon(tool: tool, size: 64, drawsIn: true)
-                        .padding(.bottom, 4)
-                    Text(tool.name).font(.system(size: 26, weight: .bold))
-                        .multilineTextAlignment(.center)
-                    Text(tool.summary)
-                        .font(.body)
-                        .foregroundStyle(AppleType.gray)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 520)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 8)
-                .padding(.bottom, 6)
-
-                if let loaded, loaded.key == visitKey {
-                    if let view = ToolRegistry.view(for: tool.id, files: loaded.files) {
-                        // A fresh identity per visit, so the tool's own state starts clean too.
-                        view.id(visitKey).environment(\.toolName, tool.name)
-                    } else {
-                        NotBuiltView(tool: tool)
-                    }
-                }
+    @ViewBuilder private var toolView: some View {
+        if let loaded, loaded.key == visitKey {
+            if let view = ToolRegistry.view(for: tool.id, files: loaded.files) {
+                // A fresh identity per visit, so the tool's own state starts clean too.
+                view.id(visitKey).environment(\.toolName, tool.name)
+            } else {
+                NotBuiltView(tool: tool)
             }
-            .padding(32)
-            .frame(maxWidth: 960, alignment: .leading)
-            .frame(maxWidth: .infinity)
         }
+    }
+
+    var body: some View {
+        // One screen: the window's title bar carries the name and the one-line description.
+        // A ZStack, so the page exists (and runs its `.task`) before the tool is loaded into it.
+        ZStack { toolView }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationSubtitle(tool.summary)
         .navigationTitle(tool.name)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -68,6 +53,6 @@ struct NotBuiltView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .background(.quinary, in: .rect(cornerRadius: 12))
     }
 }

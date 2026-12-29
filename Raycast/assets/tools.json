@@ -978,7 +978,7 @@
    {
     "id": "color-picker",
     "name": "Color Picker",
-    "summary": "Pick any color on screen and copy it as HEX, RGB, HSL or SwiftUI code.",
+    "summary": "Pick a color on screen or from an image's main colors, and copy it as HEX, RGB, HSL or SwiftUI code.",
     "category": "images",
     "keywords": [
      "eyedropper",
