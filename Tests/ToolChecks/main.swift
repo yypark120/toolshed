@@ -234,6 +234,11 @@ do {
     try "y".write(to: dir.appendingPathComponent("two.txt"), atomically: true, encoding: .utf8)
     let out = try await ZipUnzipTool.extract(try await ZipUnzipTool.zip([dir]))
     check("zip and extract", exists(out.appendingPathComponent("zipme/two.txt")))
+    let lone = f("loneFile")
+    try FileManager.default.createDirectory(at: lone, withIntermediateDirectories: true)
+    try "z".write(to: lone.appendingPathComponent("only.txt"), atomically: true, encoding: .utf8)
+    let single = try await ZipUnzipTool.extract(try await ZipUnzipTool.zip([lone.appendingPathComponent("only.txt")]))
+    check("zip one file without its folder", exists(single.appendingPathComponent("only.txt")))
     let groups = FindDuplicatesTool.findDuplicates(in: dir) { _ in }
     check("find duplicates", groups.count == 1 && groups[0].files.count == 2)
     // Large files are sampled at both ends first; a difference only in the middle must still tell them apart.
