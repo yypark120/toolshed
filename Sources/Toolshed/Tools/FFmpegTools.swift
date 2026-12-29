@@ -235,6 +235,8 @@ struct TrimTool: View {
     @AppStorage("TrimTool.fast") private var fast = false
     @State private var player = AVPlayer()
     @State private var duration = 0.0
+    private enum Field { case start, end }
+    @FocusState private var typing: Field?
 
     private var trimPlayer: some View {
         VStack(spacing: 10) {
@@ -266,9 +268,9 @@ struct TrimTool: View {
                 FileBatchView(accepted: kind == .video ? [.movie] : [.audio], actionTitle: "Trim",
                               allowsMultiple: false, files: $files, preview: .resultOnly) {
                     HStack {
-                        TextField("Start", text: $start).frame(maxWidth: 90)
+                        TextField("Start", text: $start).focused($typing, equals: .start).frame(maxWidth: 90)
                         Text("to")
-                        TextField("End (blank = end)", text: $end).frame(maxWidth: 130)
+                        TextField("End (blank = end)", text: $end).focused($typing, equals: .end).frame(maxWidth: 130)
                     }
                     .textFieldStyle(.roundedBorder)
                     Text("e.g. 1:05 or 65.5").font(.caption).foregroundStyle(.secondary)
@@ -292,6 +294,13 @@ struct TrimTool: View {
             end = ""
             duration = await FFmpeg.duration(url)
             end = Timecode.format(duration)
+            // The window hands the first box the keyboard on its own; nobody has asked to type yet.
+            NSApp.mainWindow?.makeFirstResponder(nil)
+        }
+        // A box left empty or unreadable goes back to the whole clip.
+        .onChange(of: typing) { left, _ in
+            if left == .start, Timecode.parse(start) == nil { start = "0:00" }
+            if left == .end, Timecode.parse(end) == nil { end = Timecode.format(duration) }
         }
         .onDisappear { player.pause() }
     }

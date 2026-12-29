@@ -11,11 +11,32 @@ struct AudioProfile: Sendable {
     var levels: [Float]
     var duration: Double
 
-    func bands(at time: Double) -> ArraySlice<Float> {
+    /// The levels at any moment, blended between the two analysed frames around it,
+    /// so the bars move at the screen's rate rather than the analysis's.
+    func bands(at time: Double) -> [Float] {
         let frames = levels.count / Self.bandCount
         guard frames > 0 else { return [] }
-        let i = max(0, min(frames - 1, Int(time * Self.framesPerSecond)))
-        return levels[i * Self.bandCount..<(i + 1) * Self.bandCount]
+        let position = max(0, min(Double(frames - 1), time * Self.framesPerSecond))
+        let first = Int(position), next = min(frames - 1, first + 1)
+        let blend = Float(position - Double(first))
+        return (0..<Self.bandCount).map { band in
+            let a = levels[first * Self.bandCount + band], b = levels[next * Self.bandCount + band]
+            return a + (b - a) * blend
+        }
+    }
+
+    /// Calms raw levels: each band leans on its neighbours, rises quickly and falls slowly.
+    static func smoothed(_ raw: [Float]) -> [Float] {
+        var out = raw
+        for start in stride(from: 0, to: raw.count - bandCount + 1, by: bandCount) {
+            for band in 0..<bandCount {
+                let left = raw[start + max(0, band - 1)], right = raw[start + min(bandCount - 1, band + 1)]
+                let level = 0.25 * left + 0.5 * raw[start + band] + 0.25 * right
+                let before = start == 0 ? level : out[start - bandCount + band]
+                out[start + band] = before + (level - before) * (level > before ? 0.6 : 0.2)
+            }
+        }
+        return out
     }
 
     static func make(_ url: URL) async throws -> AudioProfile {
@@ -39,7 +60,7 @@ struct AudioProfile: Sendable {
                     levels.append(max(0, min(1, (decibels + 60) / 60)))
                 }
             }
-            return AudioProfile(peaks: AudioSamples.peaks(samples, count: 600), levels: levels,
+            return AudioProfile(peaks: AudioSamples.peaks(samples, count: 600), levels: smoothed(levels),
                                 duration: Double(samples.count) / rate)
         }
     }
@@ -79,7 +100,7 @@ struct AudioPlayerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / AudioProfile.framesPerSecond, paused: !playing)) { _ in
+        TimelineView(.animation(paused: !playing)) { _ in
             let now = playing ? finite(player.currentTime().seconds) : time
             VStack(spacing: 10) {
                 if !compact && !reduceMotion { spectrum(at: now).frame(minHeight: 0, maxHeight: 110) }
@@ -116,7 +137,7 @@ struct AudioPlayerView: View {
     private func finite(_ seconds: Double) -> Double { seconds.isFinite ? max(0, seconds) : 0 }
 
     private func spectrum(at now: Double) -> some View {
-        let bands = profile.map { Array($0.bands(at: now)) } ?? []
+        let bands = profile?.bands(at: now) ?? []
         return Canvas { context, size in
             let count = AudioProfile.bandCount
             let step = size.width / CGFloat(count)
@@ -125,7 +146,7 @@ struct AudioPlayerView: View {
                 let height = max(3, level * size.height)
                 let bar = CGRect(x: CGFloat(i) * step + step * 0.2, y: size.height - height, width: step * 0.6, height: height)
                 context.fill(Path(roundedRect: bar, cornerRadius: bar.width / 2),
-                             with: .color(.accentColor.opacity(0.35 + 0.65 * Double(level))))
+                             with: .color(.accentColor.opacity(0.55 + 0.45 * Double(level))))
             }
         }
         .accessibilityHidden(true)
@@ -140,14 +161,18 @@ struct AudioPlayerView: View {
                 let step: CGFloat = 4
                 let bars = max(1, Int(size.width / step))
                 let top = max(peaks.max() ?? 1, 0.05)
+                var shape = Path()
                 for i in 0..<bars {
-                    let fraction = Double(i) / Double(bars)
                     let peak = peaks.isEmpty ? 0 : peaks[min(peaks.count - 1, i * peaks.count / bars)]
                     let height = max(2, CGFloat(peak / top) * size.height * revealed)
                     let bar = CGRect(x: CGFloat(i) * step, y: (size.height - height) / 2, width: 2.5, height: height)
-                    context.fill(Path(roundedRect: bar, cornerRadius: 1.25),
-                                 with: .color(fraction < played ? .accentColor : .secondary.opacity(0.55)))
+                    shape.addRoundedRect(in: bar, cornerSize: CGSize(width: 1.25, height: 1.25))
                 }
+                context.fill(shape, with: .color(.secondary.opacity(0.55)))
+                // Clipping, not colouring bar by bar, lets the played part sweep without stepping.
+                var heard = context
+                heard.clip(to: Path(CGRect(x: 0, y: 0, width: size.width * played, height: size.height)))
+                heard.fill(shape, with: .color(.accentColor))
                 for mark in marks {
                     context.fill(Path(CGRect(x: size.width * mark, y: 0, width: 1.5, height: size.height)), with: .color(.primary.opacity(0.7)))
                 }

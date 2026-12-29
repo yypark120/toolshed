@@ -40,6 +40,10 @@ struct ContentView: View {
                 }
             }
         }
+        .modifier(SwipeNavigation(canBack: { !model.history.past.isEmpty }, canForward: { !model.history.future.isEmpty },
+                                  back: model.goBack, forward: model.goForward))
+        .modifier(ClickAway())
+        .onChange(of: model.place, initial: true) { _, place in model.visited(place) }
         .onAppear { model.openMainWindow = { openWindow(id: "main") } }
         .quickLookPreview(Bindable(QuickLookState.shared).shown, in: QuickLookState.shared.items)
         .sheet(isPresented: $model.showWelcome) { WelcomeView().environment(model) }
