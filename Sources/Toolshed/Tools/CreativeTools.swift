@@ -521,34 +521,34 @@ struct RecordAudioTool: View {
     @State private var error: String?
 
     var body: some View {
+        @Bindable var model = model
         ToolLayout {
-            VStack(spacing: 16) {
-                Button {
-                    if model.isRecording { model.stop() }
-                    else { Task { do { try await model.start(); error = nil } catch { self.error = error.localizedDescription } } }
-                } label: {
-                    Image(systemName: model.isRecording ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 28)).frame(width: 70, height: 70)
-                }
-                .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(model.isRecording ? .red : .accentColor)
-                .accessibilityLabel(model.isRecording ? "Stop recording" : "Start recording")
-                Text(model.isRecording ? Timecode.format(model.elapsed) : "Ready")
-                    .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
-                ProgressView(value: Double(model.level)).frame(width: 260).accessibilityLabel("Input level")
-                if let error { Text(error).foregroundStyle(.red) }
-                if let file = model.lastFile, !model.isRecording {
-                    HStack {
-                        Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                            .draggable(file).quickLookable(file, priority: 1)
-                        Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.bordered)
-                            .onChange(of: SaveUndo.shared.last) { if SaveUndo.shared.last?.trashed[file] != nil { model.lastFile = nil } }
+            ScrollView {
+                VStack(spacing: 16) {
+                    Button {
+                        if model.isRecording { model.stop() }
+                        else { Task { do { try await model.start(); error = nil } catch { self.error = error.localizedDescription } } }
+                    } label: {
+                        Image(systemName: model.isRecording ? "stop.fill" : "mic.fill")
+                            .font(.system(size: 28)).frame(width: 70, height: 70)
+                    }
+                    .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(model.isRecording ? .red : .accentColor)
+                    .accessibilityLabel(model.isRecording ? "Stop recording" : "Start recording")
+                    Text(model.isRecording ? Timecode.format(model.elapsed) : "Ready")
+                        .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
+                    ProgressView(value: Double(model.level)).frame(width: 260).accessibilityLabel("Input level")
+                    if let error { Text(error).foregroundStyle(.red) }
+                    Text("Saved to \(SaveLocation.defaultFolder.map { FileManager.default.displayName(atPath: $0.path) } ?? "Music → Toolshed Recordings")")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !model.isRecording, model.lastFile != nil {
+                        SavedResult(url: $model.lastFile).frame(maxWidth: 520)
                     }
                 }
-                Text("Saved to \(SaveLocation.defaultFolder.map { FileManager.default.displayName(atPath: $0.path) } ?? "Music → Toolshed Recordings")")
-                    .font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(16)
             }
+            .defaultScrollAnchor(.center, for: .alignment)
             .multilineTextAlignment(.center)
-            .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.quinary, in: .rect(cornerRadius: 12))
             .padding(16)
@@ -675,29 +675,32 @@ struct RecordScreenTool: View {
     var body: some View {
         @Bindable var model = model
         ToolLayout {
-            VStack(spacing: 12) {
-                if let started = model.started {
-                    Image(systemName: "record.circle").font(.system(size: 48)).foregroundStyle(.red).symbolEffect(.pulse)
-                    Text(started, style: .timer).monospacedDigit().font(.system(size: 30, weight: .semibold, design: .rounded))
-                } else {
-                    Image(systemName: "record.circle").font(.system(size: 48)).foregroundStyle(.secondary).accessibilityHidden(true)
-                    Text("Ready to Record").font(.title2.weight(.semibold))
-                }
-                if let error = model.error { Text(error).foregroundStyle(.red) }
-                if let file = model.lastFile, !model.recording {
-                    HStack {
-                        Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                            .draggable(file).quickLookable(file, priority: 1)
-                        Button("Show Recording") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(.bordered)
-                            .onChange(of: SaveUndo.shared.last) { if SaveUndo.shared.last?.trashed[file] != nil { model.lastFile = nil } }
+            if model.lastFile != nil, !model.recording {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        if let error = model.error { Text(error).foregroundStyle(.red) }
+                        SavedResult(url: $model.lastFile)
                     }
+                    .padding(16)
                 }
+                .defaultScrollAnchor(.center, for: .alignment)
+            } else {
+                VStack(spacing: 12) {
+                    if let started = model.started {
+                        Image(systemName: "record.circle").font(.system(size: 48)).foregroundStyle(.red).symbolEffect(.pulse)
+                        Text(started, style: .timer).monospacedDigit().font(.system(size: 30, weight: .semibold, design: .rounded))
+                    } else {
+                        Image(systemName: "record.circle").font(.system(size: 48)).foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text("Ready to Record").font(.title2.weight(.semibold))
+                    }
+                    if let error = model.error { Text(error).foregroundStyle(.red) }
+                }
+                .multilineTextAlignment(.center)
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.quinary, in: .rect(cornerRadius: 12))
+                .padding(16)
             }
-            .multilineTextAlignment(.center)
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.quinary, in: .rect(cornerRadius: 12))
-            .padding(16)
         } controls: {
             Group {
                 Picker("Record", selection: $model.source) {
