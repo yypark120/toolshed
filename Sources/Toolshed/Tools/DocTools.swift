@@ -582,6 +582,8 @@ struct OCRPDFTool: View {
         let needsText = pages.map { ($0.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count <= 20 }
         if !needsText.contains(true) { // nothing to add, so keep the file exactly as it is
             try FileManager.default.copyItem(at: url, to: out)
+            // A copy keeps the original's creation date, which undo would take for a file it didn't make.
+            try? FileManager.default.setAttributes([.creationDate: Date()], ofItemAtPath: out.path)
             return out
         }
         // Page space → the upright page that gets written. Unrotated pages keep their own coordinates.
@@ -662,11 +664,11 @@ struct CompressPDFTool: View {
     @AppStorage("CompressPDFTool.level") private var level: Level = .balanced
 
     nonisolated static func compress(_ url: URL, level: Level) async throws -> URL {
-        guard let gs = Brew.path("gs") else { throw ToolError("Ghostscript missing.") }
+        guard let gs = Brew.path("gs") else { throw ToolError("Ghostscript isn't installed: brew install ghostscript") }
         let out = OutputPath.beside(url, suffix: " compressed")
         try await Shell.run(gs, ["-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.6", "-dPDFSETTINGS=\(level.setting)",
                                  "-dNOPAUSE", "-dBATCH", "-dQUIET", "-dDetectDuplicateImages=true",
-                                 "-sOutputFile=\(out.path)", url.path])
+                                 "-sOutputFile=\(out.path.replacingOccurrences(of: "%", with: "%%"))", url.path])
         if FileSize.bytes(out) >= FileSize.bytes(url) {
             try? FileManager.default.removeItem(at: out)
             throw ToolError("Already as small as it gets: compressing made it bigger, so nothing was saved.")

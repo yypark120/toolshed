@@ -11,6 +11,9 @@ struct SetKeepAwakeIntent: SetValueIntent {
 
     @Parameter(title: "Keep Awake") var value: Bool
 
+    init() {}
+    init(value: Bool) { self.value = value }
+
     @MainActor func perform() async throws -> some IntentResult {
         #if !WIDGET_EXTENSION
         if value { KeepAwake.shared.start(for: nil) } else { KeepAwake.shared.stop() }

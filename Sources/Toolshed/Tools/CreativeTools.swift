@@ -436,6 +436,7 @@ struct TextToSpeechTool: View {
         defer { try? FileManager.default.removeItem(at: input) }
         // The save panel can replace a file, and undo mustn't throw away a name the user already had.
         let replacing = FileManager.default.fileExists(atPath: out.path)
+        saved = nil // same name again: the preview has to reload
         do {
             try text.write(to: input, atomically: true, encoding: .utf8)
             let voice = AVSpeechSynthesisVoice(identifier: voiceID)
@@ -445,7 +446,7 @@ struct TextToSpeechTool: View {
             try await Shell.run("/usr/bin/say", ["-v", name, "-r", "\(wpm)", "-o", out.path, "--data-format=aac", "-f", input.path])
             message = nil
             saved = out
-            if !replacing { SaveUndo.shared.record([out]) }
+            if replacing { SaveUndo.shared.forget() } else { SaveUndo.shared.record([out]) }
         } catch { message = error.localizedDescription }
     }
 }
@@ -625,6 +626,10 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate, SCStreamDe
         stream = nil; recording = false; started = nil
         if Self.active === self { Self.active = nil }
         if wasRecording, let lastFile { SaveUndo.shared.record([lastFile]) }
+    }
+
+    nonisolated func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
+        Task { @MainActor in if let lastFile { SaveUndo.shared.restamp(lastFile) } }
     }
 
     nonisolated func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {

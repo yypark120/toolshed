@@ -16,6 +16,8 @@ struct CompressVideoTool: View {
     @AppStorage("CompressVideoTool.hevc") private var hevc = false
 
     nonisolated static func compress(_ url: URL, mode: Mode, targetMB: Double, quality: Quality, hevc: Bool) async throws -> URL {
+        // The CLI, MCP and Shortcuts get here without the tool page's install prompt.
+        guard FFmpeg.path != nil else { throw ToolError("FFmpeg isn't installed: brew install ffmpeg") }
         let out = OutputPath.beside(url, suffix: " compressed", ext: "mp4")
         var args = ["-i", url.path, "-c:v", hevc ? "libx265" : "libx264", "-preset", "medium"]
         if hevc { args += ["-tag:v", "hvc1"] }

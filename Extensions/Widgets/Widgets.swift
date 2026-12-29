@@ -95,7 +95,7 @@ struct WidgetBody: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 8) {
-                Toggle(isOn: entry.keepAwake, intent: SetKeepAwakeIntent()) {
+                Toggle(isOn: entry.keepAwake, intent: SetKeepAwakeIntent(value: !entry.keepAwake)) {
                     row("Keep Awake", entry.keepAwake ? "cup.and.saucer.fill" : "moon.zzz")
                 }
                 .toggleStyle(.button)
