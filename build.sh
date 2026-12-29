@@ -102,13 +102,55 @@ build_extension() { # <source folder> <name> <extra swiftc arguments…>
 }
 build_extension Extensions/Share ToolshedShare
 
+# Widgets and Control Center controls. They share the intents file with the app and need their own
+# App Intents metadata.
+WIDGET_OBJ="$(mktemp -d)"
+printf '["AppIntent","AppEnum","AppEntity","AppShortcutsProvider","EntityQuery","DynamicOptionsProvider"]' > "$WIDGET_OBJ/protocols.json"
+build_extension Extensions/Widgets ToolshedWidgets -D WIDGET_EXTENSION -wmo \
+  -Xfrontend -const-gather-protocols-file -Xfrontend "$WIDGET_OBJ/protocols.json" \
+  -Xfrontend -emit-const-values-path -Xfrontend "$WIDGET_OBJ/widgets.swiftconstvalues" \
+  Sources/Toolshed/App/ControlIntents.swift
+if [[ -n "${DEVELOPER_DIR:-}" ]]; then
+  print -l "$PWD/Extensions/Widgets"/*.swift "$PWD/Sources/Toolshed/App/ControlIntents.swift" > "$WIDGET_OBJ/sources.txt"
+  print "$WIDGET_OBJ/widgets.swiftconstvalues" > "$WIDGET_OBJ/constvals.txt"
+  RES="$APP/Contents/PlugIns/ToolshedWidgets.appex/Contents/Resources"
+  mkdir -p "$RES"
+  xcrun appintentsmetadataprocessor --output "$RES" --toolchain-dir "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain" \
+    --module-name ToolshedWidgets --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" \
+    --xcode-version "$(xcodebuild -version | awk '/Build version/ {print $3}')" --platform-family macOS \
+    --deployment-target 26.0 --target-triple arm64-apple-macos26.0 --source-file-list "$WIDGET_OBJ/sources.txt" \
+    --swift-const-vals-list "$WIDGET_OBJ/constvals.txt" --force >/dev/null 2>&1 || true
+  [[ -d "$RES/Metadata.appintents" ]] || echo "Widgets: metadata step failed (their buttons won't work)"
+fi
+rm -rf "$WIDGET_OBJ"
+
 # Sign with an "Apple Development" identity if one exists (keeps macOS permissions
 # stable across rebuilds); otherwise ad-hoc sign, which is fine for personal use.
 IDENTITY="$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')"
+# The app and its widgets share a little state through an app group, which on macOS is named after
+# the signing team. An ad-hoc build has no team, so there the widgets show no state or recent tools.
+TEAM=""
+[[ -n "$IDENTITY" ]] && TEAM="$(security find-certificate -c "$IDENTITY" -p | openssl x509 -noout -subject -nameopt multiline \
+  | awk -F'= ' '/organizationalUnitName/ {print $2; exit}')"
+ENT="$(mktemp -d)"
+cp Extensions/Widgets/Widgets.entitlements "$ENT/widgets.plist"
+plutil -create xml1 "$ENT/app.plist"
+if [[ -n "$TEAM" ]]; then
+  GROUP="$TEAM.local.toolshed"
+  for plist in "$APP/Contents/Info.plist" "$APP/Contents/PlugIns/ToolshedWidgets.appex/Contents/Info.plist"; do
+    plutil -insert ToolshedAppGroup -string "$GROUP" "$plist"
+  done
+  for plist in "$ENT/app.plist" "$ENT/widgets.plist"; do
+    /usr/libexec/PlistBuddy -c "Add :com.apple.security.application-groups array" \
+      -c "Add :com.apple.security.application-groups:0 string $GROUP" "$plist"
+  done
+fi
 # Inside out: each extension with its own entitlements, then the app around them. (--deep would
 # sign the extensions again and drop those.)
 codesign --force --sign "${IDENTITY:--}" --entitlements Extensions/Share/Share.entitlements "$APP/Contents/PlugIns/ToolshedShare.appex" >/dev/null
-codesign --force --sign "${IDENTITY:--}" "$APP" >/dev/null
+codesign --force --sign "${IDENTITY:--}" --entitlements "$ENT/widgets.plist" "$APP/Contents/PlugIns/ToolshedWidgets.appex" >/dev/null
+codesign --force --sign "${IDENTITY:--}" --entitlements "$ENT/app.plist" "$APP" >/dev/null
+rm -rf "$ENT"
 echo "Built $APP (signed: ${IDENTITY:-ad-hoc})"
 
 if [[ "$ACTION" == "--open" ]]; then open "$APP"; fi

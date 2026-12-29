@@ -550,6 +550,8 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate, SCStreamDe
     var microphone = false
     var showCursor = true
     var recording = false
+    /// The recorder that is recording, so the Control Center button can stop it.
+    static var active: ScreenRecorderModel?
     var started: Date?
     var lastFile: URL?
     var error: String?
@@ -613,6 +615,7 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate, SCStreamDe
             try s.addRecordingOutput(output)
             try await s.startCapture()
             stream = s; lastFile = url; recording = true; started = .now; error = nil
+            Self.active = self
         } catch { self.error = error.localizedDescription }
     }
 
@@ -620,6 +623,7 @@ final class ScreenRecorderModel: NSObject, SCRecordingOutputDelegate, SCStreamDe
         let wasRecording = stream != nil
         try? await stream?.stopCapture()
         stream = nil; recording = false; started = nil
+        if Self.active === self { Self.active = nil }
         if wasRecording, let lastFile { SaveUndo.shared.record([lastFile]) }
     }
 
@@ -692,7 +696,13 @@ struct RecordScreenTool: View {
                 .buttonStyle(.glassProminent).controlSize(.large).tint(model.recording ? .red : .accentColor)
             }
         }
-        .task { await model.load() }
+        .task {
+            await model.load()
+            if AppModel.shared.recordRequested {
+                AppModel.shared.recordRequested = false
+                await model.start()
+            }
+        }
         // Nothing could stop it once this page is gone.
         .onDisappear { Task { await model.stop() } }
     }

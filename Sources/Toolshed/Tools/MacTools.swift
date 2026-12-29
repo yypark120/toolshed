@@ -80,6 +80,7 @@ final class KeepAwake {
                                              "Toolshed Keep Awake" as CFString, &assertion)
         guard ok == kIOReturnSuccess else { return }
         isOn = true
+        ControlState.publish(keepAwake: true)
         if let duration {
             until = .now.addingTimeInterval(duration)
             timer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { _ in
@@ -92,6 +93,7 @@ final class KeepAwake {
         timer?.invalidate(); timer = nil
         if isOn { IOPMAssertionRelease(assertion) }
         isOn = false; until = nil
+        ControlState.publish(keepAwake: false)
     }
 }
 
