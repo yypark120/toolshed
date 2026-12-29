@@ -22,6 +22,15 @@ struct BeautifyScreenshotTool: View {
     /// The preview-sized decode, reused while only the settings change.
     @State private var source: (url: URL, modified: Date?, image: CGImage)?
 
+    static func beautify(_ url: URL, background: Int, padding: Double, radius: Double, shadow: Bool) async throws -> URL {
+        try await offMain {
+            let out = OutputPath.beside(url, suffix: " pretty", ext: "png")
+            try ImageFile.write(try Self.render(try ImageFile.load(url), background: background, padding: padding,
+                                                radius: radius, shadow: shadow), to: out, type: .png)
+            return out
+        }
+    }
+
     var body: some View {
             FileBatchView(accepted: [.image], actionTitle: "Beautify", files: $files, preview: .resultOnly) {
                 HStack {
@@ -37,13 +46,8 @@ struct BeautifyScreenshotTool: View {
                 Slider(value: $radius, in: 0...40) { Text("Corners") }
                 Toggle("Shadow", isOn: $shadow)
             } process: { [background, padding, radius, shadow] url in
-                try await offMain {
-                    let out = OutputPath.beside(url, suffix: " pretty", ext: "png")
-                    try ImageFile.write(try Self.render(try ImageFile.load(url), background: background, padding: padding,
-                                                        radius: radius, shadow: shadow), to: out, type: .png)
-                    return out
-                }
-            }
+            try await Self.beautify(url, background: background, padding: padding, radius: radius, shadow: shadow)
+        }
             .stage(key: "\(background)\(padding)\(radius)\(shadow)", preview.map { Image(nsImage: $0).resizable().scaledToFit().accessibilityLabel("Preview") })
         .task(id: "\(files.first?.path ?? "")\(background)\(padding)\(radius)\(shadow)") {
             let url = files.first

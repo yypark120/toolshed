@@ -106,20 +106,27 @@ struct RecipeEditor: View {
                 Button("Remove", systemImage: "xmark.circle.fill", action: remove)
                     .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
             }
-            if let number = kind.number {
-                HStack {
-                    Text(number.label).font(.callout).foregroundStyle(.secondary)
-                    TextField(number.label, value: step.number, format: .number.grouping(.never))
-                        .labelsHidden().frame(width: 80)
+            Group {
+                if !kind.choices.isEmpty {
+                    Picker(kind.title, selection: step.choice) {
+                        ForEach(kind.choices, id: \.self) { Text(Self.name(of: $0, for: kind)).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
                 }
-                .padding(.leading, 32)
-            } else if !kind.choices.isEmpty {
-                Picker(kind.title, selection: step.choice) {
-                    ForEach(kind.choices, id: \.self) { Text($0).tag($0) }
+                if let number = kind.number { field(number, step.number) }
+                if let number = kind.number2 {
+                    field(number, Binding(get: { step.wrappedValue.number2 ?? number.initial }, set: { step.wrappedValue.number2 = $0 }))
                 }
-                .labelsHidden().fixedSize()
-                .padding(.leading, 32)
+                ForEach(Array(kind.fields.enumerated()), id: \.offset) { i, field in
+                    let text = i == 0 ? step.text : step.text2
+                    HStack {
+                        Text(field.label).font(.callout).foregroundStyle(.secondary)
+                        TextField(field.label, text: Binding(get: { text.wrappedValue ?? "" }, set: { text.wrappedValue = $0 }))
+                            .labelsHidden().frame(maxWidth: 180)
+                    }
+                }
             }
+            .padding(.leading, 32)
         }
         .padding(.vertical, 6)
         .contextMenu {
@@ -129,6 +136,19 @@ struct RecipeEditor: View {
         }
         .accessibilityAction(named: "Move Up") { move(-1) }
         .accessibilityAction(named: "Move Down") { move(1) }
+    }
+
+    private func field(_ number: Recipe.Number, _ value: Binding<Double>) -> some View {
+        HStack {
+            Text(number.label).font(.callout).foregroundStyle(.secondary)
+            TextField(number.label, value: value, format: .number.grouping(.never))
+                .labelsHidden().frame(width: 80)
+        }
+    }
+
+    private static func name(of choice: String, for kind: Recipe.Kind) -> String {
+        if kind == .evenLoudness, let target = EvenLoudnessTool.Target(rawValue: choice) { return target.title }
+        return choice
     }
 
     private func insert(_ dropped: [String], at index: Int) {
@@ -212,27 +232,5 @@ private struct StepCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { if fits { add() } }
-    }
-}
-
-extension Recipe.Kind {
-    /// The catalog tool that does the same job, for its icon and search words.
-    var toolID: String {
-        switch self {
-        case .convertImage: "convert-images"
-        case .resizeImage: "resize-images"
-        case .compressImage: "compress-images"
-        case .removeMetadata: "remove-metadata"
-        case .removeBackground: "remove-background"
-        case .imagesToPDF: "images-to-pdf"
-        case .mergePDFs: "merge-pdfs"
-        case .makeSearchable: "ocr-pdf"
-        case .numberPages: "page-numbers"
-        case .compressPDF: "compress-pdf"
-        case .splitPDF: "split-pdf"
-        case .compressVideo: "compress-video"
-        case .extractAudio: "extract-audio"
-        case .zip, .unzip: "zip-unzip"
-        }
     }
 }

@@ -178,12 +178,15 @@ struct WorkspaceView: View {
 
 /// The three large cards at the top of the home screen.
 struct WorkspaceCards: View {
+    /// One card per row, for when this is a column beside the recipes.
+    var column = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Workspaces").font(.title2.bold())
-            HStack(spacing: 16) {
+            let layout = column ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 ForEach(WorkspaceKind.allCases) { WorkspaceCard(kind: $0) }
             }
         }
@@ -198,15 +201,17 @@ private struct WorkspaceCard: View {
 
     var body: some View {
         Button { model.openWorkspace(kind) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: kind.symbol).font(.system(size: 28, weight: .medium)).foregroundStyle(Color.app)
-                    .frame(height: 34)
-                Text(kind.title).font(.title2.bold())
-                Text(WorkspaceStore.shared.sessions[kind]?.original.lastPathComponent ?? kind.summary)
-                    .font(.callout).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
+            HStack(spacing: 12) {
+                Image(systemName: kind.symbol).font(.system(size: 24, weight: .medium)).foregroundStyle(Color.app)
+                    .frame(width: 34)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(kind.title).font(.headline)
+                    Text(WorkspaceStore.shared.sessions[kind]?.original.lastPathComponent ?? kind.summary)
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: homeCardHeight, maxHeight: homeCardHeight, alignment: .leading)
             .background(.quinary, in: .rect(cornerRadius: 16))
             .background(hovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 16))
             .overlay {

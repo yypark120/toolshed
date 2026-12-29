@@ -29,8 +29,10 @@ struct RecipesView: View {
     static let symbol = "point.topleft.down.to.point.bottomright.curvepath"
 }
 
-/// The recipes on the home screen, under the workspaces.
+/// The recipes on the home screen, beside or under the workspaces.
 struct RecipeShelf: View {
+    /// One card per row, for when the shelf is a column beside the workspaces.
+    var column = false
     @State private var store = RecipeStore.shared
     @Environment(AppModel.self) private var model
 
@@ -41,22 +43,26 @@ struct RecipeShelf: View {
                 Spacer()
                 Button("Show All") { model.sidebarClicked(.recipes) }.buttonStyle(.plain).foregroundStyle(Color.app)
             }
-            // One row: two recipes and the way to make another.
-            RecipeGrid(recipes: Array(store.recipes.prefix(2)))
+            // Two recipes and the way to make another.
+            RecipeGrid(recipes: Array(store.recipes.prefix(2)), columns: column ? 1 : 3)
         }
     }
 }
 
 private struct RecipeGrid: View {
     let recipes: [Recipe]
+    var columns = 3
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3), spacing: 16) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), spacing: 12) {
             ForEach(recipes) { RecipeCard(recipe: $0) }
             NewRecipeCard()
         }
     }
 }
+
+/// The height of a card on the home screen.
+let homeCardHeight: CGFloat = 84
 
 private struct NewRecipeCard: View {
     @State private var creating: Recipe?
@@ -64,12 +70,11 @@ private struct NewRecipeCard: View {
 
     var body: some View {
         Button { creating = Recipe() } label: {
-            VStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 28, weight: .medium)).foregroundStyle(Color.app)
+            HStack(spacing: 10) {
+                Image(systemName: "plus").font(.system(size: 20, weight: .medium)).foregroundStyle(Color.app)
                 Text("New Recipe").font(.headline)
             }
-            .frame(maxWidth: .infinity, minHeight: 100, maxHeight: .infinity)
-            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: homeCardHeight, maxHeight: homeCardHeight)
             .background(hovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 16))
             .overlay {
                 RoundedRectangle(cornerRadius: 16).strokeBorder(.quaternary, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
@@ -80,6 +85,29 @@ private struct NewRecipeCard: View {
         .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
         .sheet(item: $creating) { RecipeEditor(recipe: $0) }
+    }
+}
+
+/// The tools of a recipe as their icons, in the order they run.
+private struct StepIcons: View {
+    let steps: [Recipe.Step]
+    @Environment(AppModel.self) private var model
+    private static let shown = 7
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(Array(steps.prefix(Self.shown).enumerated()), id: \.element.id) { index, step in
+                if index > 0 { Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.tertiary) }
+                Image(systemName: model.catalog.tool(id: step.kind.toolID)?.symbol ?? RecipesView.symbol)
+                    .font(.system(size: 14)).foregroundStyle(Color.app).frame(height: 18)
+                    .help(step.kind.title)
+            }
+            if steps.count > Self.shown {
+                Text("+\(steps.count - Self.shown)").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(steps.map(\.kind.title).joined(separator: ", then "))
     }
 }
 
@@ -94,22 +122,23 @@ private struct RecipeCard: View {
 
     var body: some View {
         Button { model.open(AppModel.item(for: recipe)) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top) {
-                    Image(systemName: RecipesView.symbol).font(.system(size: 28, weight: .medium)).foregroundStyle(Color.app)
-                        .frame(height: 34)
-                    Spacer()
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(recipe.name).font(.headline).lineLimit(1)
+                    Spacer(minLength: 4)
                     if store.running[recipe.id] != nil {
                         ProgressView().controlSize(.small)
                     } else if recipe.watchFolder != nil {
                         Image(systemName: "eye").foregroundStyle(.secondary).help("Watching a folder")
                     }
                 }
-                Text(recipe.name).font(.title2.bold()).lineLimit(1)
-                Text(recipe.note ?? recipe.summary).font(.callout).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
+                StepIcons(steps: recipe.steps)
+                if let note = recipe.note {
+                    Text(note).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: homeCardHeight, maxHeight: homeCardHeight, alignment: .leading)
             .background(.quinary, in: .rect(cornerRadius: 16))
             .background(hovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 16))
             .overlay {
@@ -234,26 +263,36 @@ struct RecipePage: View {
         .padding(.bottom, 8)
     }
 
+    /// What the first step takes.
+    private var takes: [Recipe.FileKind] { recipe.steps.first?.kind.inputs ?? [.any] }
+
     private var noun: String {
-        switch recipe.input {
+        guard takes.count == 1 else { return "Files" }
+        return switch takes[0] {
         case .image: "Images"
         case .pdf: "PDFs"
         case .video: "Videos"
         case .audio: "Audio Files"
+        case .document: "Documents"
+        case .text: "Text Files"
         case .archive: "Archives"
-        case .any: "Files"
+        case .other, .any: "Files"
         }
     }
 
     private func choose() {
-        let types: [UTType] = switch recipe.input {
-        case .image: [.image]
-        case .pdf: [.pdf]
-        case .video: [.movie]
-        case .audio: [.audio]
-        case .archive, .any: []
+        // Documents and archives have too many types to list, so those leave the panel open to any file.
+        let types = takes.compactMap { kind -> UTType? in
+            switch kind {
+            case .image: .image
+            case .pdf: .pdf
+            case .video: .movie
+            case .audio: .audio
+            case .text: .plainText
+            case .document, .archive, .other, .any: nil
+            }
         }
-        store.run(recipe, on: ChosenItem.panel(types, multiple: true))
+        store.run(recipe, on: ChosenItem.panel(types.count == takes.count ? types : [], multiple: true))
     }
 }
 

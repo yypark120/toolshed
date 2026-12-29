@@ -216,6 +216,22 @@ struct PDFToImagesTool: View {
     @AppStorage("PDFToImagesTool.format") private var format: ImageFormat = .png
     @AppStorage("PDFToImagesTool.dpi") private var dpi = 150.0
 
+    static func export(_ url: URL, format: ImageFormat, dpi: Double) async throws -> URL {
+        try await offMain {
+            let doc = try PDFFile.open(url)
+            let folder = try OutputPath.folder(beside: url, suffix: " pages")
+            let base = url.deletingPathExtension().lastPathComponent
+            for i in 0..<doc.pageCount {
+                guard let page = doc.page(at: i) else { continue }
+                let image = try Self.render(page, dpi: dpi)
+                let out = folder.appendingPathComponent("\(base) \(i + 1)")
+                    .appendingPathExtension(format.type.preferredFilenameExtension ?? "png")
+                try ImageFile.write(image, to: out, type: format.type, quality: 0.9)
+            }
+            return folder
+        }
+    }
+
     var body: some View {
         FileBatchView(accepted: [.pdf], actionTitle: "Export Pages", files: $files) {
             Picker("Format", selection: $format) {
@@ -223,19 +239,7 @@ struct PDFToImagesTool: View {
             }.pickerStyle(.segmented)
             Slider(value: $dpi, in: 72...300, step: 1) { Text("\(Int(dpi)) DPI") }
         } process: { [format, dpi] url in
-            try await offMain {
-                let doc = try PDFFile.open(url)
-                let folder = try OutputPath.folder(beside: url, suffix: " pages")
-                let base = url.deletingPathExtension().lastPathComponent
-                for i in 0..<doc.pageCount {
-                    guard let page = doc.page(at: i) else { continue }
-                    let image = try Self.render(page, dpi: dpi)
-                    let out = folder.appendingPathComponent("\(base) \(i + 1)")
-                        .appendingPathExtension(format.type.preferredFilenameExtension ?? "png")
-                    try ImageFile.write(image, to: out, type: format.type, quality: 0.9)
-                }
-                return folder
-            }
+            try await Self.export(url, format: format, dpi: dpi)
         }
     }
 

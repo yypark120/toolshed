@@ -389,6 +389,27 @@ struct TempoPitchTool: View {
     @State private var failed: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static func change(_ url: URL, percent: Double, semitones: Double, format: Format) async throws -> URL {
+        guard percent != 100 || semitones != 0 else { throw ToolError("Change the tempo or the pitch first.") }
+        let out = OutputPath.beside(url, suffix: Self.suffix(percent: percent, semitones: semitones), ext: format.rawValue.lowercased())
+        try await offMain {
+            let file = try AVAudioFile(forReading: url)
+            var settings: [String: Any] = [AVSampleRateKey: file.processingFormat.sampleRate,
+                                           AVNumberOfChannelsKey: file.processingFormat.channelCount]
+            if format == .wav {
+                settings[AVFormatIDKey] = kAudioFormatLinearPCM
+                settings[AVLinearPCMBitDepthKey] = 24
+                settings[AVLinearPCMIsFloatKey] = false
+            } else {
+                settings[AVFormatIDKey] = kAudioFormatMPEG4AAC
+                settings[AVEncoderBitRateKey] = 256_000
+            }
+            do { try TimePitch.render(url, speed: percent / 100, semitones: semitones, to: out, settings: settings) }
+            catch { try? FileManager.default.removeItem(at: out); throw error }
+        }
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.audio], actionTitle: "Save", files: $files, options: {
             dial("Tempo", $percent, in: 50...150, snap: 0.5, unit: "%")
@@ -403,24 +424,7 @@ struct TempoPitchTool: View {
             Picker("Save as", selection: $format) { ForEach(Format.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
             Button("Reset") { percent = 100; semitones = 0 }.disabled(percent == 100 && semitones == 0)
         }, process: { [percent, semitones, format] url in
-            guard percent != 100 || semitones != 0 else { throw ToolError("Change the tempo or the pitch first.") }
-            let out = OutputPath.beside(url, suffix: Self.suffix(percent: percent, semitones: semitones), ext: format.rawValue.lowercased())
-            try await offMain {
-                let file = try AVAudioFile(forReading: url)
-                var settings: [String: Any] = [AVSampleRateKey: file.processingFormat.sampleRate,
-                                               AVNumberOfChannelsKey: file.processingFormat.channelCount]
-                if format == .wav {
-                    settings[AVFormatIDKey] = kAudioFormatLinearPCM
-                    settings[AVLinearPCMBitDepthKey] = 24
-                    settings[AVLinearPCMIsFloatKey] = false
-                } else {
-                    settings[AVFormatIDKey] = kAudioFormatMPEG4AAC
-                    settings[AVEncoderBitRateKey] = 256_000
-                }
-                do { try TimePitch.render(url, speed: percent / 100, semitones: semitones, to: out, settings: settings) }
-                catch { try? FileManager.default.removeItem(at: out); throw error }
-            }
-            return out
+            try await Self.change(url, percent: percent, semitones: semitones, format: format)
         })
         .stage(key: "\(percent)|\(semitones)", files.first.map(stage))
         .task(id: files.first) {

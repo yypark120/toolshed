@@ -28,11 +28,18 @@ struct HomeView: View {
                 .padding(.top, 20)
 
                 if !SearchPanel.isActive(model) {
-                    WorkspaceCards()
-                        .padding(.horizontal, 32)
-
-                    RecipeShelf()
-                        .padding(.horizontal, 32)
+                    // Side by side where there is room, so Quick Start and All Tools start higher.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 20) {
+                            WorkspaceCards(column: true).frame(minWidth: 390, idealWidth: 390, maxWidth: .infinity)
+                            RecipeShelf(column: true).frame(minWidth: 390, idealWidth: 390, maxWidth: .infinity)
+                        }
+                        VStack(alignment: .leading, spacing: 32) {
+                            WorkspaceCards()
+                            RecipeShelf()
+                        }
+                    }
+                    .padding(.horizontal, 32)
 
                     QuickStart()
                         .padding(.horizontal, 32)
@@ -43,7 +50,7 @@ struct HomeView: View {
             }
             .padding(.bottom, 40)
             .frame(maxWidth: 1240, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .environment(\.revealTool, RevealTool(proxy: proxy))
         }
