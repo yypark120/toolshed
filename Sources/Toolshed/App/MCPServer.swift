@@ -17,6 +17,9 @@ enum MCPServer {
     }
 
     /// One line of an action's report. `failed` marks a file it couldn't do.
+    /// Turned off in Setup. The server still connects, and says why it won't run anything.
+    static let offKey = "mcpOff"
+
     struct Line {
         let text: String
         var failed = false
@@ -82,6 +85,10 @@ enum MCPServer {
         case "tools/call":
             guard let action = actions.first(where: { $0.name == params["name"] as? String }) else {
                 return send(["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unknown tool"]])
+            }
+            if UserDefaults.standard.bool(forKey: offKey) {
+                return reply(id, ["content": [["type": "text", "text": "AI agent access is turned off. Turn it on in Toolshed under Setup."]],
+                                  "isError": true])
             }
             do {
                 let lines = try await action.run(Arguments(raw: params["arguments"] as? [String: Any] ?? [:]))

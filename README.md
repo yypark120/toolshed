@@ -68,7 +68,7 @@ The app binary is also a [Model Context Protocol](https://modelcontextprotocol.i
 claude mcp add --scope user toolshed -- /Applications/Toolshed.app/Contents/MacOS/Toolshed --mcp
 ```
 
-Other MCP clients take the same command with the `--mcp` argument.
+Other MCP clients take the same command with the `--mcp` argument. Setup in the app has buttons that copy these commands, and a switch that stops connected agents from running anything.
 
 An agent can convert, compress, resize and clean images, remove backgrounds, merge, split, compress and OCR PDFs, extract pages, compress video, extract audio, zip and unzip. It can also search all the tools and open one in the app for you. The file tools write new files next to the originals and never overwrite or delete.
 
@@ -76,7 +76,7 @@ The work happens on this Mac, but the agent sees the paths you give it and the r
 
 ### Command line
 
-`./build.sh release --install` also installs a `toolshed` command in `/opt/homebrew/bin` or `/usr/local/bin`, or prints the `sudo` command to run if neither is writable. It does what the MCP server does, for you or an agent in a terminal:
+`./build.sh release --install` also installs a `toolshed` command in `/opt/homebrew/bin` or `/usr/local/bin`, or prints the `sudo` command to run if neither is writable. You can also install or remove it with the switch in Setup. It does what the MCP server does, for you or an agent in a terminal:
 
 ```bash
 toolshed --help
