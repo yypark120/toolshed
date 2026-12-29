@@ -106,9 +106,10 @@ build_extension Extensions/Share ToolshedShare
 # App Intents metadata.
 WIDGET_OBJ="$(mktemp -d)"
 printf '["AppIntent","AppEnum","AppEntity","AppShortcutsProvider","EntityQuery","DynamicOptionsProvider"]' > "$WIDGET_OBJ/protocols.json"
+printf '{"":{"const-values":"%s/widgets.swiftconstvalues"}}' "$WIDGET_OBJ" > "$WIDGET_OBJ/outputs.json"
 build_extension Extensions/Widgets ToolshedWidgets -D WIDGET_EXTENSION -wmo \
   -Xfrontend -const-gather-protocols-file -Xfrontend "$WIDGET_OBJ/protocols.json" \
-  -Xfrontend -emit-const-values-path -Xfrontend "$WIDGET_OBJ/widgets.swiftconstvalues" \
+  -emit-const-values -output-file-map "$WIDGET_OBJ/outputs.json" \
   Sources/Toolshed/App/ControlIntents.swift Sources/Toolshed/Components/ControlState.swift
 if [[ -n "${DEVELOPER_DIR:-}" ]]; then
   print -l "$PWD/Extensions/Widgets"/*.swift "$PWD/Sources/Toolshed/App/ControlIntents.swift" "$PWD/Sources/Toolshed/Components/ControlState.swift" > "$WIDGET_OBJ/sources.txt"
