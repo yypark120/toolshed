@@ -34,6 +34,8 @@ final class AppModel {
     }
     /// Files waiting to be picked up by a tool page when it appears.
     var pendingFiles: [String: [URL]] = [:]
+    /// A web link waiting for Web Page to PDF, from the Share menu.
+    var pendingLink = ""
     /// Changes on every open so a tool page reloads even when it's already showing.
     var pageToken = UUID()
     var searchFocusRequest = 0

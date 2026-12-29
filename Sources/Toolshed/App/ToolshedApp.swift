@@ -124,7 +124,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 let model = AppModel.shared
                 switch target {
-                case "tool": model.openTool(id: arg)
+                case "files": // from the Share menu, for types the app doesn't declare
+                    let paths = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                        .queryItems?.filter { $0.name == "path" }.compactMap(\.value) ?? []
+                    model.suggestTools(for: paths.map { URL(fileURLWithPath: $0) })
+                case "tool":
+                    let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                        .queryItems?.first { $0.name == "link" }?.value
+                    if let link { model.pendingLink = link }
+                    model.openTool(id: arg)
                 case "search":
                     let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                         .queryItems?.first { $0.name == "q" }?.value ?? ""

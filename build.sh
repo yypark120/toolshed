@@ -88,10 +88,27 @@ else
   echo "Icon: fixed dark .icns"
 fi
 
+# App extensions. SwiftPM can't build them, so each is compiled with swiftc into Contents/PlugIns.
+# An extension's entry point is Foundation's NSExtensionMain, and it has to be sandboxed.
+SWIFT_OPT="-Onone"; [[ "$CONFIG" == release ]] && SWIFT_OPT="-O"
+build_extension() { # <source folder> <name> <extra swiftc arguments…>
+  local src="$1" name="$2"; shift 2
+  local appex="$APP/Contents/PlugIns/$name.appex"
+  mkdir -p "$appex/Contents/MacOS"
+  cp "$src/Info.plist" "$appex/Contents/Info.plist"
+  xcrun --sdk macosx swiftc $SWIFT_OPT -swift-version 5 -target arm64-apple-macos26.0 -application-extension \
+    -parse-as-library -module-name "$name" -emit-executable -Xlinker -e -Xlinker _NSExtensionMain \
+    -o "$appex/Contents/MacOS/$name" "$@" "$src"/*.swift
+}
+build_extension Extensions/Share ToolshedShare
+
 # Sign with an "Apple Development" identity if one exists (keeps macOS permissions
 # stable across rebuilds); otherwise ad-hoc sign, which is fine for personal use.
 IDENTITY="$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')"
-codesign --force --deep --sign "${IDENTITY:--}" "$APP" >/dev/null
+# Inside out: each extension with its own entitlements, then the app around them. (--deep would
+# sign the extensions again and drop those.)
+codesign --force --sign "${IDENTITY:--}" --entitlements Extensions/Share/Share.entitlements "$APP/Contents/PlugIns/ToolshedShare.appex" >/dev/null
+codesign --force --sign "${IDENTITY:--}" "$APP" >/dev/null
 echo "Built $APP (signed: ${IDENTITY:-ad-hoc})"
 
 if [[ "$ACTION" == "--open" ]]; then open "$APP"; fi
