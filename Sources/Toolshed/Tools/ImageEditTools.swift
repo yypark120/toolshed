@@ -74,6 +74,7 @@ struct CropImagesTool: View {
                 return path
             }
         }
+        .parallel()
     }
 
     /// The largest rect of the given shape inside `size` (top-left origin, pixels), placed by `anchor`.

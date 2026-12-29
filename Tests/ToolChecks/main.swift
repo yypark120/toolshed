@@ -337,6 +337,23 @@ do {
     }
 }
 
+// MARK: Several files at once
+do {
+    let home = f("batch")
+    let inputs = (1...9).map { home.appendingPathComponent("batch \($0).png") }
+    var running = 0, most = 0, last: [FileOutcome] = []
+    let stopped = await FileBatch.each(inputs, atOnce: 3) { url in
+        running += 1; most = max(most, running)
+        try await Task.sleep(for: .milliseconds(url == inputs[0] ? 60 : 10))
+        running -= 1
+        if url == inputs[4] { throw ToolError("no") }
+        return url
+    } finished: { _, results in last = results }
+    check("batch runs several at once", !stopped && most == 3, "\(most)")
+    check("batch keeps the inputs' order", last.map(\.input) == inputs && last.filter { if case .failure = $0.result { true } else { false } }.count == 1)
+    check("same names run one at a time", !FileBatch.distinctNames([home.appendingPathComponent("a.png"), home.appendingPathComponent("A.jpg")]))
+}
+
 // MARK: Recipes
 do {
     let home = f("recipes")

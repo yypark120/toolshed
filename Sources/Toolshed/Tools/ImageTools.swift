@@ -102,6 +102,7 @@ struct ConvertImagesTool: View {
                 try Self.convert(url, to: format, quality: quality, keepMetadata: keepMetadata)
             }
         }
+        .parallel()
     }
 }
 
@@ -135,6 +136,7 @@ struct CompressImagesTool: View {
                 try Self.compress(url, quality: quality, format: format, maxSide: limitSize ? Int(maxSide) : nil)
             }
         }
+        .parallel()
     }
 }
 
@@ -180,6 +182,7 @@ struct ResizeImagesTool: View {
                 try Self.resize(url, mode: mode, pixels: pixels, percent: percent)
             }
         }
+        .parallel()
     }
 
     nonisolated static func draw(_ image: CGImage, size: CGSize) throws -> CGImage {
@@ -222,6 +225,7 @@ struct RotateImagesTool: View {
                 return out
             }
         }
+        .parallel()
     }
 }
 
@@ -245,6 +249,7 @@ struct RemoveMetadataTool: View {
                 try Self.clean(url)
             }
         }
+        .parallel()
         .note("Saves a clean copy with no EXIF, GPS location, camera or date info. The original is untouched.")
     }
 }
