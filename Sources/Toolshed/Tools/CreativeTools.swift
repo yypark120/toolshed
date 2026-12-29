@@ -100,6 +100,7 @@ struct TranscribeTool: View {
     /// The transcript as recognized, and the file it came from (a newer drop replaces `files`).
     @State private var recognized = ""
     @State private var source: URL?
+    @State private var saved: URL?
     @State private var running = false
     @State private var error: String?
 
@@ -119,6 +120,7 @@ struct TranscribeTool: View {
             }
             if running { ProgressView("Transcribing… long recordings take a while").frame(maxWidth: .infinity) }
             if let error { Text(error).foregroundStyle(.red) }
+            SavedResult(url: $saved, originals: source?.deletingLastPathComponent())
             if !text.isEmpty {
                 GlassPanel {
                     HStack {
@@ -143,17 +145,18 @@ struct TranscribeTool: View {
         segments = transcription.segments
         recognized = text
         source = url
+        saved = nil
         files = [url]
     }
 
     private func save(_ content: String, ext: String) {
         guard let url = source else { return }
         Task {
-            guard let choice = await SaveLocation.choose(for: [url]) else { return }
+            let choice = SaveLocation.defaultChoice
             let out = OutputPath.beside(url, suffix: "", ext: ext)
             do {
                 try content.write(to: out, atomically: true, encoding: .utf8)
-                NSWorkspace.shared.activateFileViewerSelecting([try SaveLocation.move(out, to: choice)])
+                saved = try SaveLocation.move(out, to: choice)
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -354,6 +357,7 @@ struct TextToSpeechTool: View {
     @AppStorage("TextToSpeechTool.rate") private var rate = 0.5
     @State private var speaker = Speaker()
     @State private var message: String?
+    @State private var saved: URL?
 
     @State private var voices: [AVSpeechSynthesisVoice] = []
 
@@ -388,6 +392,7 @@ struct TextToSpeechTool: View {
                         .buttonStyle(.glassProminent).controlSize(.large).disabled(text.isEmpty)
                 }
             }
+            SavedResult(url: $saved)
         }
         .task { await loadVoices() }
         // Voices can be added or removed in System Settings while the tool is open.
@@ -435,8 +440,8 @@ struct TextToSpeechTool: View {
             let name = voice.map { Self.sayName($0.name, language: $0.language, in: String(decoding: listing, as: UTF8.self)) } ?? "Samantha"
             let wpm = Int(90 + rate * 300)   // AVSpeech 0.5 ≈ 240 wpm
             try await Shell.run("/usr/bin/say", ["-v", name, "-r", "\(wpm)", "-o", out.path, "--data-format=aac", "-f", input.path])
-            message = "Saved"
-            NSWorkspace.shared.activateFileViewerSelecting([out])
+            message = nil
+            saved = out
         } catch { message = error.localizedDescription }
     }
 }

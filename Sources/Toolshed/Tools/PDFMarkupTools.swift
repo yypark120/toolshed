@@ -175,6 +175,7 @@ struct RedactPDFTool: View {
     @State private var presets: Set<Preset> = []
     @AppStorage("RedactPDFTool.searchable") private var keepSearchable = true
     @State private var message: String?
+    @State private var saved: URL?
     @State private var saving = false
 
     var body: some View {
@@ -196,6 +197,7 @@ struct RedactPDFTool: View {
                     if let message { Text(message).foregroundStyle(.secondary) }
                 }
             }
+            SavedResult(url: $saved, originals: url?.deletingLastPathComponent())
             if let doc {
                 GlassPanel {
                     HStack {
@@ -218,7 +220,7 @@ struct RedactPDFTool: View {
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {
             doc = url.flatMap { PDFDocument(url: $0) }
-            marks = []; shown = []; message = nil
+            marks = []; shown = []; message = nil; saved = nil
         }
     }
 
@@ -256,13 +258,14 @@ struct RedactPDFTool: View {
     }
 
     private func save() async {
-        guard let url, let choice = await SaveLocation.choose(for: [url]) else { return }
+        guard let url else { return }
+        let choice = SaveLocation.defaultChoice
         saving = true; defer { saving = false }
         let marks = self.marks, searchable = keepSearchable
         do {
             let out = try SaveLocation.move(try await offMain { try Self.redact(url, marks: marks, keepSearchable: searchable) }, to: choice)
-            NSWorkspace.shared.activateFileViewerSelecting([out])
-            message = "Saved \(out.lastPathComponent)."
+            saved = out
+            message = nil
         } catch { message = error.localizedDescription }
     }
 

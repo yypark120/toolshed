@@ -138,18 +138,22 @@ struct MuteVideoTool: View {
 struct ExtractAudioTool: View {
     @State var files: [URL]
 
+    nonisolated static func extract(_ url: URL) async throws -> URL {
+        let asset = AVURLAsset(url: url)
+        guard !(try await asset.loadTracks(withMediaType: .audio)).isEmpty else {
+            throw ToolError("This video has no audio track.")
+        }
+        let out = OutputPath.beside(url, suffix: "", ext: "m4a")
+        try await MediaExport.export(asset, preset: AVAssetExportPresetAppleM4A, to: out, as: .m4a)
+        return out
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Saves the soundtrack as an M4A (AAC) file. For MP3, use Convert Audio afterwards.")
                 .foregroundStyle(.secondary)
             FileBatchView(accepted: [.movie], actionTitle: "Extract Audio", files: $files) { url in
-                let asset = AVURLAsset(url: url)
-                guard !(try await asset.loadTracks(withMediaType: .audio)).isEmpty else {
-                    throw ToolError("This video has no audio track.")
-                }
-                let out = OutputPath.beside(url, suffix: "", ext: "m4a")
-                try await MediaExport.export(asset, preset: AVAssetExportPresetAppleM4A, to: out, as: .m4a)
-                return out
+                try await Self.extract(url)
             }
         }
     }

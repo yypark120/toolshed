@@ -83,6 +83,14 @@ struct ConvertImagesTool: View {
     @AppStorage("ConvertImagesTool.quality") private var quality = 0.85
     @AppStorage("ConvertImagesTool.keepMetadata") private var keepMetadata = true
 
+    nonisolated static func convert(_ url: URL, to format: ImageFormat, quality: Double, keepMetadata: Bool) throws -> URL {
+        let image = try ImageFile.load(url)
+        let out = OutputPath.beside(url, suffix: "", ext: format.type.preferredFilenameExtension)
+        try ImageFile.write(image, to: out, type: format.type, quality: format.lossy ? quality : nil,
+                            metadata: keepMetadata ? ImageFile.metadata(url) : [:])
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Convert", files: $files) {
             Picker("Format", selection: $format) { ForEach(ImageFormat.allCases) { Text($0.rawValue).tag($0) } }
@@ -91,11 +99,7 @@ struct ConvertImagesTool: View {
             Toggle("Keep metadata (date, camera, location)", isOn: $keepMetadata)
         } process: { [format, quality, keepMetadata] url in
             try await offMain {
-                let image = try ImageFile.load(url)
-                let out = OutputPath.beside(url, suffix: "", ext: format.type.preferredFilenameExtension)
-                try ImageFile.write(image, to: out, type: format.type, quality: format.lossy ? quality : nil,
-                                    metadata: keepMetadata ? ImageFile.metadata(url) : [:])
-                return out
+                try Self.convert(url, to: format, quality: quality, keepMetadata: keepMetadata)
             }
         }
     }
@@ -110,6 +114,13 @@ struct CompressImagesTool: View {
     @AppStorage("CompressImagesTool.limitSize") private var limitSize = false
     @AppStorage("CompressImagesTool.maxSide") private var maxSide = 2560.0
 
+    nonisolated static func compress(_ url: URL, quality: Double, format: ImageFormat, maxSide: Int?) throws -> URL {
+        let image = try ImageFile.load(url, maxPixel: maxSide)
+        let out = OutputPath.beside(url, suffix: " compressed", ext: format.type.preferredFilenameExtension)
+        try ImageFile.write(image, to: out, type: format.type, quality: quality)
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Compress", files: $files) {
             Slider(value: $quality, in: 0.2...0.95) { Text("Quality \(Int(quality * 100))%") }
@@ -121,10 +132,7 @@ struct CompressImagesTool: View {
             if limitSize { Slider(value: $maxSide, in: 640...4096, step: 64) }
         } process: { [quality, format, limitSize, maxSide] url in
             try await offMain {
-                let image = try ImageFile.load(url, maxPixel: limitSize ? Int(maxSide) : nil)
-                let out = OutputPath.beside(url, suffix: " compressed", ext: format.type.preferredFilenameExtension)
-                try ImageFile.write(image, to: out, type: format.type, quality: quality)
-                return out
+                try Self.compress(url, quality: quality, format: format, maxSide: limitSize ? Int(maxSide) : nil)
             }
         }
     }
@@ -139,6 +147,24 @@ struct ResizeImagesTool: View {
     @AppStorage("ResizeImagesTool.pixels") private var pixels = 1920
     @AppStorage("ResizeImagesTool.percent") private var percent = 50.0
 
+    nonisolated static func resize(_ url: URL, mode: Mode, pixels: Int, percent: Double) throws -> URL {
+        guard (1...30_000).contains(pixels) || mode == .percent else { throw ToolError("Enter a size between 1 and 30,000 pixels.") }
+        let original = try ImageFile.load(url)
+        let w = Double(original.width), h = Double(original.height)
+        let scale: Double = switch mode {
+        case .longest: Double(pixels) / max(w, h)
+        case .percent: percent / 100
+        case .width: Double(pixels) / w
+        }
+        let size = CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
+        let resized = try Self.draw(original, size: size)
+        let type = ImageFile.outputType(for: url)
+        let out = OutputPath.beside(url, suffix: " \(Int(size.width))x\(Int(size.height))",
+                                    ext: type.preferredFilenameExtension)
+        try ImageFile.write(resized, to: out, type: type, quality: 0.9, metadata: ImageFile.metadata(url))
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Resize", files: $files) {
             Picker("Resize by", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
@@ -151,21 +177,7 @@ struct ResizeImagesTool: View {
             Text("Aspect ratio is always kept.").font(.caption).foregroundStyle(.secondary)
         } process: { [mode, pixels, percent] url in
             try await offMain {
-                guard (1...30_000).contains(pixels) || mode == .percent else { throw ToolError("Enter a size between 1 and 30,000 pixels.") }
-                let original = try ImageFile.load(url)
-                let w = Double(original.width), h = Double(original.height)
-                let scale: Double = switch mode {
-                case .longest: Double(pixels) / max(w, h)
-                case .percent: percent / 100
-                case .width: Double(pixels) / w
-                }
-                let size = CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
-                let resized = try Self.draw(original, size: size)
-                let type = ImageFile.outputType(for: url)
-                let out = OutputPath.beside(url, suffix: " \(Int(size.width))x\(Int(size.height))",
-                                            ext: type.preferredFilenameExtension)
-                try ImageFile.write(resized, to: out, type: type, quality: 0.9, metadata: ImageFile.metadata(url))
-                return out
+                try Self.resize(url, mode: mode, pixels: pixels, percent: percent)
             }
         }
     }
@@ -218,18 +230,22 @@ struct RotateImagesTool: View {
 struct RemoveMetadataTool: View {
     @State var files: [URL]
 
+    nonisolated static func clean(_ url: URL) throws -> URL {
+        let type = ImageFile.outputType(for: url)
+        let out = OutputPath.beside(url, suffix: " clean", ext: type.preferredFilenameExtension)
+        // JPEGs lose their metadata without being re-encoded, when that can be done and verified.
+        if type == .jpeg, try JPEGMetadata.writeClean(url, to: out) { return out }
+        try ImageFile.write(try ImageFile.load(url), to: out, type: type, quality: 0.95)
+        return out
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Saves a clean copy with no EXIF, GPS location, camera or date info. The original is untouched.")
                 .foregroundStyle(.secondary)
             FileBatchView(accepted: [.image], actionTitle: "Remove Metadata", files: $files) { url in
                 try await offMain {
-                    let type = ImageFile.outputType(for: url)
-                    let out = OutputPath.beside(url, suffix: " clean", ext: type.preferredFilenameExtension)
-                    // JPEGs lose their metadata without being re-encoded, when that can be done and verified.
-                    if type == .jpeg, try JPEGMetadata.writeClean(url, to: out) { return out }
-                    try ImageFile.write(try ImageFile.load(url), to: out, type: type, quality: 0.95)
-                    return out
+                    try Self.clean(url)
                 }
             }
         }
@@ -241,23 +257,27 @@ struct RemoveMetadataTool: View {
 struct RemoveBackgroundTool: View {
     @State var files: [URL]
 
+    nonisolated static func cutOut(_ url: URL) throws -> URL {
+        let image = try ImageFile.load(url)
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        let handler = VNImageRequestHandler(cgImage: image)
+        try handler.perform([request])
+        guard let result = request.results?.first, !result.allInstances.isEmpty else {
+            throw ToolError("Couldn't find a clear subject in this photo.")
+        }
+        let buffer = try result.generateMaskedImage(ofInstances: result.allInstances, from: handler,
+                                                    croppedToInstancesExtent: false)
+        let ci = CIImage(cvPixelBuffer: buffer)
+        guard let cg = CIContext().createCGImage(ci, from: ci.extent) else { throw ToolError("Couldn't render.") }
+        let out = OutputPath.beside(url, suffix: " cutout", ext: "png")
+        try ImageFile.write(cg, to: out, type: .png)
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Remove Background", files: $files) { url in
             try await offMain {
-                let image = try ImageFile.load(url)
-                let request = VNGenerateForegroundInstanceMaskRequest()
-                let handler = VNImageRequestHandler(cgImage: image)
-                try handler.perform([request])
-                guard let result = request.results?.first, !result.allInstances.isEmpty else {
-                    throw ToolError("Couldn't find a clear subject in this photo.")
-                }
-                let buffer = try result.generateMaskedImage(ofInstances: result.allInstances, from: handler,
-                                                            croppedToInstancesExtent: false)
-                let ci = CIImage(cvPixelBuffer: buffer)
-                guard let cg = CIContext().createCGImage(ci, from: ci.extent) else { throw ToolError("Couldn't render.") }
-                let out = OutputPath.beside(url, suffix: " cutout", ext: "png")
-                try ImageFile.write(cg, to: out, type: .png)
-                return out
+                try Self.cutOut(url)
             }
         }
     }

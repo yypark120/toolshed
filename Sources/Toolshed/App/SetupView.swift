@@ -10,7 +10,6 @@ struct SetupView: View {
     @State private var loginItem = LoginItem.shared
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
     @AppStorage(JobActivity.notifyKey) private var notifyWhenDone = true
-    @AppStorage(SaveLocation.askKey) private var askWhereToSave = true
     @AppStorage(SaveLocation.folderKey) private var saveFolder = ""
     @State private var spotlightMessage: String?
     @State private var installing: String?
@@ -67,10 +66,6 @@ struct SetupView: View {
             }
 
             Section {
-                Toggle(isOn: $askWhereToSave) {
-                    Text("Ask where to save each time")
-                    Text("Shows the save sheet when you run a tool. Turn it off to always use the location below.")
-                }
                 LabeledContent {
                     HStack {
                         if !saveFolder.isEmpty { Button("Next to Originals") { saveFolder = "" } }

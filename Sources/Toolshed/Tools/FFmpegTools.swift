@@ -15,6 +15,35 @@ struct CompressVideoTool: View {
     @AppStorage("CompressVideoTool.quality") private var quality: Quality = .medium
     @AppStorage("CompressVideoTool.hevc") private var hevc = false
 
+    nonisolated static func compress(_ url: URL, mode: Mode, targetMB: Double, quality: Quality, hevc: Bool) async throws -> URL {
+        let out = OutputPath.beside(url, suffix: " compressed", ext: "mp4")
+        var args = ["-i", url.path, "-c:v", hevc ? "libx265" : "libx264", "-preset", "medium"]
+        if hevc { args += ["-tag:v", "hvc1"] }
+        switch mode {
+        case .size:
+            let seconds = await FFmpeg.duration(url)
+            guard seconds > 0 else { throw ToolError("Couldn't read the video's length.") }
+            // Total bits ÷ seconds, minus 128 kbps for audio, with 5% headroom for the container.
+            guard targetMB.isFinite, targetMB > 0, targetMB <= 100_000 else { throw ToolError("Enter a size between 1 and 100,000 MB.") }
+            var videoKbps = Int(targetMB * 8192 * 0.95 / seconds) - 128
+            guard videoKbps >= 80 else { throw ToolError("\(Int(targetMB)) MB is too small for a \(Timecode.format(seconds)) video.") }
+            // Never ask for more than the original has; that would make the file bigger.
+            let sourceKbps = Int(Double(FileSize.bytes(url)) * 8 / 1000 / seconds)
+            if sourceKbps > 0 { videoKbps = min(videoKbps, max(80, sourceKbps * 7 / 10)) }
+            args += ["-b:v", "\(videoKbps)k", "-maxrate", "\(videoKbps * 3 / 2)k", "-bufsize", "\(videoKbps * 2)k"]
+        case .quality:
+            let crf = switch quality { case .high: hevc ? 24 : 21; case .medium: hevc ? 28 : 25; case .small: hevc ? 32 : 30 }
+            args += ["-crf", "\(crf)"]
+        }
+        args += ["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out.path]
+        try await FFmpeg.run(args)
+        if FileSize.bytes(out) >= FileSize.bytes(url) {
+            try? FileManager.default.removeItem(at: out)
+            throw ToolError("Already compact: compressing didn't make it smaller, so nothing was saved.")
+        }
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Compress", files: $files) {
@@ -36,32 +65,7 @@ struct CompressVideoTool: View {
                 }
                 Toggle("Use HEVC (smaller, but older devices may not play it)", isOn: $hevc)
             } process: { [mode, targetMB, quality, hevc] url in
-                let out = OutputPath.beside(url, suffix: " compressed", ext: "mp4")
-                var args = ["-i", url.path, "-c:v", hevc ? "libx265" : "libx264", "-preset", "medium"]
-                if hevc { args += ["-tag:v", "hvc1"] }
-                switch mode {
-                case .size:
-                    let seconds = await FFmpeg.duration(url)
-                    guard seconds > 0 else { throw ToolError("Couldn't read the video's length.") }
-                    // Total bits ÷ seconds, minus 128 kbps for audio, with 5% headroom for the container.
-                    guard targetMB.isFinite, targetMB > 0, targetMB <= 100_000 else { throw ToolError("Enter a size between 1 and 100,000 MB.") }
-                    var videoKbps = Int(targetMB * 8192 * 0.95 / seconds) - 128
-                    guard videoKbps >= 80 else { throw ToolError("\(Int(targetMB)) MB is too small for a \(Timecode.format(seconds)) video.") }
-                    // Never ask for more than the original has; that would make the file bigger.
-                    let sourceKbps = Int(Double(FileSize.bytes(url)) * 8 / 1000 / seconds)
-                    if sourceKbps > 0 { videoKbps = min(videoKbps, max(80, sourceKbps * 7 / 10)) }
-                    args += ["-b:v", "\(videoKbps)k", "-maxrate", "\(videoKbps * 3 / 2)k", "-bufsize", "\(videoKbps * 2)k"]
-                case .quality:
-                    let crf = switch quality { case .high: hevc ? 24 : 21; case .medium: hevc ? 28 : 25; case .small: hevc ? 32 : 30 }
-                    args += ["-crf", "\(crf)"]
-                }
-                args += ["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out.path]
-                try await FFmpeg.run(args)
-                if FileSize.bytes(out) >= FileSize.bytes(url) {
-                    try? FileManager.default.removeItem(at: out)
-                    throw ToolError("Already compact: compressing didn't make it smaller, so nothing was saved.")
-                }
-                return out
+                try await Self.compress(url, mode: mode, targetMB: targetMB, quality: quality, hevc: hevc)
             }
         }
     }
@@ -915,14 +919,8 @@ struct DownloadVideoTool: View {
                 }
                 if !saved.isEmpty {
                     GlassPanel(title: "Saved") {
-                        ForEach(saved, id: \.self) { url in
-                            HStack {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                                Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                                Spacer()
-                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.glass)
-                            }
-                        }
+                        MediaPreview(url: saved[0])
+                        ForEach($saved, id: \.self) { $url in SavedFileRow(url: $url) }
                     }
                 }
             }
@@ -934,7 +932,7 @@ struct DownloadVideoTool: View {
         guard !running, let ytdlp = Brew.path("yt-dlp") else { return }
         running = true
         defer { running = false }
-        guard let choice = await SaveLocation.choose(for: [], home: SaveLocation.downloads) else { return }
+        let choice = SaveLocation.defaultChoice
         error = nil
         let folder = SaveLocation.folder(for: choice, home: SaveLocation.downloads)
         var args = ["--newline", "--no-progress", "-o", folder.appendingPathComponent("%(title).150B [%(id)s].%(ext)s").path,

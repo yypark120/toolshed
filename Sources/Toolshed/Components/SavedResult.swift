@@ -1,0 +1,49 @@
+import SwiftUI
+import AppKit
+
+/// One saved file: drag it out, show it in Finder, or move it somewhere else. Finder and the folder
+/// picker only open from these buttons, so the result is seen in the app first.
+struct SavedFileRow: View {
+    @Binding var url: URL
+    /// The folder of the file it was made from, if there is one.
+    var originals: URL? = nil
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    .draggable(url)
+                Text("in \(FileManager.default.displayName(atPath: url.deletingLastPathComponent().path))")
+                    .foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.glass)
+                Button("Move To…") { Task { await move() } }.buttonStyle(.glass)
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+    }
+
+    private func move() async {
+        let old = url
+        let result = await SaveLocation.moveResults([old], originals: originals)
+        if let new = result.moved[old] { url = new }
+        error = result.error
+    }
+}
+
+/// What a tool just made: a preview when the file has one, above its row.
+struct SavedResult: View {
+    @Binding var url: URL?
+    var originals: URL? = nil
+
+    var body: some View {
+        if let current = url {
+            GlassPanel(title: "Result") {
+                if MediaPreview.canPreview(current) { MediaPreview(url: current) }
+                SavedFileRow(url: Binding(get: { url ?? current }, set: { url = $0 }), originals: originals)
+            }
+        }
+    }
+}

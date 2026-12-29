@@ -35,6 +35,7 @@ struct FileBatchView<Options: View>: View {
     @Environment(\.toolName) private var toolName
     /// Results moved to the Trash, with where each one went, so Put Back can return them.
     @State private var trashed: [(input: URL, saved: URL, inTrash: URL)] = []
+    @State private var moveError: String?
 
     /// The file shown as "Original": the one clicked in the list, else the first with a result, else the first.
     private var shownInput: URL? {
@@ -122,6 +123,9 @@ struct FileBatchView<Options: View>: View {
                         Text("Results").font(.title3.weight(.semibold))
                         Spacer()
                         if !trashable.isEmpty {
+                            Button(trashable.count == 1 ? "Move To…" : "Move All To…", systemImage: "folder") { Task { await moveResults() } }
+                                .buttonStyle(.glass)
+                                .disabled(running)
                             Button(trashable.count == 1 ? "Move to Trash" : "Move All to Trash", systemImage: "trash", action: trashResults)
                                 .buttonStyle(.glass)
                                 .help("Throw away \(trashable.count == 1 ? "this result" : "these results"); the originals aren't touched")
@@ -141,6 +145,11 @@ struct FileBatchView<Options: View>: View {
                                 }
                         }
                     }
+                    if let moveError { Text(moveError).font(.caption).foregroundStyle(.red) }
+                    if let saved = trashable.first {
+                        Text("Saved in \(FileManager.default.displayName(atPath: saved.deletingLastPathComponent().path)).")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Text(outputs.count > 1 ? "Click a result to preview it, or drag it to Finder or another app."
                                             : "Drag the result to Finder or another app.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -150,7 +159,7 @@ struct FileBatchView<Options: View>: View {
         .task {
             // Developer self-test (TOOLSHED_SELFTEST_RUN): press the main button by itself.
             guard !files.isEmpty, AutoRunHook.shouldRun() else { return }
-            job = Task { await run(asking: false); AutoRunHook.report(outputs) }
+            job = Task { await run(in: .besideOriginals); AutoRunHook.report(outputs) }
         }
     }
 
@@ -233,6 +242,16 @@ struct FileBatchView<Options: View>: View {
         trashed = []
     }
 
+    private func moveResults() async {
+        let result = await SaveLocation.moveResults(trashable, originals: files.first?.deletingLastPathComponent())
+        outputs = outputs.map { o in
+            guard let old = try? o.result.get(), let new = result.moved[old] else { return o }
+            return FileOutcome(input: o.input, result: .success(new))
+        }
+        selectedOutput = selectedOutput.map { result.moved[$0] ?? $0 }
+        moveError = result.error
+    }
+
     private func isShown(_ o: FileOutcome) -> Bool {
         if case .success(let u) = o.result { return u == shownOutput }
         return false
@@ -273,22 +292,17 @@ struct FileBatchView<Options: View>: View {
         return try await JobProgress.$report.withValue(update) { try await work() }
     }
 
-    /// `asking: false` skips the "where to save" sheet (the developer self-test runs unattended).
-    private func run(asking: Bool = true) async {
+    /// Saves to the default location unless `override` says otherwise. Nothing is asked before the run.
+    private func run(in override: SaveLocation.Choice? = nil) async {
         // Work from a snapshot: the list can't change mid-run, and the first file is always there.
         let inputs = files
         guard let first = inputs.first else { return }
-        let destination: SaveLocation.Choice
-        if asking, !changesInPlace {
-            guard let picked = await SaveLocation.choose(for: inputs) else { job = nil; return }
-            destination = picked
-        } else {
-            destination = .besideOriginals
-        }
+        let destination = override ?? (changesInPlace ? .besideOriginals : SaveLocation.defaultChoice)
 
         running = true
         outputs = []
         trashed = []
+        moveError = nil
         selectedOutput = nil
         current = 0
         let started = Date()

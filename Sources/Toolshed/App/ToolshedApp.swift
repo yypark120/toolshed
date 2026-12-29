@@ -2,7 +2,14 @@ import SwiftUI
 import CoreSpotlight
 import ToolshedCore
 
+/// The app, or with `--mcp` an MCP server on stdin/stdout and no UI.
 @main
+enum ToolshedMain {
+    @MainActor static func main() {
+        if CommandLine.arguments.contains("--mcp") { MCPServer.run() } else { ToolshedApp.main() }
+    }
+}
+
 struct ToolshedApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = AppModel.shared
