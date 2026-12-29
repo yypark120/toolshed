@@ -138,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "tool":
                     let link = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                         .queryItems?.first { $0.name == "link" }?.value
-                    if let link { model.pendingLink = link }
+                    if let link { Handoff.link = link }
                     model.openTool(id: arg)
                 case "search":
                     let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?
