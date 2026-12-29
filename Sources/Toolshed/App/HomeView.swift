@@ -20,7 +20,12 @@ struct HomeView: View {
             // the whole All Tools block on every scroll step. Laid out once, scrolling just moves it.
             VStack(alignment: .leading, spacing: 40) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Toolshed").font(.system(size: 34, weight: .bold))
+                    HStack(spacing: 10) {
+                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48)
+                            .padding(.leading, -4) // the icon's own margin
+                            .accessibilityHidden(true)
+                        Text("Toolshed").font(.system(size: 34, weight: .bold))
+                    }
                     SearchPanel()
                         .frame(maxWidth: 720)
                 }
@@ -28,6 +33,19 @@ struct HomeView: View {
                 .padding(.top, 20)
 
                 if !SearchPanel.isActive(model) {
+                    // Side by side where there is room, so Quick Start and All Tools start higher.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 20) {
+                            WorkspaceCards(column: true).frame(minWidth: 390, idealWidth: 390, maxWidth: .infinity)
+                            RecipeShelf(column: true).frame(minWidth: 390, idealWidth: 390, maxWidth: .infinity)
+                        }
+                        VStack(alignment: .leading, spacing: 32) {
+                            WorkspaceCards()
+                            RecipeShelf()
+                        }
+                    }
+                    .padding(.horizontal, 32)
+
                     QuickStart()
                         .padding(.horizontal, 32)
 
@@ -37,7 +55,7 @@ struct HomeView: View {
             }
             .padding(.bottom, 40)
             .frame(maxWidth: 1240, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .environment(\.revealTool, RevealTool(proxy: proxy))
         }
@@ -53,7 +71,7 @@ struct HomeView: View {
             if isDropTargeted {
                 ZStack {
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                        .strokeBorder(Color.app, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
                     Label("Drop to see tools for these files", systemImage: "arrow.down.document")
                         .font(.title3.weight(.medium))
                         .padding(.horizontal, 20).padding(.vertical, 12)
@@ -135,7 +153,7 @@ struct GroupedList: View {
             VStack(spacing: 0) {
                 ForEach(Array(tools.enumerated()), id: \.element.id) { index, tool in
                     if index > 0 { Divider().padding(.leading, 48) }
-                    SettingsRow(tool: tool) { model.open(tool) }
+                    SettingsRow(tool: tool) { model.open(tool, keepingPlace: title == "Recent") }
                         .contextMenu { PinButton(tool: tool) }
                 }
             }
@@ -242,7 +260,7 @@ struct AllToolsList: View {
                 .font(.callout.weight(on ? .semibold : .regular))
                 .padding(.horizontal, 11).padding(.vertical, 5)
                 .foregroundStyle(on ? Color.white : .primary)
-                .background(on ? Color.accentColor : Color.primary.opacity(0.06), in: .capsule)
+                .background(on ? Color.app : Color.primary.opacity(0.06), in: .capsule)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -395,14 +413,14 @@ private struct IndexRow: View {
         HStack(spacing: 8) {
             Image(systemName: tool.symbol)
                 .font(.system(size: 13))
-                .foregroundStyle(hovering ? Color.accentColor : AppleType.gray)
+                .foregroundStyle(hovering ? Color.app : AppleType.gray)
                 .frame(width: 20)
             Text(tool.name).lineLimit(1)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, minHeight: ToolIndex.rowHeight, maxHeight: ToolIndex.rowHeight, alignment: .leading)
-        .background(keyboard ? Color.accentColor.opacity(0.22) : hovering ? Color.primary.opacity(0.06) : .clear,
+        .background(keyboard ? Color.app.opacity(0.22) : hovering ? Color.primary.opacity(0.06) : .clear,
                     in: .rect(cornerRadius: 7, style: .continuous))
         // VoiceOver still reads each tool as a button.
         .accessibilityElement(children: .combine)
@@ -597,7 +615,7 @@ struct ResultRow: View {
         .padding(.vertical, 7)
         .background {
             if isHighlighted {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.accentColor)
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.app)
             }
         }
     }

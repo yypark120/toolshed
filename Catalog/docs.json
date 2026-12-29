@@ -462,6 +462,9 @@
         "cover up sensitive info before sharing",
         "permanently remove text from a pdf"
       ]
-    }
+    },
+    {"id": "compare-pdfs", "name": "Compare PDFs", "symbol": "doc.on.doc", "summary": "See what changed between two versions of a PDF.", "accepts": ["com.adobe.pdf"], "keywords": ["compare", "diff", "difference", "changes", "versions", "revision"], "objects": ["pdf", "document", "contract"], "excludes": ["image", "video", "audio"], "phrases": ["compare two pdfs", "what changed between two versions of a pdf", "find differences in documents", "diff two pdf files", "check revisions in a contract"]},
+    {"id": "watermark-pdf", "name": "Watermark PDF", "symbol": "drop.triangle", "summary": "Stamp text such as CONFIDENTIAL or DRAFT across every page.", "accepts": ["com.adobe.pdf"], "keywords": ["watermark", "stamp", "draft", "confidential", "overlay"], "objects": ["pdf", "document", "page"], "excludes": ["image", "video", "audio"], "phrases": ["watermark a pdf", "stamp confidential on a document", "add draft across every page", "put a watermark on my pdf pages", "mark a pdf as a copy"]},
+    {"id": "pdf-to-csv", "name": "PDF to CSV", "symbol": "tablecells", "summary": "Pull the tables out of a PDF into a spreadsheet file.", "accepts": ["com.adobe.pdf"], "keywords": ["table", "csv", "spreadsheet", "excel", "rows", "columns", "extract"], "objects": ["pdf", "document", "table", "statement"], "excludes": ["image", "video", "audio"], "phrases": ["convert pdf table to csv", "get a table out of a pdf into excel", "extract tables from a pdf", "turn a bank statement pdf into a spreadsheet", "pdf to spreadsheet"]}
   ]
 }

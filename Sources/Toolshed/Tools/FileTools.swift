@@ -133,7 +133,7 @@ struct FindDuplicatesTool: View {
                                             Button { keep[g.id] = f } label: {
                                                 HStack {
                                                     Image(systemName: keep[g.id] == f ? "largecircle.fill.circle" : "circle")
-                                                        .foregroundStyle(keep[g.id] == f ? Color.accentColor : .secondary)
+                                                        .foregroundStyle(keep[g.id] == f ? Color.app : .secondary)
                                                     Text(f.path.replacingOccurrences(of: folder?.path ?? "", with: "…"))
                                                         .lineLimit(1).truncationMode(.middle)
                                                     Spacer()
@@ -161,7 +161,7 @@ struct FindDuplicatesTool: View {
             Text("The selected file in each set is kept. Everything moves to the Trash, so you can put it back.")
                 .font(.caption).foregroundStyle(.secondary)
         } actions: {
-            Button("Find Duplicates") { Task { await scan() } }.buttonStyle(.glassProminent)
+            Button("Find Duplicates") { Task { await scan() } }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command)
                 .disabled(folder == nil || scanning)
             if !groups.isEmpty {
                 Button("Move Extras to Trash") { trashExtras() }
@@ -375,7 +375,7 @@ struct OrganizeDownloadsTool: View {
                 .font(.caption).foregroundStyle(.secondary)
             if let message { Text(message).foregroundStyle(.secondary) }
         } actions: {
-            Button("Organize") { organize() }.buttonStyle(.glassProminent).disabled(plan.isEmpty)
+            Button("Organize") { organize() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(plan.isEmpty)
             if !lastMoves.isEmpty { Button("Undo") { undo() } }
         }
         .task(id: "\(folder?.path ?? "")\(mode)") { plan = Self.makePlan(folder, mode: mode) }

@@ -4,7 +4,13 @@ import UniformTypeIdentifiers
 
 enum SidebarItem: Hashable {
     case home
+    case workspaces
+    case recipes
     case category(ToolCategory)
+    /// A row under Recent. Choosing one opens the tool; the sidebar never stays on it.
+    case recent(String)
+    /// The same for a row under Pinned (its own case: a tool can be in both lists).
+    case pinned(String)
     case setup
 }
 
@@ -32,6 +38,15 @@ final class AppModel {
         // Fewer files can mean fewer results than the highlighted row.
         didSet { highlighted = 0 }
     }
+    /// The Recent or Pinned row last clicked, so a tool listed in both highlights where you chose it.
+    private(set) var clickedRow: SidebarItem?
+    /// The sidebar row for what the window shows: the open tool's, or the section you're in.
+    var currentRow: SidebarItem? {
+        guard let id = path.last else { return sidebar }
+        if clickedRow == .pinned(id), pinnedIDs.contains(id) { return clickedRow }
+        if recentIDs.contains(id) { return .recent(id) }
+        return pinnedIDs.contains(id) ? .pinned(id) : nil
+    }
     /// Files waiting to be picked up by a tool page when it appears.
     var pendingFiles: [String: [URL]] = [:]
     /// Changes on every open so a tool page reloads even when it's already showing.
@@ -46,8 +61,29 @@ final class AppModel {
             && env["TOOLSHED_SELFTEST"] == nil && env["TOOLSHED_OPEN"] == nil && env["TOOLSHED_DRAWTEST"] == nil
     }()
 
-    /// ⌘[ : back out of a tool page.
-    func goBack() { if !path.isEmpty { path.removeLast() } }
+    /// What the window is showing, as far as Back and Forward care.
+    struct Place: Equatable {
+        var sidebar: SidebarItem?
+        var path: [String]
+    }
+    var place: Place { Place(sidebar: sidebar, path: path) }
+    private(set) var history = History(Place(sidebar: .home, path: []))
+
+    func visited(_ place: Place) {
+        if let heldRecent, place.path.last != heldRecent { settleRecent() }
+        history.visit(place)
+    }
+    /// ⌘[ or a swipe right.
+    func goBack() { if let place = history.back() { show(place) } }
+    /// ⌘] or a swipe left.
+    func goForward() { if let place = history.forward() { show(place) } }
+
+    private func show(_ place: Place) {
+        // A tool page is made afresh, the same as opening it.
+        if place.path != path { pageToken = UUID() }
+        sidebar = place.sidebar
+        path = place.path
+    }
     private(set) var recentIDs: [String]
     /// Tools you pinned to Quick Start, in the order you pinned them.
     private(set) var pinnedIDs: [String] = UserDefaults.standard.stringArray(forKey: "pinnedTools") ?? []
@@ -84,7 +120,16 @@ final class AppModel {
     }
 
     var recentTools: [Tool] { recentIDs.compactMap(catalog.tool(id:)) }
-    var pinnedTools: [Tool] { pinnedIDs.compactMap(catalog.tool(id:)) }
+    var pinnedTools: [Tool] { pinnedIDs.compactMap(item(id:)) }
+
+    /// A tool, or a saved recipe dressed as one so it can be pinned and listed like the rest.
+    func item(id: String) -> Tool? { catalog.tool(id: id) ?? Self.recipe(pageID: id).map(Self.item(for:)) }
+
+    static func pageID(for recipe: Recipe) -> String { "recipe.\(recipe.id.uuidString)" }
+    static func recipe(pageID: String) -> Recipe? { RecipeStore.shared.recipes.first { Self.pageID(for: $0) == pageID } }
+    static func item(for recipe: Recipe) -> Tool {
+        Tool(id: pageID(for: recipe), name: recipe.name, symbol: RecipesView.symbol, summary: recipe.summary, category: .files)
+    }
 
     func isPinned(_ tool: Tool) -> Bool { pinnedIDs.contains(tool.id) }
 
@@ -93,13 +138,42 @@ final class AppModel {
         UserDefaults.standard.set(pinnedIDs, forKey: "pinnedTools")
     }
 
-    func open(_ tool: Tool) {
-        if !droppedFiles.isEmpty { pendingFiles[tool.id] = droppedFiles }
-        recentIDs.removeAll { $0 == tool.id }
-        recentIDs.insert(tool.id, at: 0)
+    /// Forgets one recently used tool, or all of them.
+    func removeRecent(_ tool: Tool? = nil) {
+        if let tool { recentIDs.removeAll { $0 == tool.id } } else { recentIDs = [] }
+        UserDefaults.standard.set(recentIDs, forKey: "recentTools")
+        publishRecentTools()
+    }
+
+    /// A tool picked under Recent keeps its place in the list until you go somewhere else.
+    private var heldRecent: String?
+
+    /// Moves the held tool to the top, now that you've left it.
+    func settleRecent() {
+        guard let id = heldRecent else { return }
+        heldRecent = nil
+        if recentIDs.contains(id) { moveToTop(id) }
+    }
+
+    private func moveToTop(_ id: String) {
+        recentIDs.removeAll { $0 == id }
+        recentIDs.insert(id, at: 0)
         recentIDs = Array(recentIDs.prefix(6))
         UserDefaults.standard.set(recentIDs, forKey: "recentTools")
         publishRecentTools()
+    }
+
+    func open(_ tool: Tool, keepingPlace: Bool = false) {
+        if heldRecent != tool.id { settleRecent() }
+        // A recipe has a page of its own, and isn't one of the recent tools.
+        if Self.recipe(pageID: tool.id) != nil { return path = [tool.id] }
+        if !droppedFiles.isEmpty { pendingFiles[tool.id] = droppedFiles }
+        if keepingPlace, recentIDs.contains(tool.id) {
+            heldRecent = tool.id
+        } else {
+            heldRecent = nil
+            moveToTop(tool.id)
+        }
         // Usage signals for Spotlight and Siri Suggestions.
         SpotlightIndex.markUsed(tool)
         ToolIntentDonation.donate(tool.id)
@@ -107,9 +181,19 @@ final class AppModel {
         path = [tool.id]
     }
 
+    func openWorkspace(_ kind: WorkspaceKind) {
+        path = [kind.pageID]
+    }
+
     /// Opens a tool from outside the window (Spotlight, Finder, menu bar), optionally with files.
     func openTool(id: String, files: [URL] = []) {
-        guard let tool = catalog.tool(id: id) else { return showMainWindow() }
+        if let kind = WorkspaceKind(pageID: id) {
+            showMainWindow()
+            sidebar = .home
+            if let file = files.first { WorkspaceStore.shared.open(file, in: kind) }
+            return openWorkspace(kind)
+        }
+        guard let tool = item(id: id) else { return showMainWindow() }
         showMainWindow()
         if sidebar != .home { sidebar = .home }
         query = ""
@@ -170,6 +254,13 @@ final class AppModel {
     /// Clicking a sidebar row always lands on that row's top level, even if it's already
     /// selected and a tool is open on top of it. "All Tools" also resets the search (home button).
     func sidebarClicked(_ item: SidebarItem) {
+        switch item {
+        case .recent(let id), .pinned(let id):
+            clickedRow = item
+            if let tool = self.item(id: id) { open(tool, keepingPlace: item == .recent(id)) }
+            return
+        default: break
+        }
         if sidebar != item { sidebar = item }
         path = []
         if item == .home {

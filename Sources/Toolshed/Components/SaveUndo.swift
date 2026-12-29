@@ -49,6 +49,7 @@ final class SaveUndo {
     /// Call with what a tool just wrote. `since` drops anything that existed before the save began.
     func record(_ urls: [URL], since start: Date? = nil) {
         let files = urls.compactMap { url -> File? in
+            if WorkspaceFiles.contains(url) { return nil }
             if let start {
                 guard let created = try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.creationDateKey]).creationDate,
                       created >= start.addingTimeInterval(-1) else { return nil }

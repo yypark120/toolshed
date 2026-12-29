@@ -25,7 +25,7 @@ struct ToolLayout<Stage: View, Controls: View, Actions: View>: View {
             .overlay {
                 if isTargeted {
                     RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                        .strokeBorder(Color.app, lineWidth: 3)
                         .padding(8)
                         .allowsHitTesting(false)
                 }
@@ -93,6 +93,11 @@ extension ToolLayout where Actions == EmptyView {
     init(onDrop: (([URL]) -> Void)? = nil, @ViewBuilder stage: () -> Stage, @ViewBuilder controls: () -> Controls) {
         self.init(onDrop: onDrop, stage: stage, controls: controls, actions: { EmptyView() })
     }
+}
+
+extension FocusedValues {
+    /// Opens the file chooser of the tool on screen.
+    @Entry var chooseFiles: (() -> Void)? = nil
 }
 
 extension EnvironmentValues {
@@ -163,6 +168,7 @@ struct ChosenItem: View {
             Spacer(minLength: 4)
             Button("Choose…", action: choose).fixedSize()
         }
+        .focusedSceneValue(\.chooseFiles, choose)
     }
 
     /// An open panel that returns what was picked.

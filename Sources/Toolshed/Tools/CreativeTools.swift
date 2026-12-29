@@ -22,6 +22,15 @@ struct BeautifyScreenshotTool: View {
     /// The preview-sized decode, reused while only the settings change.
     @State private var source: (url: URL, modified: Date?, image: CGImage)?
 
+    static func beautify(_ url: URL, background: Int, padding: Double, radius: Double, shadow: Bool) async throws -> URL {
+        try await offMain {
+            let out = OutputPath.beside(url, suffix: " pretty", ext: "png")
+            try ImageFile.write(try Self.render(try ImageFile.load(url), background: background, padding: padding,
+                                                radius: radius, shadow: shadow), to: out, type: .png)
+            return out
+        }
+    }
+
     var body: some View {
             FileBatchView(accepted: [.image], actionTitle: "Beautify", files: $files, preview: .resultOnly) {
                 HStack {
@@ -29,7 +38,7 @@ struct BeautifyScreenshotTool: View {
                         Button { background = i } label: {
                             Circle().fill(LinearGradient(colors: Self.backgrounds[i].1.map(Color.init), startPoint: .topLeading, endPoint: .bottomTrailing))
                                 .frame(width: 30, height: 30)
-                                .overlay(Circle().strokeBorder(background == i ? Color.accentColor : .clear, lineWidth: 3))
+                                .overlay(Circle().strokeBorder(background == i ? Color.app : .clear, lineWidth: 3))
                         }.buttonStyle(.plain).help(Self.backgrounds[i].0)
                     }
                 }
@@ -37,13 +46,8 @@ struct BeautifyScreenshotTool: View {
                 Slider(value: $radius, in: 0...40) { Text("Corners") }
                 Toggle("Shadow", isOn: $shadow)
             } process: { [background, padding, radius, shadow] url in
-                try await offMain {
-                    let out = OutputPath.beside(url, suffix: " pretty", ext: "png")
-                    try ImageFile.write(try Self.render(try ImageFile.load(url), background: background, padding: padding,
-                                                        radius: radius, shadow: shadow), to: out, type: .png)
-                    return out
-                }
-            }
+            try await Self.beautify(url, background: background, padding: padding, radius: radius, shadow: shadow)
+        }
             .stage(key: "\(background)\(padding)\(radius)\(shadow)", preview.map { Image(nsImage: $0).resizable().scaledToFit().accessibilityLabel("Preview") })
         .task(id: "\(files.first?.path ?? "")\(background)\(padding)\(radius)\(shadow)") {
             let url = files.first
@@ -410,7 +414,7 @@ struct TextToSpeechTool: View {
             if let message { Text(message).foregroundStyle(.secondary) }
         } actions: {
             Button(speaker.speaking ? "Stop" : "Speak", systemImage: speaker.speaking ? "stop.fill" : "play.fill") { toggle() }
-                .buttonStyle(.glassProminent).disabled(text.isEmpty)
+                .buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).disabled(text.isEmpty)
             Button("Save as Audio…") { Task { await export() } }.disabled(text.isEmpty)
         }
         .task { await loadVoices() }
@@ -532,7 +536,7 @@ struct RecordAudioTool: View {
                         Image(systemName: model.isRecording ? "stop.fill" : "mic.fill")
                             .font(.system(size: 28)).frame(width: 70, height: 70)
                     }
-                    .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(model.isRecording ? .red : .accentColor)
+                    .buttonStyle(.glassProminent).buttonBorderShape(.circle).tint(model.isRecording ? .red : Color.app)
                     .accessibilityLabel(model.isRecording ? "Stop recording" : "Start recording")
                     Text(model.isRecording ? Timecode.format(model.elapsed) : "Ready")
                         .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
@@ -731,7 +735,7 @@ struct RecordScreenTool: View {
             Button(model.recording ? "Stop Recording" : "Start Recording") {
                 Task { model.recording ? await model.stop() : await model.start() }
             }
-            .buttonStyle(.glassProminent).tint(model.recording ? .red : .accentColor)
+            .buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: .command).tint(model.recording ? .red : Color.app)
         }
         .task {
             await model.load()
