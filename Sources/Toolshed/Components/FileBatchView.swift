@@ -30,6 +30,8 @@ struct FileBatchView<Options: View>: View {
     private var stageReplacesResults = false
     private var stageKey: AnyHashable?
     private var workingText = "Working…"
+    /// How many files may be processed at once (see `parallel`).
+    private var atOnce = 1
 
     @State private var width = CGFloat.infinity
     @State private var showingResult = true
@@ -522,6 +524,17 @@ struct FileBatchView<Options: View>: View {
             catch { outputs = [FileOutcome(input: first, result: .failure(error))] }
         case .each:
             let process = perRun?(inputs) ?? self.process
+            if atOnce > 1, inputs.count > 1, FileBatch.distinctNames(inputs) {
+                stopped = await FileBatch.each(inputs, atOnce: atOnce) { url in
+                    try SaveLocation.place(try await process(url), from: url, in: destination)
+                } finished: { done, results in
+                    current = min(done, inputs.count - 1)
+                    progress = Double(done) / Double(inputs.count)
+                    JobActivity.report(progress)
+                    outputs = results
+                }
+                break
+            }
             for (i, url) in inputs.enumerated() {
                 current = i
                 if Task.isCancelled { break }
@@ -557,6 +570,14 @@ extension FileBatchView {
         copy.stageKey = key
         copy.ownStage = content.map { AnyView($0.frame(maxWidth: .infinity, maxHeight: .infinity)) }
         copy.stageReplacesResults = replacesResults
+        return copy
+    }
+
+    /// Lets several files run at once. Only for tools whose work on one file is independent of the others
+    /// and leaves the main actor (`offMain`).
+    func parallel() -> Self {
+        var copy = self
+        copy.atOnce = min(6, max(2, ProcessInfo.processInfo.activeProcessorCount - 2))
         return copy
     }
 
@@ -736,5 +757,44 @@ enum OutputPath {
             n += 1
         }
         return candidate
+    }
+}
+
+/// Running a batch several files at a time.
+@MainActor
+enum FileBatch {
+    /// Outputs are named after their input, so two inputs with one name could pick the same output
+    /// at the same moment. Those batches run one at a time.
+    nonisolated static func distinctNames(_ inputs: [URL]) -> Bool {
+        Set(inputs.map { $0.deletingPathExtension().lastPathComponent.lowercased() }).count == inputs.count
+    }
+
+    /// Runs `work` on every input, `atOnce` at a time, and reports the outcomes so far in the inputs'
+    /// order. Returns true if it was cancelled before every file had been started.
+    static func each(_ inputs: [URL], atOnce: Int, work: @escaping (URL) async throws -> URL,
+                     finished: (Int, [FileOutcome]) -> Void) async -> Bool {
+        var slots = [FileOutcome?](repeating: nil, count: inputs.count)
+        var next = 0, done = 0
+        await withTaskGroup(of: (Int, Result<URL, Error>).self) { group in
+            func start() {
+                guard next < inputs.count, !Task.isCancelled else { return }
+                let i = next
+                next += 1
+                group.addTask { @MainActor in
+                    do { return (i, .success(try await work(inputs[i]))) }
+                    catch { return (i, .failure(error)) }
+                }
+            }
+            for _ in 0..<atOnce { start() }
+            while let (i, result) = await group.next() {
+                slots[i] = FileOutcome(input: inputs[i], result: result)
+                done += 1
+                finished(done, slots.compactMap { $0 })
+                start()
+            }
+        }
+        guard next < inputs.count else { return false }
+        finished(done, slots.compactMap { $0 } + [FileOutcome(input: inputs[next], result: .failure(FileOutcome.cancelled))])
+        return true
     }
 }
