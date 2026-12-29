@@ -550,7 +550,7 @@ do {
         let input = sample(kind == .tagTempo ? "s.mp3" : inputs[kind.inputs[0]]!)
         // Merging takes two files.
         var given = [input]
-        if kind == .mergeVideos || kind == .mergeAudio {
+        if kind == .mergeVideos || kind == .mergeAudio || kind == .stitchImages {
             let second = sample("2 " + input.lastPathComponent)
             try FileManager.default.copyItem(at: input, to: second)
             given.append(second)
@@ -570,6 +570,35 @@ do {
           && !Recipe(steps: [Recipe.Step(.watermark), Recipe.Step(.mergePDFs)]).accepts(sample("p.png")))
     check("recipe rejects steps that don't fit", Recipe(steps: [Recipe.Step(.mergePDFs), Recipe.Step(.resizeImage)]).problem != nil)
 }
+
+// MARK: Stitch and units
+do {
+    let sizes = [CGSize(width: 100, height: 50), CGSize(width: 200, height: 200)]
+    let column = StitchImagesTool.arrange(sizes, layout: .column, gap: 10)
+    check("stitch column takes the narrowest width", column.size == CGSize(width: 100, height: 160), "\(column.size)")
+    let row = StitchImagesTool.arrange(sizes, layout: .row, gap: 0)
+    check("stitch row takes the shortest height", row.size == CGSize(width: 150, height: 50), "\(row.size)")
+    let grid = StitchImagesTool.arrange(sizes + sizes + [sizes[0]], layout: .grid, gap: 4)
+    check("stitch grid has three columns for five", grid.size == CGSize(width: 308, height: 104), "\(grid.size)")
+    let dir = f("stitch"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let a = dir.appendingPathComponent("a.png"), b = dir.appendingPathComponent("b.png")
+    try FileManager.default.copyItem(at: f("test.png"), to: a)
+    try FileManager.default.copyItem(at: f("test.png"), to: b)
+    let one = try ImageFile.load(a)
+    let made = try ImageFile.load(try StitchImagesTool.stitch([a, b], layout: .column, gap: 0))
+    check("stitch writes one picture", made.width == one.width && made.height == one.height * 2, "\(made.width)×\(made.height)")
+} catch { check("stitch", false, "\(error)") }
+func converted(_ v: Double, _ category: Units.Category, _ from: String, _ to: String) -> String {
+    Units.text(Units.convert(v, from: category.units.first { $0.id == from }!, to: category.units.first { $0.id == to }!))
+}
+check("freezing point", converted(32, .temperature, "°F", "°C") == "0" || abs(Double(converted(32, .temperature, "°F", "°C"))!) < 1e-6,
+      converted(32, .temperature, "°F", "°C"))
+check("body temperature", converted(37, .temperature, "°C", "°F") == "98.6", converted(37, .temperature, "°C", "°F"))
+check("absolute zero", converted(0, .temperature, "K", "°C") == "-273.15")
+check("a mile in kilometers", converted(1, .length, "mi", "km") == "1.609344")
+check("pounds to kilograms", converted(10, .weight, "lb", "kg") == "4.5359237")
+check("every category opens on two of its units", Units.Category.allCases.allSatisfy { c in
+    let ids = c.units.map(\.id); return ids.contains(c.usual.from) && ids.contains(c.usual.to) && Set(ids).count == ids.count })
 
 // MARK: Files and Mac
 do {

@@ -65,7 +65,7 @@ extension Recipe {
 
     enum Kind: String, Codable, CaseIterable {
         case convertImage, resizeImage, compressImage, rotateImage, cropImage, upscaleImage, removeMetadata,
-             removeBackground, blurFaces, watermark, beautify, appIcon, imagesToPDF
+             removeBackground, blurFaces, watermark, beautify, appIcon, stitchImages, imagesToPDF
         case mergePDFs, splitPDF, deletePages, extractPages, cropPDF, numberPages, watermarkPDF, makeSearchable,
              compressPDF, pdfToImages, pdfToCSV
         case convertDocuments, wordToPDF, powerpointToPDF, excelToPDF, markdownToPDF, extractText
@@ -89,6 +89,7 @@ extension Recipe {
             case .watermark: ("Watermark", "watermark", [.image, .pdf], nil)
             case .beautify: ("Beautify Screenshot", "beautify-screenshot", [.image], .image)
             case .appIcon: ("App Icon Maker", "app-icon", [.image], .any)
+            case .stitchImages: ("Stitch Images", "stitch-images", [.image], .image)
             case .imagesToPDF: ("Images to PDF", "images-to-pdf", [.image], .pdf)
             case .mergePDFs: ("Merge PDFs", "merge-pdfs", [.pdf], .pdf)
             case .splitPDF: ("Split PDF", "split-pdf", [.pdf], .pdf)
@@ -152,7 +153,7 @@ extension Recipe {
 
         /// Whether it turns all the files into one.
         var combines: Bool {
-            [.mergePDFs, .imagesToPDF, .zip, .mergeVideos, .mergeAudio].contains(self)
+            [.mergePDFs, .imagesToPDF, .zip, .mergeVideos, .mergeAudio, .stitchImages].contains(self)
         }
 
         var number: Number? {
@@ -198,6 +199,7 @@ extension Recipe {
             case .blurFaces: ["Blur", "Pixelate", "Solid"]
             case .beautify: BeautifyScreenshotTool.backgrounds.map(\.0)
             case .appIcon: ["Rounded", "Square"]
+            case .stitchImages: StitchImagesTool.Layout.allCases.map(\.rawValue)
             case .convertDocuments: ["docx", "odt", "rtf", "txt", "html", "epub"]
             case .markdownToPDF: ["Clean", "Serif", "GitHub"]
             case .convertVideo: ConvertVideoTool.Target.allCases.map(\.rawValue)
@@ -351,7 +353,7 @@ extension Recipe.Step {
             try new.write(to: url, atomically: true, encoding: .utf8)
             return url
         case .unzip: return try await ZipUnzipTool.extract(url)
-        case .imagesToPDF, .mergePDFs, .zip, .mergeVideos, .mergeAudio: return try await combine([url])
+        case .imagesToPDF, .mergePDFs, .zip, .mergeVideos, .mergeAudio, .stitchImages: return try await combine([url])
         }
     }
 
@@ -361,6 +363,8 @@ extension Recipe.Step {
         case .mergePDFs: try await offMain { try MergePDFsTool.merge(urls) }
         case .mergeVideos: try await MergeVideosTool.merge(urls)
         case .mergeAudio: try await MergeAudioTool.merge(urls)
+        case .stitchImages:
+            try await offMain { try StitchImagesTool.stitch(urls, layout: .init(rawValue: choice) ?? .column, gap: 0) }
         case .zip: try await ZipUnzipTool.zip(urls)
         default: try await process(urls[0])
         }

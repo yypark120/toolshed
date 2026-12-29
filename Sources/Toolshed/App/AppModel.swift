@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 enum SidebarItem: Hashable {
     case home
+    case workspaces
     case recipes
     case category(ToolCategory)
     /// A row under Recent. Choosing one opens the tool; the sidebar never stays on it.

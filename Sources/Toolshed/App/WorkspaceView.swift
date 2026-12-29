@@ -184,7 +184,11 @@ struct WorkspaceCards: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Workspaces").font(.title2.bold())
+            HStack(alignment: .firstTextBaseline) {
+                Text("Workspaces").font(.title2.bold())
+                Spacer()
+                Button("Show All") { model.sidebarClicked(.workspaces) }.buttonStyle(.plain).foregroundStyle(Color.app)
+            }
             let layout = column ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 ForEach(WorkspaceKind.allCases) { WorkspaceCard(kind: $0) }
@@ -193,25 +197,54 @@ struct WorkspaceCards: View {
     }
 }
 
+/// The Workspaces page: each workspace as a card that lists what it can do.
+struct WorkspacesView: View {
+    static let symbol = "rectangle.3.group"
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 16, alignment: .top)], spacing: 16) {
+                ForEach(WorkspaceKind.allCases) { WorkspaceCard(kind: $0, listsTools: true) }
+            }
+            .padding(24)
+        }
+        .navigationTitle("Workspaces")
+    }
+}
+
 private struct WorkspaceCard: View {
     let kind: WorkspaceKind
+    /// The taller card of the Workspaces page, with every tool named under the title.
+    var listsTools = false
     @Environment(AppModel.self) private var model
     @State private var targeted = false
     @State private var hovering = false
 
     var body: some View {
         Button { model.openWorkspace(kind) } label: {
-            HStack(spacing: 12) {
-                Image(systemName: kind.symbol).font(.system(size: 24, weight: .medium)).foregroundStyle(Color.app)
-                    .frame(width: 34)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(kind.title).font(.headline)
-                    Text(WorkspaceStore.shared.sessions[kind]?.original.lastPathComponent ?? kind.summary)
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(systemName: kind.symbol).font(.system(size: 24, weight: .medium)).foregroundStyle(Color.app)
+                        .frame(width: 34)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(kind.title).font(.headline)
+                        Text(WorkspaceStore.shared.sessions[kind]?.original.lastPathComponent ?? kind.summary)
+                            .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+                if listsTools {
+                    Divider()
+                    ForEach(kind.tools.compactMap(model.catalog.tool(id:))) { tool in
+                        HStack(spacing: 10) {
+                            Image(systemName: tool.symbol).foregroundStyle(Color.app).frame(width: 34)
+                            Text(tool.name).font(.callout)
+                        }
+                    }
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: homeCardHeight, maxHeight: homeCardHeight, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, listsTools ? 14 : 0)
+            .frame(maxWidth: .infinity, minHeight: homeCardHeight, maxHeight: listsTools ? nil : homeCardHeight,
+                   alignment: .leading)
             .background(.quinary, in: .rect(cornerRadius: 16))
             .background(hovering ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 16))
             .overlay {

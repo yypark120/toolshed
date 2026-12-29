@@ -285,6 +285,29 @@
       ]
     },
     {
+      "id": "unit-converter",
+      "name": "Unit Converter",
+      "symbol": "ruler",
+      "summary": "Convert length, weight, temperature, volume, area, speed, time and data sizes.",
+      "accepts": [],
+      "keywords": ["unit", "units", "convert", "metric", "imperial", "fahrenheit", "celsius", "kg", "lbs", "pounds", "kilograms", "miles", "feet", "cups"],
+      "objects": ["unit", "measurement", "temperature", "distance", "weight"],
+      "excludes": ["image", "pdf", "video", "audio", "file"],
+      "phrases": [
+        "convert units",
+        "fahrenheit to celsius",
+        "pounds to kilograms",
+        "lbs to kg",
+        "miles to kilometers",
+        "feet to meters",
+        "inches to cm",
+        "cups to milliliters",
+        "how many ounces in a gram",
+        "convert mph to km/h",
+        "gigabytes to megabytes"
+      ]
+    },
+    {
       "id": "url-encode",
       "name": "URL Encode/Decode",
       "symbol": "percent",
