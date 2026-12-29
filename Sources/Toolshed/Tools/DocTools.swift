@@ -259,7 +259,7 @@ struct SignPDFTool: View {
                                 .background(.white.opacity(0.9), in: .rect(cornerRadius: 8))
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 8)
-                                        .strokeBorder(style == option ? Color.accentColor : .clear, lineWidth: 2)
+                                        .strokeBorder(style == option ? Color.app : .clear, lineWidth: 2)
                                 }
                         }
                         .buttonStyle(.plain)

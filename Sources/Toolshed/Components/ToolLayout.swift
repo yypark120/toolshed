@@ -25,7 +25,7 @@ struct ToolLayout<Stage: View, Controls: View, Actions: View>: View {
             .overlay {
                 if isTargeted {
                     RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                        .strokeBorder(Color.app, lineWidth: 3)
                         .padding(8)
                         .allowsHitTesting(false)
                 }

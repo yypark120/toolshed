@@ -133,7 +133,7 @@ struct FindDuplicatesTool: View {
                                             Button { keep[g.id] = f } label: {
                                                 HStack {
                                                     Image(systemName: keep[g.id] == f ? "largecircle.fill.circle" : "circle")
-                                                        .foregroundStyle(keep[g.id] == f ? Color.accentColor : .secondary)
+                                                        .foregroundStyle(keep[g.id] == f ? Color.app : .secondary)
                                                     Text(f.path.replacingOccurrences(of: folder?.path ?? "", with: "…"))
                                                         .lineLimit(1).truncationMode(.middle)
                                                     Spacer()

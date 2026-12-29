@@ -146,7 +146,7 @@ struct AudioPlayerView: View {
                 let height = max(3, level * size.height)
                 let bar = CGRect(x: CGFloat(i) * step + step * 0.2, y: size.height - height, width: step * 0.6, height: height)
                 context.fill(Path(roundedRect: bar, cornerRadius: bar.width / 2),
-                             with: .color(.accentColor.opacity(0.55 + 0.45 * Double(level))))
+                             with: .color(Color.app.opacity(0.55 + 0.45 * Double(level))))
             }
         }
         .accessibilityHidden(true)
@@ -172,7 +172,7 @@ struct AudioPlayerView: View {
                 // Clipping, not colouring bar by bar, lets the played part sweep without stepping.
                 var heard = context
                 heard.clip(to: Path(CGRect(x: 0, y: 0, width: size.width * played, height: size.height)))
-                heard.fill(shape, with: .color(.accentColor))
+                heard.fill(shape, with: .color(Color.app))
                 for mark in marks {
                     context.fill(Path(CGRect(x: size.width * mark, y: 0, width: 1.5, height: size.height)), with: .color(.primary.opacity(0.7)))
                 }

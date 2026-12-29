@@ -64,44 +64,48 @@ struct Sidebar: View {
             get: { model.path.isEmpty ? model.sidebar : nil },
             set: { if let item = $0 { model.sidebarClicked(item) } })
         List(selection: selection) {
-            Label("All Tools", systemImage: "square.grid.2x2").tag(SidebarItem.home)
-            Label("Recipes", systemImage: RecipesView.symbol).tag(SidebarItem.recipes)
+            // Sidebar icons follow the Mac's accent unless each row is told otherwise.
+            Group {
+                Label("All Tools", systemImage: "square.grid.2x2").tag(SidebarItem.home)
+                Label("Recipes", systemImage: RecipesView.symbol).tag(SidebarItem.recipes)
 
-            Section("Categories") {
-                ForEach(ToolCategory.allCases) { category in
-                    Label(category.title, systemImage: category.symbol)
-                        .tag(SidebarItem.category(category))
-                }
-            }
-
-            if !model.pinnedTools.isEmpty {
-                Section("Pinned") {
-                    ForEach(model.pinnedTools) { tool in
-                        Label(tool.name, systemImage: tool.symbol)
-                            .tag(SidebarItem.pinned(tool.id))
-                            .contextMenu { Button("Unpin") { model.togglePin(tool) } }
+                Section("Categories") {
+                    ForEach(ToolCategory.allCases) { category in
+                        Label(category.title, systemImage: category.symbol)
+                            .tag(SidebarItem.category(category))
                     }
                 }
-            }
 
-            if !model.recentTools.isEmpty {
-                Section("Recent") {
-                    ForEach(model.recentTools) { tool in
-                        Label(tool.name, systemImage: tool.symbol)
-                            .tag(SidebarItem.recent(tool.id))
-                            .contextMenu {
-                                Button(model.isPinned(tool) ? "Unpin" : "Pin") { model.togglePin(tool) }
-                                Button("Remove from Recent") { model.removeRecent(tool) }
-                                Divider()
-                                Button("Clear Recents") { model.removeRecent() }
-                            }
+                if !model.pinnedTools.isEmpty {
+                    Section("Pinned") {
+                        ForEach(model.pinnedTools) { tool in
+                            Label(tool.name, systemImage: tool.symbol)
+                                .tag(SidebarItem.pinned(tool.id))
+                                .contextMenu { Button("Unpin") { model.togglePin(tool) } }
+                        }
                     }
                 }
-            }
 
-            Section {
-                Label("Setup", systemImage: "gearshape").tag(SidebarItem.setup)
+                if !model.recentTools.isEmpty {
+                    Section("Recent") {
+                        ForEach(model.recentTools) { tool in
+                            Label(tool.name, systemImage: tool.symbol)
+                                .tag(SidebarItem.recent(tool.id))
+                                .contextMenu {
+                                    Button(model.isPinned(tool) ? "Unpin" : "Pin") { model.togglePin(tool) }
+                                    Button("Remove from Recent") { model.removeRecent(tool) }
+                                    Divider()
+                                    Button("Clear Recents") { model.removeRecent() }
+                                }
+                        }
+                    }
+                }
+
+                Section {
+                    Label("Setup", systemImage: "gearshape").tag(SidebarItem.setup)
+                }
             }
+            .listItemTint(Accent.color(AccentStore.shared.stored).map(ListItemTint.fixed))
         }
         .listStyle(.sidebar)
     }

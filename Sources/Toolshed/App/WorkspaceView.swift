@@ -9,6 +9,7 @@ struct WorkspaceView: View {
     @State private var saved: URL?
     @State private var error: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered: String?
     /// How often each tool has been picked, so only the one just picked bounces.
     @State private var picks: [String: Int] = [:]
 
@@ -112,11 +113,15 @@ struct WorkspaceView: View {
                     }
                     .frame(minWidth: roomy ? 50 : 40)
                     .padding(.horizontal, roomy ? 6 : 2).padding(.vertical, 6)
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                    .background(selected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
+                    .foregroundStyle(selected ? Color.app : Color.secondary)
+                    .background(selected ? AnyShapeStyle(.quaternary) : hovered == item.id ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear),
+                                in: .rect(cornerRadius: 10))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .onHover { inside in
+                    if inside { hovered = item.id } else if hovered == item.id { hovered = nil }
+                }
                 .help("\(item.name): \(item.summary)")
                 .accessibilityLabel(item.name)
                 .accessibilityAddTraits(selected ? .isSelected : [])
@@ -181,11 +186,12 @@ private struct WorkspaceCard: View {
     let kind: WorkspaceKind
     @Environment(AppModel.self) private var model
     @State private var targeted = false
+    @State private var hovering = false
 
     var body: some View {
         Button { model.openWorkspace(kind) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: kind.symbol).font(.system(size: 28, weight: .medium)).foregroundStyle(Color.accentColor)
+                Image(systemName: kind.symbol).font(.system(size: 28, weight: .medium)).foregroundStyle(Color.app)
                     .frame(height: 34)
                 Text(kind.title).font(.title2.bold())
                 Text(WorkspaceStore.shared.sessions[kind]?.original.lastPathComponent ?? kind.summary)
@@ -194,12 +200,16 @@ private struct WorkspaceCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .background(.quinary, in: .rect(cornerRadius: 16))
+            .background(hovering ? Color.app.opacity(0.1) : .clear, in: .rect(cornerRadius: 16))
             .overlay {
-                if targeted { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentColor, lineWidth: 3) }
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Color.app.opacity(targeted ? 1 : hovering ? 0.45 : 0), lineWidth: targeted ? 3 : 1)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.smooth(duration: 0.15), value: hovering)
         .dropFiles(isTargeted: { targeted = $0 }) { urls in
             guard let url = urls.first(where: kind.accepts) ?? urls.first else { return }
             WorkspaceStore.shared.open(url, in: kind)
