@@ -523,6 +523,51 @@ do {
           && building.suggestedKinds.allSatisfy(building.nextKinds.contains))
     let shared = await Recipe.example.run([a, b], into: home.appendingPathComponent("example"))
     check("the example recipe makes one zip", shared.saved.count == 1 && shared.saved.first?.pathExtension == "zip", "\(shared.saved) \(shared.failures)")
+    // Every step, run once on a sample of what it takes.
+    let samples = home.appendingPathComponent("steps")
+    try FileManager.default.createDirectory(at: samples, withIntermediateDirectories: true)
+    func sample(_ name: String) -> URL { samples.appendingPathComponent(name) }
+    try FileManager.default.copyItem(at: a, to: sample("p.png"))
+    try FileManager.default.copyItem(at: two.saved[0], to: sample("d.pdf"))
+    try "# Title\n\nhello world".write(to: sample("t.md"), atomically: true, encoding: .utf8)
+    try "hello world".write(to: sample("w.txt"), atomically: true, encoding: .utf8)
+    try await FFmpeg.run(["-f", "lavfi", "-i", "testsrc=size=320x240:rate=15:duration=3", "-f", "lavfi", "-i", "sine=duration=3",
+                          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", sample("v.mp4").path])
+    try await FFmpeg.run(["-f", "lavfi", "-i", "sine=duration=8", sample("s.wav").path])
+    try await FFmpeg.run(["-f", "lavfi", "-i", "sine=duration=8", sample("s.mp3").path])
+    try FileManager.default.copyItem(at: try await ZipUnzipTool.zip([sample("t.md"), sample("w.txt")]), to: sample("z.zip"))
+    let inputs: [Recipe.FileKind: String] = [.image: "p.png", .pdf: "d.pdf", .video: "v.mp4", .audio: "s.wav",
+                                             .document: "w.txt", .text: "t.md", .archive: "z.zip", .any: "p.png"]
+    // These need speech recognition, which a command-line check can't ask permission for.
+    let asks: Set<Recipe.Kind> = [.transcribe, .addSubtitles]
+    for kind in Recipe.Kind.allCases where !asks.contains(kind) {
+        var step = Recipe.Step(kind)
+        if kind == .batchRename { step.text = "new " }
+        if kind == .findReplace { step.text = "hello"; step.text2 = "goodbye" }
+        if kind == .tempoPitch { step.number = 110 }
+        if kind == .trimVideo || kind == .trimAudio { step.text2 = "0:02" }
+        if kind == .deletePages { step.text = "2" }
+        let input = sample(kind == .tagTempo ? "s.mp3" : inputs[kind.inputs[0]]!)
+        // Merging takes two files.
+        var given = [input]
+        if kind == .mergeVideos || kind == .mergeAudio {
+            let second = sample("2 " + input.lastPathComponent)
+            try FileManager.default.copyItem(at: input, to: second)
+            given.append(second)
+        }
+        let out = await Recipe(name: "one", steps: [step]).run(given, into: home.appendingPathComponent("made/\(kind.rawValue)"))
+        // The samples have no face, maybe no subject, no table, no margins, and nothing left to compress.
+        let nothingToDo: [Recipe.Kind: String] = [.blurFaces: "No faces", .removeBackground: "subject", .pdfToCSV: "No tables",
+                                                  .cropPDF: "no white margins", .compressVideo: "Already compact"]
+        let expected = nothingToDo[kind].map { why in out.failures.contains { $0.contains(why) } } == true
+            || [.convertDocuments, .wordToPDF, .powerpointToPDF, .excelToPDF].contains(kind) && LibreOffice.path == nil
+        check("recipe step \(kind.rawValue)", !out.saved.isEmpty || expected, "\(out.failures)")
+    }
+    var chain = Recipe(steps: [Recipe.Step(.trimVideo), Recipe.Step(.extractAudio), Recipe.Step(.convertAudio)])
+    chain.steps[0].text2 = "0:02"
+    check("a chain across kinds is allowed", chain.problem == nil)
+    check("a kept kind still counts", Recipe(steps: [Recipe.Step(.watermark), Recipe.Step(.mergePDFs)]).problem == nil
+          && !Recipe(steps: [Recipe.Step(.watermark), Recipe.Step(.mergePDFs)]).accepts(sample("p.png")))
     check("recipe rejects steps that don't fit", Recipe(steps: [Recipe.Step(.mergePDFs), Recipe.Step(.resizeImage)]).problem != nil)
 }
 

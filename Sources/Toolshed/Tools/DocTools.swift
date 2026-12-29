@@ -1072,18 +1072,22 @@ struct MarkdownToPDFTool: View {
     @State var files: [URL]
     @AppStorage("MarkdownToPDFTool.style") private var style = "Clean"
 
+    static func make(_ url: URL, style: String) async throws -> URL {
+        let markdown = try String(contentsOf: url, encoding: .utf8)
+        let html = Markdown.html(markdown, title: url.deletingPathExtension().lastPathComponent, style: style)
+        let (data, _) = try await WebPDFRenderer().render(html: html, baseURL: url.deletingLastPathComponent(), paginate: true)
+        let out = OutputPath.beside(url, suffix: "", ext: "pdf")
+        try data.write(to: out)
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: ["md", "markdown"].compactMap { UTType(filenameExtension: $0) } + [.plainText],
                       actionTitle: "Make PDF", files: $files) {
             Picker("Style", selection: $style) { Text("Clean").tag("Clean"); Text("Serif").tag("Serif"); Text("GitHub").tag("GitHub") }
                 .pickerStyle(.segmented)
         } process: { [style] url in
-            let markdown = try String(contentsOf: url, encoding: .utf8)
-            let html = Markdown.html(markdown, title: url.deletingPathExtension().lastPathComponent, style: style)
-            let (data, _) = try await WebPDFRenderer().render(html: html, baseURL: url.deletingLastPathComponent(), paginate: true)
-            let out = OutputPath.beside(url, suffix: "", ext: "pdf")
-            try data.write(to: out)
-            return out
+            try await Self.make(url, style: style)
         }
     }
 }

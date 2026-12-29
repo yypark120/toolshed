@@ -28,6 +28,30 @@ struct CropImagesTool: View {
     @AppStorage("CropImagesTool.width") private var exactWidth = 0
     @AppStorage("CropImagesTool.tolerance") private var tolerance = 12.0
 
+    static func crop(_ url: URL, mode: Mode, ratio: Ratio, anchor: Anchor, exactWidth: Int, tolerance: Double) async throws -> URL {
+        try await offMain {
+            let image = try ImageFile.load(url)
+            let size = CGSize(width: image.width, height: image.height)
+            let rect: CGRect
+            if mode == .trim {
+                guard let r = Self.trimRect(image, tolerance: Int(tolerance)) else { throw ToolError("No plain border to trim.") }
+                rect = r
+            } else {
+                let focus = anchor == .smart ? Self.subjectCenter(image) : nil
+                rect = Self.cropRect(size: size, ratio: ratio.value, anchor: anchor, focus: focus)
+            }
+            guard var out = image.cropping(to: rect.integral) else { throw ToolError("Couldn't crop.") }
+            if mode == .ratio, exactWidth > 0, exactWidth != out.width {
+                let w = CGFloat(exactWidth)
+                out = try ResizeImagesTool.draw(out, size: CGSize(width: w, height: (w / ratio.value).rounded()))
+            }
+            let type = ImageFile.outputType(for: url)
+            let path = OutputPath.beside(url, suffix: " cropped", ext: type.preferredFilenameExtension)
+            try ImageFile.write(out, to: path, type: type, quality: 0.92, metadata: ImageFile.metadata(url))
+            return path
+        }
+    }
+
     var body: some View {
         FileBatchView(accepted: [.image], actionTitle: "Crop", files: $files) {
             Picker("Mode", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }.labelsHidden()
@@ -52,27 +76,7 @@ struct CropImagesTool: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         } process: { [mode, ratio, anchor, exactWidth, tolerance] url in
-            try await offMain {
-                let image = try ImageFile.load(url)
-                let size = CGSize(width: image.width, height: image.height)
-                let rect: CGRect
-                if mode == .trim {
-                    guard let r = Self.trimRect(image, tolerance: Int(tolerance)) else { throw ToolError("No plain border to trim.") }
-                    rect = r
-                } else {
-                    let focus = anchor == .smart ? Self.subjectCenter(image) : nil
-                    rect = Self.cropRect(size: size, ratio: ratio.value, anchor: anchor, focus: focus)
-                }
-                guard var out = image.cropping(to: rect.integral) else { throw ToolError("Couldn't crop.") }
-                if mode == .ratio, exactWidth > 0, exactWidth != out.width {
-                    let w = CGFloat(exactWidth)
-                    out = try ResizeImagesTool.draw(out, size: CGSize(width: w, height: (w / ratio.value).rounded()))
-                }
-                let type = ImageFile.outputType(for: url)
-                let path = OutputPath.beside(url, suffix: " cropped", ext: type.preferredFilenameExtension)
-                try ImageFile.write(out, to: path, type: type, quality: 0.92, metadata: ImageFile.metadata(url))
-                return path
-            }
+            try await Self.crop(url, mode: mode, ratio: ratio, anchor: anchor, exactWidth: exactWidth, tolerance: tolerance)
         }
         .parallel()
     }

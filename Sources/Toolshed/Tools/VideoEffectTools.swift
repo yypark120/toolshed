@@ -199,6 +199,37 @@ struct AddSubtitlesTool: View {
     @AppStorage("TranscribeTool.localeID") private var localeID = Locale.current.identifier
     @State private var subtitleFile: URL?
 
+    static func subtitle(_ url: URL, source: Source, style: Style, size: Size, localeID: String, subtitleFile: URL?) async throws -> URL {
+        let cues: [Subtitles.Cue]
+        if source == .speech {
+            let t = try await Speech.transcribe(url, localeID: localeID)
+            cues = Subtitles.cues(t.segments.map { ($0.timestamp, $0.duration, $0.substring) })
+        } else {
+            let sibling = ["srt", "vtt"].map { url.deletingPathExtension().appendingPathExtension($0) }
+                .first { FileManager.default.fileExists(atPath: $0.path) }
+            guard let file = sibling ?? subtitleFile else { throw ToolError("Choose a subtitle file first.") }
+            cues = try Subtitles.read(file)
+        }
+        guard !cues.isEmpty else { throw ToolError(source == .speech ? "No speech was recognized." : "No subtitles found in that file.") }
+        switch style {
+        case .srt:
+            let out = OutputPath.beside(url, suffix: "", ext: "srt")
+            try Subtitles.srt(cues).write(to: out, atomically: true, encoding: .utf8)
+            return out
+        case .burned:
+            let out = OutputPath.beside(url, suffix: " subtitled", ext: url.pathExtension.lowercased() == "mov" ? "mov" : "mp4")
+            try await Subtitles.burn(cues, into: url, to: out, textScale: size.scale)
+            return out
+        case .soft:
+            guard FFmpeg.path != nil else { throw ToolError("Switchable subtitles need FFmpeg: brew install ffmpeg") }
+            // The video is copied as it is, and WebM's VP8 can't go into .mp4.
+            let ext = url.pathExtension.lowercased()
+            let out = OutputPath.beside(url, suffix: " subtitled", ext: ["mov", "webm"].contains(ext) ? ext : "mp4")
+            try await Subtitles.embed(cues, into: url, to: out)
+            return out
+        }
+    }
+
     var body: some View {
         FileBatchView(accepted: [.movie], actionTitle: "Add Subtitles", files: $files) {
             Picker("Subtitles", selection: $source) { ForEach(Source.allCases, id: \.self) { Text($0.rawValue) } }
@@ -231,34 +262,7 @@ struct AddSubtitlesTool: View {
                 Text("Needs FFmpeg: brew install ffmpeg. Burned-in subtitles work without it.").font(.caption).foregroundStyle(.orange)
             }
         } process: { [source, style, size, localeID, subtitleFile] url in
-            let cues: [Subtitles.Cue]
-            if source == .speech {
-                let t = try await Speech.transcribe(url, localeID: localeID)
-                cues = Subtitles.cues(t.segments.map { ($0.timestamp, $0.duration, $0.substring) })
-            } else {
-                let sibling = ["srt", "vtt"].map { url.deletingPathExtension().appendingPathExtension($0) }
-                    .first { FileManager.default.fileExists(atPath: $0.path) }
-                guard let file = sibling ?? subtitleFile else { throw ToolError("Choose a subtitle file first.") }
-                cues = try Subtitles.read(file)
-            }
-            guard !cues.isEmpty else { throw ToolError(source == .speech ? "No speech was recognized." : "No subtitles found in that file.") }
-            switch style {
-            case .srt:
-                let out = OutputPath.beside(url, suffix: "", ext: "srt")
-                try Subtitles.srt(cues).write(to: out, atomically: true, encoding: .utf8)
-                return out
-            case .burned:
-                let out = OutputPath.beside(url, suffix: " subtitled", ext: url.pathExtension.lowercased() == "mov" ? "mov" : "mp4")
-                try await Subtitles.burn(cues, into: url, to: out, textScale: size.scale)
-                return out
-            case .soft:
-                guard FFmpeg.path != nil else { throw ToolError("Switchable subtitles need FFmpeg: brew install ffmpeg") }
-                // The video is copied as it is, and WebM's VP8 can't go into .mp4.
-                let ext = url.pathExtension.lowercased()
-                let out = OutputPath.beside(url, suffix: " subtitled", ext: ["mov", "webm"].contains(ext) ? ext : "mp4")
-                try await Subtitles.embed(cues, into: url, to: out)
-                return out
-            }
+            try await Self.subtitle(url, source: source, style: style, size: size, localeID: localeID, subtitleFile: subtitleFile)
         }
     }
 }
@@ -312,6 +316,16 @@ struct EvenLoudnessTool: View {
     @AppStorage("EvenLoudnessTool.target") private var target: Target = .voice
     @AppStorage("EvenLoudnessTool.evenOut") private var evenOut = false
 
+    static func level(_ url: URL, target: Target, evenOut: Bool) async throws -> URL {
+        let isVideo = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true
+        let ext = url.pathExtension.lowercased()
+        let outExt = isVideo ? (["mp4", "mov", "m4v", "webm"].contains(ext) ? ext : "mp4")
+                             : (["mp3", "wav", "aiff", "flac", "m4a", "opus"].contains(ext) ? ext : "m4a")
+        let out = OutputPath.beside(url, suffix: " leveled", ext: outExt)
+        try await Loudness.normalize(url, to: out, target: target.lufs, evenOut: evenOut, isVideo: isVideo)
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.audio, .movie], actionTitle: "Even Out Loudness", files: $files) {
@@ -320,14 +334,8 @@ struct EvenLoudnessTool: View {
                 Text("Every file comes out at the same volume, so a batch of episodes or clips plays at one level.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [target, evenOut] url in
-                let isVideo = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true
-                let ext = url.pathExtension.lowercased()
-                let outExt = isVideo ? (["mp4", "mov", "m4v", "webm"].contains(ext) ? ext : "mp4")
-                                     : (["mp3", "wav", "aiff", "flac", "m4a", "opus"].contains(ext) ? ext : "m4a")
-                let out = OutputPath.beside(url, suffix: " leveled", ext: outExt)
-                try await Loudness.normalize(url, to: out, target: target.lufs, evenOut: evenOut, isVideo: isVideo)
-                return out
-            }
+            try await Self.level(url, target: target, evenOut: evenOut)
+        }
         }
     }
 }
@@ -343,6 +351,12 @@ struct StabilizeVideoTool: View {
     @State var files: [URL]
     @AppStorage("StabilizeVideoTool.strength") private var strength: Strength = .medium
 
+    static func steady(_ url: URL, strength: Strength) async throws -> URL {
+        let out = OutputPath.beside(url, suffix: " stabilized", ext: "mp4")
+        try await Self.stabilize(url, to: out, strength: strength)
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Stabilize", files: $files) {
@@ -351,10 +365,8 @@ struct StabilizeVideoTool: View {
                 Text("Zooms in slightly so the moving edges stay hidden. Stronger smoothing zooms more.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [strength] url in
-                let out = OutputPath.beside(url, suffix: " stabilized", ext: "mp4")
-                try await Self.stabilize(url, to: out, strength: strength)
-                return out
-            }
+            try await Self.steady(url, strength: strength)
+        }
         }
     }
 
@@ -411,6 +423,12 @@ struct ReverseVideoTool: View {
     @AppStorage("ReverseVideoTool.audio") private var audio: Audio = .reverse
     @AppStorage("ReverseVideoTool.boomerang") private var boomerang = false
 
+    static func flip(_ url: URL, audio: Audio, boomerang: Bool) async throws -> URL {
+        let out = OutputPath.beside(url, suffix: boomerang ? " boomerang" : " reversed", ext: "mp4")
+        try await Self.reverse(url, to: out, keepAudio: audio == .reverse && !boomerang, boomerang: boomerang)
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Reverse", files: $files) {
@@ -418,10 +436,8 @@ struct ReverseVideoTool: View {
                     .pickerStyle(.menu).disabled(boomerang)
                 Toggle("Boomerang: play forward, then backward (silent)", isOn: $boomerang)
             } process: { [audio, boomerang] url in
-                let out = OutputPath.beside(url, suffix: boomerang ? " boomerang" : " reversed", ext: "mp4")
-                try await Self.reverse(url, to: out, keepAudio: audio == .reverse && !boomerang, boomerang: boomerang)
-                return out
-            }
+            try await Self.flip(url, audio: audio, boomerang: boomerang)
+        }
         }
     }
 

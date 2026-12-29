@@ -106,22 +106,26 @@ enum MediaExport {
 struct MuteVideoTool: View {
     @State var files: [URL]
 
+    static func mute(_ url: URL) async throws -> URL {
+        let asset = AVURLAsset(url: url)
+        let duration = try await asset.load(.duration)
+        let composition = AVMutableComposition()
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        guard !videoTracks.isEmpty else { throw ToolError("No video track found.") }
+        for track in videoTracks {
+            let ct = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+            try ct?.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: track, at: .zero)
+            ct?.preferredTransform = try await track.load(.preferredTransform)
+        }
+        let isMP4 = url.pathExtension.lowercased() == "mp4"
+        let out = OutputPath.beside(url, suffix: " muted", ext: isMP4 ? "mp4" : "mov")
+        try await MediaExport.export(composition, preset: AVAssetExportPresetPassthrough, to: out, as: isMP4 ? .mp4 : .mov)
+        return out
+    }
+
     var body: some View {
         FileBatchView(accepted: [.movie], actionTitle: "Remove Audio", files: $files) { url in
-            let asset = AVURLAsset(url: url)
-            let duration = try await asset.load(.duration)
-            let composition = AVMutableComposition()
-            let videoTracks = try await asset.loadTracks(withMediaType: .video)
-            guard !videoTracks.isEmpty else { throw ToolError("No video track found.") }
-            for track in videoTracks {
-                let ct = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
-                try ct?.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: track, at: .zero)
-                ct?.preferredTransform = try await track.load(.preferredTransform)
-            }
-            let isMP4 = url.pathExtension.lowercased() == "mp4"
-            let out = OutputPath.beside(url, suffix: " muted", ext: isMP4 ? "mp4" : "mov")
-            try await MediaExport.export(composition, preset: AVAssetExportPresetPassthrough, to: out, as: isMP4 ? .mp4 : .mov)
-            return out
+            try await Self.mute(url)
         }
     }
 }

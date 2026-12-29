@@ -95,19 +95,23 @@ struct ConvertVideoTool: View {
     @AppStorage("ConvertVideoTool.target") private var target: Target = .mp4
     @AppStorage("ConvertVideoTool.fast") private var fast = false
 
+    static func convert(_ url: URL, target: Target, fast: Bool) async throws -> URL {
+        let out = OutputPath.beside(url, suffix: url.pathExtension.lowercased() == target.ext ? " converted" : "", ext: target.ext)
+        var args = ["-i", url.path]
+        args += fast ? ["-c", "copy"] : target.args
+        if target.ext == "mp4" || target.ext == "mov" { args += ["-movflags", "+faststart"] }
+        try await FFmpeg.run(args + [out.path])
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Convert", files: $files) {
                 Picker("Convert to", selection: $target) { ForEach(Target.allCases) { Text($0.rawValue).tag($0) } }
                 Toggle("Fast: copy streams without re-encoding (only works if the codecs already fit)", isOn: $fast)
             } process: { [target, fast] url in
-                let out = OutputPath.beside(url, suffix: url.pathExtension.lowercased() == target.ext ? " converted" : "", ext: target.ext)
-                var args = ["-i", url.path]
-                args += fast ? ["-c", "copy"] : target.args
-                if target.ext == "mp4" || target.ext == "mov" { args += ["-movflags", "+faststart"] }
-                try await FFmpeg.run(args + [out.path])
-                return out
-            }
+            try await Self.convert(url, target: target, fast: fast)
+        }
         }
     }
 }
@@ -117,6 +121,15 @@ struct ConvertVideoTool: View {
 struct ResizeVideoTool: View {
     @State var files: [URL]
     @AppStorage("ResizeVideoTool.height") private var height = 1080
+
+    static func resize(_ url: URL, height: Int) async throws -> URL {
+        let out = OutputPath.beside(url, suffix: " \(height)p", ext: "mp4")
+        // Scale the shorter side to `height`, whichever orientation the video has.
+        let scale = "scale='if(gt(iw,ih),-2,\(height))':'if(gt(iw,ih),\(height),-2)'"
+        try await FFmpeg.run(["-i", url.path, "-vf", scale, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", 
+                              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out.path])
+        return out
+    }
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -130,13 +143,8 @@ struct ResizeVideoTool: View {
                 Text("Sets the shorter side, keeping the aspect ratio (works for vertical videos too). For square or 9:16, use Crop & Rotate Video.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [height] url in
-                let out = OutputPath.beside(url, suffix: " \(height)p", ext: "mp4")
-                // Scale the shorter side to `height`, whichever orientation the video has.
-                let scale = "scale='if(gt(iw,ih),-2,\(height))':'if(gt(iw,ih),\(height),-2)'"
-                try await FFmpeg.run(["-i", url.path, "-vf", scale, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", 
-                                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out.path])
-                return out
-            }
+            try await Self.resize(url, height: height)
+        }
         }
     }
 }
@@ -155,6 +163,23 @@ struct CropRotateVideoTool: View {
     @AppStorage("CropRotateVideoTool.turn") private var turn: Turn = .none
     @AppStorage("CropRotateVideoTool.crop") private var crop: Crop = .none
 
+    static func apply(_ url: URL, turn: Turn, crop: Crop) async throws -> URL {
+        var filters: [String] = []
+        switch crop {
+        case .none: break
+        case .bars: filters.append(try await Self.detectBars(url))
+        default:
+            let r = switch crop { case .square: "1"; case .vertical: "9/16"; case .wide: "16/9"; default: "4/5" }
+            filters.append("crop='trunc(min(iw,ih*\(r))/2)*2':'trunc(min(ih,iw/(\(r)))/2)*2'")
+        }
+        if let f = turn.filter { filters.append(f) }
+        guard !filters.isEmpty else { throw ToolError("Choose a rotation or a crop.") }
+        let out = OutputPath.beside(url, suffix: " edited", ext: "mp4")
+        try await FFmpeg.run(["-i", url.path, "-vf", filters.joined(separator: ","), "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+                              "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", out.path])
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Apply", files: $files) {
@@ -162,21 +187,8 @@ struct CropRotateVideoTool: View {
                 Picker("Crop", selection: $crop) { ForEach(Crop.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.menu)
                 Text("Aspect-ratio crops keep the center of the frame.").font(.caption).foregroundStyle(.secondary)
             } process: { [turn, crop] url in
-                var filters: [String] = []
-                switch crop {
-                case .none: break
-                case .bars: filters.append(try await Self.detectBars(url))
-                default:
-                    let r = switch crop { case .square: "1"; case .vertical: "9/16"; case .wide: "16/9"; default: "4/5" }
-                    filters.append("crop='trunc(min(iw,ih*\(r))/2)*2':'trunc(min(ih,iw/(\(r)))/2)*2'")
-                }
-                if let f = turn.filter { filters.append(f) }
-                guard !filters.isEmpty else { throw ToolError("Choose a rotation or a crop.") }
-                let out = OutputPath.beside(url, suffix: " edited", ext: "mp4")
-                try await FFmpeg.run(["-i", url.path, "-vf", filters.joined(separator: ","), "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-                                      "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", out.path])
-                return out
-            }
+            try await Self.apply(url, turn: turn, crop: crop)
+        }
         }
     }
 
@@ -367,28 +379,32 @@ enum AudioCodec {
 struct MergeVideosTool: View {
     @State var files: [URL]
 
+    static func merge(_ urls: [URL]) async throws -> URL {
+        guard urls.count >= 2 else { throw ToolError("Add at least two videos.") }
+        let out = OutputPath.named("Merged", in: urls[0].deletingLastPathComponent(), ext: "mp4")
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-concat-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let list = urls.map { "file '\($0.path.replacingOccurrences(of: "'", with: "'\\''"))'" }.joined(separator: "\n")
+        try list.write(to: temp, atomically: true, encoding: .utf8)
+        // Stream copy is only safe when every clip has the same codecs, size and frame rate;
+        // otherwise FFmpeg can "succeed" and still write a broken file.
+        if await Self.allCompatible(urls) {
+            do {
+                try await FFmpeg.run(["-f", "concat", "-safe", "0", "-i", temp.path, "-c", "copy", "-movflags", "+faststart", out.path])
+            } catch {
+                try await Self.reencode(urls, to: out)
+            }
+        } else {
+            try await Self.reencode(urls, to: out)
+        }
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], mode: .combine, actionTitle: "Merge", files: $files, combine: { urls in
-                guard urls.count >= 2 else { throw ToolError("Add at least two videos.") }
-                let out = OutputPath.named("Merged", in: urls[0].deletingLastPathComponent(), ext: "mp4")
-                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("toolshed-concat-\(UUID().uuidString).txt")
-                defer { try? FileManager.default.removeItem(at: temp) }
-                let list = urls.map { "file '\($0.path.replacingOccurrences(of: "'", with: "'\\''"))'" }.joined(separator: "\n")
-                try list.write(to: temp, atomically: true, encoding: .utf8)
-                // Stream copy is only safe when every clip has the same codecs, size and frame rate;
-                // otherwise FFmpeg can "succeed" and still write a broken file.
-                if await Self.allCompatible(urls) {
-                    do {
-                        try await FFmpeg.run(["-f", "concat", "-safe", "0", "-i", temp.path, "-c", "copy", "-movflags", "+faststart", out.path])
-                    } catch {
-                        try await Self.reencode(urls, to: out)
-                    }
-                } else {
-                    try await Self.reencode(urls, to: out)
-                }
-                return out
-            })
+            try await Self.merge(urls)
+        })
             .note("Joins clips in the order shown. Clips from the same camera merge instantly; mixed sources get re-encoded to the first clip's size.")
         }
     }
@@ -496,6 +512,16 @@ struct VideoToGIFTool: View {
     @State private var start = ""
     @State private var length = ""
 
+    static func gif(_ url: URL, fps: Double, width: Double, start: String, length: String) async throws -> URL {
+        let out = OutputPath.beside(url, suffix: "", ext: "gif")
+        var args: [String] = []
+        if let s = Timecode.parse(start) { args += ["-ss", String(s)] }
+        if let l = Timecode.parse(length) { args += ["-t", String(l)] }
+        let filter = "fps=\(Int(fps)),scale=\(Int(width)):-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5"
+        try await FFmpeg.run(args + ["-i", url.path, "-filter_complex", filter, "-loop", "0", out.path])
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Make GIF", files: $files) {
@@ -508,14 +534,8 @@ struct VideoToGIFTool: View {
                 Text("Tip: GIFs get big fast. Under 10 seconds at 480 px is a good size for chat.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [fps, width, start, length] url in
-                let out = OutputPath.beside(url, suffix: "", ext: "gif")
-                var args: [String] = []
-                if let s = Timecode.parse(start) { args += ["-ss", String(s)] }
-                if let l = Timecode.parse(length) { args += ["-t", String(l)] }
-                let filter = "fps=\(Int(fps)),scale=\(Int(width)):-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5"
-                try await FFmpeg.run(args + ["-i", url.path, "-filter_complex", filter, "-loop", "0", out.path])
-                return out
-            }
+            try await Self.gif(url, fps: fps, width: width, start: start, length: length)
+        }
         }
     }
 }
@@ -526,6 +546,19 @@ struct ChangeSpeedTool: View {
     @State var files: [URL]
     @AppStorage("ChangeSpeedTool.speed") private var speed = 2.0
     @AppStorage("ChangeSpeedTool.dropAudio") private var dropAudio = false
+
+    static func change(_ url: URL, speed: Double, dropAudio: Bool) async throws -> URL {
+        let out = OutputPath.beside(url, suffix: " \(speed.formatted())x", ext: "mp4")
+        var args = ["-i", url.path, "-filter:v", "setpts=PTS/\(speed)"]
+        let hasAudio = await FFmpeg.hasAudio(url)
+        if dropAudio || !hasAudio {
+            args += ["-an"]
+        } else {
+            args += ["-filter:a", Self.atempo(speed), "-c:a", "aac", "-b:a", "192k"]
+        }
+        try await FFmpeg.run(args + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out.path])
+        return out
+    }
 
     var body: some View {
         Requires(tool: "ffmpeg") {
@@ -539,17 +572,8 @@ struct ChangeSpeedTool: View {
                 Slider(value: $speed, in: 0.25...8) { Text("Speed \(speed.formatted(.number.precision(.fractionLength(0...2))))×") }
                 Toggle("Remove audio (good for timelapses)", isOn: $dropAudio)
             } process: { [speed, dropAudio] url in
-                let out = OutputPath.beside(url, suffix: " \(speed.formatted())x", ext: "mp4")
-                var args = ["-i", url.path, "-filter:v", "setpts=PTS/\(speed)"]
-                let hasAudio = await FFmpeg.hasAudio(url)
-                if dropAudio || !hasAudio {
-                    args += ["-an"]
-                } else {
-                    args += ["-filter:a", Self.atempo(speed), "-c:a", "aac", "-b:a", "192k"]
-                }
-                try await FFmpeg.run(args + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out.path])
-                return out
-            }
+            try await Self.change(url, speed: speed, dropAudio: dropAudio)
+        }
         }
     }
 
@@ -574,6 +598,31 @@ struct ExtractFramesTool: View {
     @State private var at = "0:00"
     @AppStorage("ExtractFramesTool.jpeg") private var jpeg = false
 
+    static func frames(_ url: URL, mode: Mode, seconds: Double, count: Int, at: String, jpeg: Bool) async throws -> URL {
+        let ext = jpeg ? "jpg" : "png"
+        let quality = jpeg ? ["-q:v", "2"] : []
+        if mode == .single {
+            let t = Timecode.parse(at) ?? 0
+            let out = OutputPath.beside(url, suffix: " \(Timecode.format(t).replacingOccurrences(of: ":", with: "-"))", ext: ext)
+            try await FFmpeg.run(["-ss", String(t), "-i", url.path, "-frames:v", "1"] + quality + [out.path])
+            // Past the end FFmpeg writes nothing and still reports success.
+            guard FileManager.default.fileExists(atPath: out.path) else {
+                throw ToolError("There's no frame at \(Timecode.format(t)); the video is shorter than that.")
+            }
+            return out
+        }
+        let folder = try OutputPath.folder(beside: url, suffix: " frames")
+        let rate: String
+        if mode == .interval { rate = "fps=1/\(seconds)" }
+        else {
+            let d = await FFmpeg.duration(url)
+            guard d > 0 else { throw ToolError("Couldn't read the video's length.") }
+            rate = "fps=\(Double(count) / d)"
+        }
+        try await Self.extract(url, into: folder, rate: rate, ext: ext, quality: quality)
+        return folder
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.movie], actionTitle: "Extract Frames", files: $files) {
@@ -585,29 +634,8 @@ struct ExtractFramesTool: View {
                 }
                 Toggle("Save as JPEG instead of PNG", isOn: $jpeg)
             } process: { [mode, seconds, count, at, jpeg] url in
-                let ext = jpeg ? "jpg" : "png"
-                let quality = jpeg ? ["-q:v", "2"] : []
-                if mode == .single {
-                    let t = Timecode.parse(at) ?? 0
-                    let out = OutputPath.beside(url, suffix: " \(Timecode.format(t).replacingOccurrences(of: ":", with: "-"))", ext: ext)
-                    try await FFmpeg.run(["-ss", String(t), "-i", url.path, "-frames:v", "1"] + quality + [out.path])
-                    // Past the end FFmpeg writes nothing and still reports success.
-                    guard FileManager.default.fileExists(atPath: out.path) else {
-                        throw ToolError("There's no frame at \(Timecode.format(t)); the video is shorter than that.")
-                    }
-                    return out
-                }
-                let folder = try OutputPath.folder(beside: url, suffix: " frames")
-                let rate: String
-                if mode == .interval { rate = "fps=1/\(seconds)" }
-                else {
-                    let d = await FFmpeg.duration(url)
-                    guard d > 0 else { throw ToolError("Couldn't read the video's length.") }
-                    rate = "fps=\(Double(count) / d)"
-                }
-                try await Self.extract(url, into: folder, rate: rate, ext: ext, quality: quality)
-                return folder
-            }
+            try await Self.frames(url, mode: mode, seconds: seconds, count: count, at: at, jpeg: jpeg)
+        }
         }
     }
 
@@ -851,6 +879,12 @@ struct ConvertAudioTool: View {
     @AppStorage("ConvertAudioTool.format") private var format = "mp3"
     @AppStorage("ConvertAudioTool.kbps") private var kbps = 192
 
+    static func convert(_ url: URL, format: String, kbps: Int) async throws -> URL {
+        let out = OutputPath.beside(url, suffix: url.pathExtension.lowercased() == format ? " converted" : "", ext: format)
+        try await FFmpeg.run(["-i", url.path, "-vn"] + AudioCodec.args(for: format, kbps: kbps) + [out.path])
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.audio, .movie], actionTitle: "Convert", files: $files) {
@@ -864,10 +898,8 @@ struct ConvertAudioTool: View {
                     }.pickerStyle(.menu)
                 }
             } process: { [format, kbps] url in
-                let out = OutputPath.beside(url, suffix: url.pathExtension.lowercased() == format ? " converted" : "", ext: format)
-                try await FFmpeg.run(["-i", url.path, "-vn"] + AudioCodec.args(for: format, kbps: kbps) + [out.path])
-                return out
-            }
+            try await Self.convert(url, format: format, kbps: kbps)
+        }
         }
     }
 }
@@ -881,6 +913,26 @@ struct CleanAudioTool: View {
     @AppStorage("CleanAudioTool.normalize") private var normalize = true
     @AppStorage("CleanAudioTool.cutRumble") private var cutRumble = true
 
+    static func clean(_ url: URL, strength: Strength, normalize: Bool, cutRumble: Bool) async throws -> URL {
+        let (nr, nf) = switch strength { case .light: (10, -25); case .medium: (18, -30); case .strong: (28, -35) }
+        var chain: [String] = []
+        if cutRumble { chain.append("highpass=f=80") }
+        chain.append("afftdn=nr=\(nr):nf=\(nf):tn=1")
+        if normalize { chain.append("loudnorm=I=-16:TP=-1.5:LRA=11") }
+        let isVideo = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true
+        // Videos keep their container (ProRes can't go into .mp4); audio keeps common formats.
+        let inExt = url.pathExtension.lowercased()
+        let ext = isVideo ? (["mov", "mp4", "m4v", "mkv", "webm"].contains(inExt) ? inExt : "mov")
+                          : (["mp3", "wav", "flac", "aiff"].contains(inExt) ? inExt : "m4a")
+        let out = OutputPath.beside(url, suffix: " clean", ext: ext)
+        var args = ["-i", url.path, "-af", chain.joined(separator: ",")]
+        // WebM only takes Opus or Vorbis sound.
+        args += isVideo ? ["-c:v", "copy", "-c:a", ext == "webm" ? "libopus" : "aac", "-b:a", "192k"] : AudioCodec.args(for: ext, kbps: 192)
+        if normalize { args += ["-ar", "48000"] }
+        try await FFmpeg.run(args + [out.path])
+        return out
+    }
+
     var body: some View {
         Requires(tool: "ffmpeg") {
             FileBatchView(accepted: [.audio, .movie], actionTitle: "Clean Up", files: $files) {
@@ -891,24 +943,8 @@ struct CleanAudioTool: View {
                 Text("Works best on steady noise like fans, hiss and hum. Strong settings can make voices sound watery.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [strength, normalize, cutRumble] url in
-                let (nr, nf) = switch strength { case .light: (10, -25); case .medium: (18, -30); case .strong: (28, -35) }
-                var chain: [String] = []
-                if cutRumble { chain.append("highpass=f=80") }
-                chain.append("afftdn=nr=\(nr):nf=\(nf):tn=1")
-                if normalize { chain.append("loudnorm=I=-16:TP=-1.5:LRA=11") }
-                let isVideo = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .movie) == true
-                // Videos keep their container (ProRes can't go into .mp4); audio keeps common formats.
-                let inExt = url.pathExtension.lowercased()
-                let ext = isVideo ? (["mov", "mp4", "m4v", "mkv", "webm"].contains(inExt) ? inExt : "mov")
-                                  : (["mp3", "wav", "flac", "aiff"].contains(inExt) ? inExt : "m4a")
-                let out = OutputPath.beside(url, suffix: " clean", ext: ext)
-                var args = ["-i", url.path, "-af", chain.joined(separator: ",")]
-                // WebM only takes Opus or Vorbis sound.
-                args += isVideo ? ["-c:v", "copy", "-c:a", ext == "webm" ? "libopus" : "aac", "-b:a", "192k"] : AudioCodec.args(for: ext, kbps: 192)
-                if normalize { args += ["-ar", "48000"] }
-                try await FFmpeg.run(args + [out.path])
-                return out
-            }
+            try await Self.clean(url, strength: strength, normalize: normalize, cutRumble: cutRumble)
+        }
         }
     }
 }

@@ -13,164 +13,72 @@ struct Recipe: Codable, Identifiable, Equatable {
     /// Your description, shown on the card and the recipe's page.
     var note: String?
 
-    static let exampleNote = "An example: each step feeds the next."
+    static let exampleName = "Example: Share Photos (Zip)"
+    static let exampleNote = "Prepare images for sharing."
 
     /// Ships with the app, to show what a recipe is. It can be edited or deleted like any other.
     static var example: Recipe {
         var resize = Step(.resizeImage), convert = Step(.convertImage)
         resize.number = 2000
         convert.choice = "JPEG"
-        return Recipe(name: "Example: share photos", steps: [resize, convert, Step(.removeMetadata), Step(.zip)],
+        return Recipe(name: exampleName, steps: [resize, convert, Step(.removeMetadata), Step(.zip)],
                       note: exampleNote)
-    }
-
-    struct Step: Codable, Identifiable, Equatable {
-        var id = UUID()
-        var kind: Kind
-        /// The step's one setting, where it has one: a number or a choice (see `Kind`).
-        var number: Double
-        var choice: String
-
-        init(_ kind: Kind) {
-            self.kind = kind
-            number = kind.number?.initial ?? 0
-            choice = kind.choices.first ?? ""
-        }
-    }
-
-    /// What a step takes and makes.
-    enum FileKind: String {
-        case image, pdf, video, audio, archive, any
-
-        func accepts(_ url: URL) -> Bool {
-            let type = UTType(filenameExtension: url.pathExtension)
-            return switch self {
-            case .image: type?.conforms(to: .image) == true
-            case .pdf: type?.conforms(to: .pdf) == true
-            case .video: type?.conforms(to: .movie) == true
-            case .audio: type?.conforms(to: .audio) == true
-            case .archive: ZipUnzipTool.isArchive(url)
-            case .any: true
-            }
-        }
-
-        /// “an image”, “a PDF”: for saying why a file was refused.
-        var described: String {
-            switch self {
-            case .image: "an image"
-            case .pdf: "a PDF"
-            case .video: "a video"
-            case .audio: "an audio file"
-            case .archive: "an archive"
-            case .any: "a file"
-            }
-        }
-    }
-
-    enum Kind: String, Codable, CaseIterable {
-        case convertImage, resizeImage, compressImage, removeMetadata, removeBackground, imagesToPDF
-        case mergePDFs, makeSearchable, numberPages, compressPDF, splitPDF
-        case compressVideo, extractAudio
-        case zip, unzip
-
-        var title: String {
-            switch self {
-            case .convertImage: "Convert Images"
-            case .resizeImage: "Resize Images"
-            case .compressImage: "Compress Images"
-            case .removeMetadata: "Remove Metadata"
-            case .removeBackground: "Remove Background"
-            case .imagesToPDF: "Images to PDF"
-            case .mergePDFs: "Merge PDFs"
-            case .makeSearchable: "Make PDF Searchable"
-            case .numberPages: "Add Page Numbers"
-            case .compressPDF: "Compress PDF"
-            case .splitPDF: "Split PDF"
-            case .compressVideo: "Compress Video"
-            case .extractAudio: "Extract Audio"
-            case .zip: "Zip"
-            case .unzip: "Unzip"
-            }
-        }
-
-        var input: FileKind {
-            switch self {
-            case .convertImage, .resizeImage, .compressImage, .removeMetadata, .removeBackground, .imagesToPDF: .image
-            case .mergePDFs, .makeSearchable, .numberPages, .compressPDF, .splitPDF: .pdf
-            case .compressVideo, .extractAudio: .video
-            case .zip: .any
-            case .unzip: .archive
-            }
-        }
-
-        var output: FileKind {
-            switch self {
-            case .convertImage, .resizeImage, .compressImage, .removeMetadata, .removeBackground: .image
-            case .imagesToPDF, .mergePDFs, .makeSearchable, .numberPages, .compressPDF, .splitPDF: .pdf
-            case .compressVideo: .video
-            case .extractAudio: .audio
-            case .zip: .archive
-            case .unzip: .any
-            }
-        }
-
-        /// Whether it turns all the files into one.
-        var combines: Bool { self == .mergePDFs || self == .imagesToPDF || self == .zip }
-
-        var number: (label: String, initial: Double, range: ClosedRange<Double>)? {
-            switch self {
-            case .resizeImage: ("Longest side, pixels", 2000, 1...30_000)
-            case .compressImage: ("Quality, %", 70, 20...95)
-            case .splitPDF: ("Pages per file", 1, 1...500)
-            case .compressVideo: ("Target size, MB", 25, 1...100_000)
-            default: nil
-            }
-        }
-
-        var choices: [String] {
-            switch self {
-            case .convertImage: ImageFormat.allCases.map(\.rawValue)
-            case .compressPDF: ["Balanced", "Smallest", "Light"]
-            default: []
-            }
-        }
     }
 
     // MARK: Checking
 
+    /// What the files are after each step, starting from `made`. Fails at the first step that can't take them.
+    private func flow(from made: Set<FileKind>) -> (made: Set<FileKind>, refused: Step?) {
+        var made = made
+        for step in steps {
+            guard let next = step.output(after: made) else { return (made, step) }
+            made = next
+        }
+        return (made, nil)
+    }
+
     /// Why the steps can't run in this order, or nil if they can.
     var problem: String? {
-        guard var made = steps.first?.kind.input else { return "Add a step." }
-        for step in steps {
-            let wants = step.kind.input
-            if wants != .any, made != .any, wants != made { return "\(step.kind.title) needs \(wants.described)." }
-            made = step.kind.output
-        }
-        return nil
+        guard let first = steps.first else { return "Add a step." }
+        guard let step = flow(from: Set(first.kind.inputs)).refused else { return nil }
+        return "\(step.kind.title) needs \(Self.described(step.kind.inputs))."
     }
+
+    /// Whether the first step, and every one after it, can take this file.
+    func accepts(_ url: URL) -> Bool {
+        guard let first = steps.first else { return false }
+        let kinds = Set(first.kind.inputs.filter { $0.accepts(url) })
+        return !kinds.isEmpty && flow(from: kinds).refused == nil
+    }
+
+    static func described(_ kinds: [FileKind]) -> String {
+        kinds.map(\.described).joined(separator: " or ")
+    }
+    var inputDescribed: String { Self.described(steps.first?.kind.inputs ?? [.any]) }
 
     /// What can follow the last step.
     var nextKinds: [Kind] {
-        guard let made = steps.last?.kind.output else { return Kind.allCases }
-        return Kind.allCases.filter { made == .any || $0.input == .any || $0.input == made }
+        guard let first = steps.first else { return Kind.allCases }
+        let made = flow(from: Set(first.kind.inputs)).made
+        return Kind.allCases.filter { $0.output(after: made) != nil }
     }
 
     /// A few likely next steps, given what the recipe makes so far.
     var suggestedKinds: [Kind] {
-        let likely: [Kind] = switch steps.last?.kind.output {
-        case nil: [.resizeImage, .compressVideo, .mergePDFs]
-        case .image: [.resizeImage, .compressImage, .convertImage, .removeMetadata, .zip]
-        case .pdf: [.makeSearchable, .numberPages, .compressPDF, .zip]
-        case .video: [.compressVideo, .extractAudio, .zip]
-        case .audio, .archive: [.zip]
-        case .any: [.resizeImage, .mergePDFs, .zip]
-        }
+        let made = steps.first.map { flow(from: Set($0.kind.inputs)).made } ?? []
+        let likely: [Kind] = if steps.isEmpty { [.resizeImage, .compressVideo, .mergePDFs] }
+            else if made.contains(.any) { [.resizeImage, .mergePDFs, .zip] }
+            else if made.contains(.image) { [.resizeImage, .compressImage, .convertImage, .removeMetadata, .zip] }
+            else if made.contains(.pdf) { [.makeSearchable, .numberPages, .compressPDF, .zip] }
+            else if made.contains(.video) { [.compressVideo, .extractAudio, .zip] }
+            else if made.contains(.audio) { [.evenLoudness, .convertAudio, .zip] }
+            else if made.contains(.text) { [.markdownToPDF, .zip] }
+            else { [.zip] }
         let used = Set(steps.map(\.kind)), fits = Set(nextKinds)
         return Array(likely.filter { !used.contains($0) && fits.contains($0) }.prefix(3))
     }
 
     var summary: String { steps.map(\.kind.title).joined(separator: " → ") }
-    var input: FileKind { steps.first?.kind.input ?? .any }
 
     // MARK: Running
 
@@ -187,8 +95,8 @@ struct Recipe: Codable, Identifiable, Equatable {
     func run(_ inputs: [URL], into folder: URL? = nil) async -> Outcome {
         var outcome = Outcome()
         if let problem { outcome.failures = [problem]; return outcome }
-        let fit = inputs.filter { input.accepts($0) }
-        outcome.failures = inputs.filter { !input.accepts($0) }.map { "\($0.lastPathComponent): not \(input.described)" }
+        let fit = inputs.filter(accepts)
+        outcome.failures = inputs.filter { !accepts($0) }.map { "\($0.lastPathComponent): not \(inputDescribed)" }
         let batches = steps.contains { $0.kind.combines } ? [fit] : fit.map { [$0] }
         for batch in batches where !batch.isEmpty {
             do {
@@ -260,49 +168,6 @@ struct Recipe: Codable, Identifiable, Equatable {
     }
 }
 
-extension Recipe.Step {
-    /// The setting, kept inside what the tool allows.
-    private var value: Double {
-        guard let range = kind.number?.range else { return number }
-        return min(range.upperBound, max(range.lowerBound, number))
-    }
-
-    fileprivate func process(_ url: URL) async throws -> URL {
-        let value = value, choice = choice
-        switch kind {
-        case .convertImage:
-            let format = ImageFormat(rawValue: choice) ?? .jpeg
-            return try await offMain { try ConvertImagesTool.convert(url, to: format, quality: 0.85, keepMetadata: true) }
-        case .resizeImage:
-            return try await offMain { try ResizeImagesTool.resize(url, mode: .longest, pixels: Int(value), percent: 100) }
-        case .compressImage:
-            return try await offMain { try CompressImagesTool.compress(url, quality: value / 100, format: .jpeg, maxSide: nil) }
-        case .removeMetadata: return try await offMain { try RemoveMetadataTool.clean(url) }
-        case .removeBackground: return try await offMain { try RemoveBackgroundTool.cutOut(url) }
-        case .makeSearchable: return try await offMain { try OCRPDFTool.makeSearchable(url) }
-        case .numberPages: return try await offMain { try PageNumbersTool.apply(url, spec: .init()) }
-        case .compressPDF:
-            let level: CompressPDFTool.Level = choice == "Smallest" ? .strong : choice == "Light" ? .light : .balanced
-            return try await CompressPDFTool.compress(url, level: level)
-        case .splitPDF: return try await offMain { try SplitPDFTool.split(url, every: Int(value)) }
-        case .compressVideo:
-            return try await CompressVideoTool.compress(url, mode: .size, targetMB: value, quality: .medium, hevc: false)
-        case .extractAudio: return try await ExtractAudioTool.extract(url)
-        case .unzip: return try await ZipUnzipTool.extract(url)
-        case .imagesToPDF, .mergePDFs, .zip: return try await combine([url])
-        }
-    }
-
-    fileprivate func combine(_ urls: [URL]) async throws -> URL {
-        switch kind {
-        case .imagesToPDF: try await offMain { try ImagesToPDFTool.make(urls) }
-        case .mergePDFs: try await offMain { try MergePDFsTool.merge(urls) }
-        case .zip: try await ZipUnzipTool.zip(urls)
-        default: try await process(urls[0])
-        }
-    }
-}
-
 // MARK: - Keeping and running them
 
 /// The saved recipes, what is running, and the watched folders.
@@ -319,9 +184,14 @@ final class RecipeStore {
     private init() {
         if let data = UserDefaults.standard.data(forKey: "recipes"),
            let saved = try? JSONDecoder().decode([Recipe].self, from: data) { recipes = saved }
-        // Earlier builds of the example wrote a long description and a format that doesn't exist.
+        // Earlier builds of the example had other wording and a format that doesn't exist.
         for i in recipes.indices {
-            if recipes[i].note?.hasPrefix("Drop photos on this card") == true { recipes[i].note = Recipe.exampleNote }
+            let note = recipes[i].note
+            if recipes[i].name == "Example: share photos",
+               note == "An example: each step feeds the next." || note?.hasPrefix("Drop photos on this card") == true {
+                recipes[i].name = Recipe.exampleName
+                recipes[i].note = Recipe.exampleNote
+            }
             for j in recipes[i].steps.indices where recipes[i].steps[j].choice == "JPG" { recipes[i].steps[j].choice = "JPEG" }
         }
         // Added once, so deleting it is final.
@@ -404,7 +274,7 @@ final class RecipeStore {
                   let found = Self.files(in: key.folder) else { continue }
             guard var watch = watches[key] else { watches[key] = Watch(seen: Set(found.keys)); continue }
             watch.seen.formIntersection(found.keys) // a file that left and comes back counts as new
-            let fresh = found.filter { !watch.seen.contains($0.key) && recipe.input.accepts(URL(fileURLWithPath: $0.key)) }
+            let fresh = found.filter { !watch.seen.contains($0.key) && recipe.accepts(URL(fileURLWithPath: $0.key)) }
             var ready = fresh.filter { watch.pending[$0.key] == $0.value }.map(\.key)
             // A recipe that combines waits until everything arriving has arrived.
             if recipe.steps.contains(where: { $0.kind.combines }), ready.count < fresh.count { ready = [] }
