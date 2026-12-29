@@ -1,23 +1,13 @@
 import AppKit
 
-/// Where results are saved. Tools write next to the original; when you pick somewhere else,
-/// the finished files are moved there.
-///
-/// By default each run asks with the standard Mac folder sheet, opened on the default location.
-/// Its "Always save here" box makes that the default and stops asking (Setup turns it back on).
+/// Where results are saved. Tools save to the default location without asking, so the result shows
+/// in the app first; "Move To…" on the result sends it somewhere else. Its "Always save here" box
+/// makes that folder the default.
 @MainActor
 enum SaveLocation {
     enum Choice: Equatable {
         case besideOriginals
         case folder(URL)
-    }
-
-    static let askKey = "Save.askEachTime"
-    static let folderKey = "Save.defaultFolder"
-
-    static var asksEachTime: Bool {
-        get { UserDefaults.standard.object(forKey: askKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: askKey) }
     }
 
     /// The saved default: a folder, or nil for "next to the originals".
@@ -32,22 +22,19 @@ enum SaveLocation {
 
     static var defaultChoice: Choice { defaultFolder.map(Choice.folder) ?? .besideOriginals }
 
-    /// Asks where to save (or uses the default without asking). Nil means the sheet was cancelled.
-    /// Tools with no input file (downloads, scans) pass the folder they normally use as `home`;
-    /// for them "next to the originals" means that folder.
-    static func choose(for inputs: [URL], home: URL? = nil) async -> Choice? {
-        guard asksEachTime else { return defaultChoice }
-        let originals = inputs.first?.deletingLastPathComponent() ?? home
-
+    /// "Move To…": asks for a folder and moves finished results there. `moved` maps each old location
+    /// to its new one; it is empty if the sheet was cancelled.
+    static func moveResults(_ files: [URL], originals: URL?) async -> (moved: [URL: URL], error: String?) {
+        guard let first = files.first else { return ([:], nil) }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Save Here"
-        panel.message = inputs.count == 1 ? "Where should the result be saved?" : "Where should the results be saved?"
-        panel.directoryURL = defaultFolder ?? originals
-        let always = NSButton(checkboxWithTitle: "Always save here and don't ask again", target: nil, action: nil)
+        panel.prompt = "Move Here"
+        panel.message = files.count == 1 ? "Where should the result go?" : "Where should the results go?"
+        panel.directoryURL = first.deletingLastPathComponent()
+        let always = NSButton(checkboxWithTitle: "Always save here from now on", target: nil, action: nil)
         let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 36))
         always.frame.origin = NSPoint(x: 12, y: 9)
         accessory.addSubview(always)
@@ -60,15 +47,15 @@ enum SaveLocation {
         } else {
             response = panel.runModal()
         }
-        guard response == .OK, let folder = panel.url else { return nil }
+        guard response == .OK, let folder = panel.url else { return ([:], nil) }
 
-        // Picking the originals' own folder means "next to the originals", for this run and as a default.
-        let choice: Choice = same(folder, originals) ? .besideOriginals : .folder(folder)
-        if always.state == .on {
-            if case .folder(let f) = choice { defaultFolder = f } else { defaultFolder = nil }
-            asksEachTime = false
-        }
-        return choice
+        // Picking the originals' own folder as the default means "next to the originals".
+        if always.state == .on { defaultFolder = same(folder, originals) ? nil : folder }
+        var moved: [URL: URL] = [:]
+        do {
+            for file in files { moved[file] = try move(file, to: .folder(folder)) }
+        } catch { return (moved, error.localizedDescription) }
+        return (moved, nil)
     }
 
     /// Moves a finished result from next to its original into the chosen folder. Results the

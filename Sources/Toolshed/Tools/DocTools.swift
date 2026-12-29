@@ -63,8 +63,9 @@ struct PDFPickerHeader: View {
     }
 }
 
-func revealAfterSaving(_ action: () throws -> URL) -> String? {
-    do { NSWorkspace.shared.activateFileViewerSelecting([try action()]); return nil }
+/// Runs a save, keeping the file it made for the tool to show. Returns the error, if any.
+func keepResult(in saved: inout URL?, of action: () throws -> URL) -> String? {
+    do { saved = try action(); return nil }
     catch { return error.localizedDescription }
 }
 
@@ -75,6 +76,7 @@ struct FillFormsTool: View {
     @State private var url: URL?
     @State private var doc: PDFDocument?
     @State private var message: String?
+    @State private var saved: URL?
 
     var body: some View {
         VStack(spacing: 16) {
@@ -92,17 +94,18 @@ struct FillFormsTool: View {
                     }
                 }
             }
+            SavedResult(url: $saved, originals: url?.deletingLastPathComponent())
         }
         .onAppear { if url == nil { url = files.first } }
-        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) } }
+        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; saved = nil; message = nil }
     }
 
     private func save(flatten: Bool) {
         guard let doc, let url else { return }
         NSApp.keyWindow?.makeFirstResponder(nil)   // commit the field being edited
         Task {
-            guard let choice = await SaveLocation.choose(for: [url]) else { return }
-            message = revealAfterSaving {
+            let choice = SaveLocation.defaultChoice
+            message = keepResult(in: &saved) {
                 let out = OutputPath.beside(url, suffix: flatten ? " flattened" : " filled")
                 if flatten { try Self.flatten(doc, source: url, to: out) }
                 else { try PDFFile.save(doc, to: out) }
@@ -170,6 +173,7 @@ struct SignPDFTool: View {
     @AppStorage("SignPDFTool.width") private var width = 180.0
     @State private var placed: [(PDFPage, PDFAnnotation)] = []
     @State private var message: String?
+    @State private var saved: URL?
 
     var body: some View {
         VStack(spacing: 16) {
@@ -223,6 +227,7 @@ struct SignPDFTool: View {
                     }
                 }
             }
+            SavedResult(url: $saved, originals: url?.deletingLastPathComponent())
             if let doc {
                 GlassPanel {
                     HStack {
@@ -239,7 +244,7 @@ struct SignPDFTool: View {
             }
         }
         .onAppear { if url == nil { url = files.first } }
-        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; placed = [] }
+        .onChange(of: url, initial: true) { doc = url.flatMap { PDFDocument(url: $0) }; placed = []; saved = nil; message = nil }
     }
 
     private func useDrawn() {
@@ -276,8 +281,8 @@ struct SignPDFTool: View {
     private func save() {
         guard let doc, let url else { return }
         Task {
-            guard let choice = await SaveLocation.choose(for: [url]) else { return }
-            message = revealAfterSaving {
+            let choice = SaveLocation.defaultChoice
+            message = keepResult(in: &saved) {
                 try SaveLocation.move(try Self.sign(doc, to: OutputPath.beside(url, suffix: " signed")), to: choice)
             }
         }
@@ -417,10 +422,12 @@ struct OrganizePDFTool: View {
     @State private var items: [Item] = []
     @State private var document: PDFDocument? // pages hold their document only weakly
     @State private var message: String?
+    @State private var saved: URL?
 
     var body: some View {
         VStack(spacing: 16) {
             PDFPickerHeader(url: $url)
+            SavedResult(url: $saved, originals: url?.deletingLastPathComponent())
             if !items.isEmpty {
                 GlassPanel {
                     HStack {
@@ -452,6 +459,7 @@ struct OrganizePDFTool: View {
         }
         .onAppear { if url == nil { url = files.first } }
         .onChange(of: url, initial: true) {
+            saved = nil; message = nil
             guard let url, let doc = PDFDocument(url: url) else { items = []; document = nil; return }
             document = doc
             items = (0..<doc.pageCount).compactMap { doc.page(at: $0) }.map { Item(page: $0) }
@@ -463,8 +471,8 @@ struct OrganizePDFTool: View {
     private func save() {
         guard let url else { return }
         Task {
-        guard let choice = await SaveLocation.choose(for: [url]) else { return }
-        message = revealAfterSaving {
+        let choice = SaveLocation.defaultChoice
+        message = keepResult(in: &saved) {
             let dest = OutputPath.beside(url, suffix: " organized")
             let docs = document.map { [$0] } ?? []
             try PDFFile.write(items.map(\.page), turning: items.map(\.rotation), of: docs, to: dest)
@@ -652,6 +660,19 @@ struct CompressPDFTool: View {
     @State var files: [URL]
     @AppStorage("CompressPDFTool.level") private var level: Level = .balanced
 
+    nonisolated static func compress(_ url: URL, level: Level) async throws -> URL {
+        guard let gs = Brew.path("gs") else { throw ToolError("Ghostscript missing.") }
+        let out = OutputPath.beside(url, suffix: " compressed")
+        try await Shell.run(gs, ["-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.6", "-dPDFSETTINGS=\(level.setting)",
+                                 "-dNOPAUSE", "-dBATCH", "-dQUIET", "-dDetectDuplicateImages=true",
+                                 "-sOutputFile=\(out.path)", url.path])
+        if FileSize.bytes(out) >= FileSize.bytes(url) {
+            try? FileManager.default.removeItem(at: out)
+            throw ToolError("Already as small as it gets: compressing made it bigger, so nothing was saved.")
+        }
+        return out
+    }
+
     var body: some View {
         Requires(tool: "gs", package: "ghostscript") {
             FileBatchView(accepted: [.pdf], actionTitle: "Compress", files: $files) {
@@ -660,16 +681,7 @@ struct CompressPDFTool: View {
                 Text("Biggest gains on scans and photo-heavy PDFs. Text-only PDFs are usually already small.")
                     .font(.caption).foregroundStyle(.secondary)
             } process: { [level] url in
-                guard let gs = Brew.path("gs") else { throw ToolError("Ghostscript missing.") }
-                let out = OutputPath.beside(url, suffix: " compressed")
-                try await Shell.run(gs, ["-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.6", "-dPDFSETTINGS=\(level.setting)",
-                                         "-dNOPAUSE", "-dBATCH", "-dQUIET", "-dDetectDuplicateImages=true",
-                                         "-sOutputFile=\(out.path)", url.path])
-                if FileSize.bytes(out) >= FileSize.bytes(url) {
-                    try? FileManager.default.removeItem(at: out)
-                    throw ToolError("Already as small as it gets: compressing made it bigger, so nothing was saved.")
-                }
-                return out
+                try await Self.compress(url, level: level)
             }
         }
     }
@@ -947,15 +959,12 @@ struct WebPageToPDFTool: View {
             }
             HStack {
                 if let error { Text(error).foregroundStyle(.red) }
-                if let saved {
-                    Label(saved.lastPathComponent, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) }.buttonStyle(.glass)
-                }
                 Spacer()
                 if running { ProgressView().controlSize(.small) }
                 Button("Save as PDF") { Task { await run() } }.buttonStyle(.glassProminent).controlSize(.large)
                     .disabled(running || link.isEmpty)
             }
+            SavedResult(url: $saved)
         }
     }
 
@@ -966,7 +975,7 @@ struct WebPageToPDFTool: View {
         guard let url = URL(string: text) else { error = "That isn't a valid link."; return }
         running = true
         defer { running = false }
-        guard let choice = await SaveLocation.choose(for: [], home: SaveLocation.downloads) else { return }
+        let choice = SaveLocation.defaultChoice
         error = nil; saved = nil
         do {
             let (data, title) = try await WebPDFRenderer().render(url: url, paginate: paginate)
@@ -1176,12 +1185,12 @@ struct ScanDocumentTool: View {
                     HStack {
                         Button("Clear") { pages = []; saved = nil }.buttonStyle(.glass)
                         Spacer()
-                        if let saved { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([saved]) }.buttonStyle(.glass) }
                         Button("Save PDF") { save(searchable: false) }.buttonStyle(.glass)
                         Button("Save Searchable PDF") { save(searchable: true) }.buttonStyle(.glassProminent)
                     }
                 }
             }
+            SavedResult(url: $saved)
         }
         .onAppear { receiver.onImages = { pages += $0 } }
     }
@@ -1189,7 +1198,7 @@ struct ScanDocumentTool: View {
     private func save(searchable: Bool) {
         Task {
             let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            guard let choice = await SaveLocation.choose(for: [], home: documents) else { return }
+            let choice = SaveLocation.defaultChoice
             write(searchable: searchable, in: SaveLocation.folder(for: choice, home: documents))
         }
     }
@@ -1205,6 +1214,5 @@ struct ScanDocumentTool: View {
             try? FileManager.default.moveItem(at: ocr, to: out)
         }
         saved = out
-        NSWorkspace.shared.activateFileViewerSelecting([out])
     }
 }

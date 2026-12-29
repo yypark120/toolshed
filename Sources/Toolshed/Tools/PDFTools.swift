@@ -259,19 +259,23 @@ struct SplitPDFTool: View {
     @State var files: [URL]
     @AppStorage("SplitPDFTool.every") private var every = 1
 
+    nonisolated static func split(_ url: URL, every: Int) throws -> URL {
+        let doc = try PDFFile.open(url)
+        let folder = try OutputPath.folder(beside: url, suffix: " split")
+        let base = url.deletingPathExtension().lastPathComponent
+        for (n, start) in stride(from: 0, to: doc.pageCount, by: every).enumerated() {
+            let part = (start..<min(start + every, doc.pageCount)).compactMap { doc.page(at: $0) }
+            try PDFFile.write(part, of: [doc], to: folder.appendingPathComponent("\(base) part \(n + 1).pdf"))
+        }
+        return folder
+    }
+
     var body: some View {
         FileBatchView(accepted: [.pdf], actionTitle: "Split", files: $files) {
             Stepper("A new file every \(every) page\(every == 1 ? "" : "s")", value: $every, in: 1...500)
         } process: { [every] url in
             try await offMain {
-                let doc = try PDFFile.open(url)
-                let folder = try OutputPath.folder(beside: url, suffix: " split")
-                let base = url.deletingPathExtension().lastPathComponent
-                for (n, start) in stride(from: 0, to: doc.pageCount, by: every).enumerated() {
-                    let part = (start..<min(start + every, doc.pageCount)).compactMap { doc.page(at: $0) }
-                    try PDFFile.write(part, of: [doc], to: folder.appendingPathComponent("\(base) part \(n + 1).pdf"))
-                }
-                return folder
+                try Self.split(url, every: every)
             }
         }
     }
@@ -282,6 +286,16 @@ struct PageRangeTool: View {
     @State var files: [URL]
     let mode: Mode
     @State private var ranges = ""
+
+    nonisolated static func pages(_ url: URL, ranges: String, mode: Mode) throws -> URL {
+        let doc = try PDFFile.open(url)
+        let picked = try PDFFile.parseRanges(ranges, pageCount: doc.pageCount)
+        let keep = mode == .extract ? picked : (0..<doc.pageCount).filter { !Set(picked).contains($0) }
+        guard !keep.isEmpty else { throw ToolError("That would leave no pages.") }
+        let out = OutputPath.beside(url, suffix: mode == .extract ? " extract" : " edited")
+        try PDFFile.write(keep.compactMap { doc.page(at: $0) }, of: [doc], to: out)
+        return out
+    }
 
     var body: some View {
         FileBatchView(accepted: [.pdf], actionTitle: mode == .delete ? "Delete Pages" : "Extract Pages",
@@ -294,13 +308,7 @@ struct PageRangeTool: View {
             }
         } process: { [ranges, mode] url in
             try await offMain {
-                let doc = try PDFFile.open(url)
-                let picked = try PDFFile.parseRanges(ranges, pageCount: doc.pageCount)
-                let keep = mode == .extract ? picked : (0..<doc.pageCount).filter { !Set(picked).contains($0) }
-                guard !keep.isEmpty else { throw ToolError("That would leave no pages.") }
-                let out = OutputPath.beside(url, suffix: mode == .extract ? " extract" : " edited")
-                try PDFFile.write(keep.compactMap { doc.page(at: $0) }, of: [doc], to: out)
-                return out
+                try Self.pages(url, ranges: ranges, mode: mode)
             }
         }
     }
