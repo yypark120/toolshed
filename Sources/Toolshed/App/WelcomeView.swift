@@ -31,7 +31,7 @@ struct WelcomeView: View {
             }
             .frame(maxWidth: 440)
 
-            Button { dismiss() } label: { Text("Get Started").frame(minWidth: 160) }
+            Button { dismiss() } label: { Text("Continue").frame(minWidth: 160) }
                 .buttonStyle(.glassProminent).controlSize(.large)
                 .keyboardShortcut(.defaultAction)
         }
