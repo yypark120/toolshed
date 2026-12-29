@@ -60,6 +60,7 @@ private struct RecipeCard: View {
                     }
                 }
                 Text(recipe.summary).foregroundStyle(.secondary)
+                if let note = recipe.note { Text(note).font(.callout).fixedSize(horizontal: false, vertical: true) }
                 if let folder = recipe.watchFolder {
                     Label("Watching \((folder as NSString).abbreviatingWithTildeInPath). Results go in its \(RecipeStore.processedFolder) folder.",
                           systemImage: "eye")

@@ -107,6 +107,37 @@ struct ClickAway: ViewModifier {
     }
 }
 
+/// Turns the list's own selection highlight off, so a row can draw it in another color.
+struct SelectionStyle: NSViewRepresentable {
+    let drawsOwn: Bool
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {
+        view.drawsOwn = drawsOwn
+        view.apply()
+    }
+
+    final class Probe: NSView {
+        var drawsOwn = false
+        private static var original: [ObjectIdentifier: NSTableView.SelectionHighlightStyle] = [:]
+
+        override func viewDidMoveToWindow() { apply() }
+
+        func apply() {
+            var view = superview
+            while let here = view, !(here is NSTableView) { view = here.superview }
+            guard let table = view as? NSTableView else { return }
+            let key = ObjectIdentifier(table)
+            if drawsOwn, table.selectionHighlightStyle != .none {
+                Self.original[key] = table.selectionHighlightStyle
+                table.selectionHighlightStyle = .none
+            } else if !drawsOwn, let style = Self.original.removeValue(forKey: key) {
+                table.selectionHighlightStyle = style
+            }
+        }
+    }
+}
+
 private struct WindowReader: NSViewRepresentable {
     let found: (NSWindow?) -> Void
 

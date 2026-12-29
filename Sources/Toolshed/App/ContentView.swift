@@ -64,50 +64,72 @@ struct Sidebar: View {
             get: { model.path.isEmpty ? model.sidebar : nil },
             set: { if let item = $0 { model.sidebarClicked(item) } })
         List(selection: selection) {
-            // Sidebar icons follow the Mac's accent unless each row is told otherwise.
-            Group {
-                Label("All Tools", systemImage: "square.grid.2x2").tag(SidebarItem.home)
-                Label("Recipes", systemImage: RecipesView.symbol).tag(SidebarItem.recipes)
+            row("All Tools", "square.grid.2x2", .home)
+            row("Recipes", RecipesView.symbol, .recipes)
 
-                Section("Categories") {
-                    ForEach(ToolCategory.allCases) { category in
-                        Label(category.title, systemImage: category.symbol)
-                            .tag(SidebarItem.category(category))
-                    }
-                }
-
-                if !model.pinnedTools.isEmpty {
-                    Section("Pinned") {
-                        ForEach(model.pinnedTools) { tool in
-                            Label(tool.name, systemImage: tool.symbol)
-                                .tag(SidebarItem.pinned(tool.id))
-                                .contextMenu { Button("Unpin") { model.togglePin(tool) } }
-                        }
-                    }
-                }
-
-                if !model.recentTools.isEmpty {
-                    Section("Recent") {
-                        ForEach(model.recentTools) { tool in
-                            Label(tool.name, systemImage: tool.symbol)
-                                .tag(SidebarItem.recent(tool.id))
-                                .contextMenu {
-                                    Button(model.isPinned(tool) ? "Unpin" : "Pin") { model.togglePin(tool) }
-                                    Button("Remove from Recent") { model.removeRecent(tool) }
-                                    Divider()
-                                    Button("Clear Recents") { model.removeRecent() }
-                                }
-                        }
-                    }
-                }
-
-                Section {
-                    Label("Setup", systemImage: "gearshape").tag(SidebarItem.setup)
+            Section("Categories") {
+                ForEach(ToolCategory.allCases) { category in
+                    row(category.title, category.symbol, .category(category))
                 }
             }
-            .listItemTint(Accent.color(AccentStore.shared.stored).map(ListItemTint.fixed))
+
+            if !model.pinnedTools.isEmpty {
+                Section("Pinned") {
+                    ForEach(model.pinnedTools) { tool in
+                        row(tool.name, tool.symbol, .pinned(tool.id))
+                            .contextMenu { Button("Unpin") { model.togglePin(tool) } }
+                    }
+                }
+            }
+
+            if !model.recentTools.isEmpty {
+                Section("Recent") {
+                    ForEach(model.recentTools) { tool in
+                        row(tool.name, tool.symbol, .recent(tool.id))
+                            .contextMenu {
+                                Button(model.isPinned(tool) ? "Unpin" : "Pin") { model.togglePin(tool) }
+                                Button("Remove from Recent") { model.removeRecent(tool) }
+                                Divider()
+                                Button("Clear Recents") { model.removeRecent() }
+                            }
+                    }
+                }
+            }
+
+            Section {
+                row("Setup", "gearshape", .setup)
+            }
         }
         .listStyle(.sidebar)
+    }
+
+    private func row(_ title: String, _ symbol: String, _ item: SidebarItem) -> some View {
+        SidebarRow(title: title, symbol: symbol, selected: model.path.isEmpty && model.sidebar == item)
+            .tag(item)
+    }
+}
+
+/// A sidebar row. macOS paints the selected row, and the icons, in the Mac's accent whatever an app
+/// asks for, so with a color of its own the row draws both itself.
+private struct SidebarRow: View {
+    let title: String
+    let symbol: String
+    let selected: Bool
+    @Environment(\.controlActiveState) private var window
+
+    var body: some View {
+        let color = Accent.color(AccentStore.shared.stored)
+        let filled = color != nil && selected && window != .inactive
+        let ink: Color? = filled ? Accent.ink(on: color!) : nil
+        Label(title, systemImage: symbol)
+            .foregroundStyle(ink.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
+            .listItemTint((ink ?? color).map(ListItemTint.fixed))
+            .background(SelectionStyle(drawsOwn: color != nil))
+            .listRowBackground(color.map { color in
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(filled ? color : selected ? Color.primary.opacity(0.1) : .clear)
+                    .padding(.horizontal, 10)
+            })
     }
 }
 

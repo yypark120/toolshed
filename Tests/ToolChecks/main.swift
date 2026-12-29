@@ -514,6 +514,9 @@ do {
     let made = (try? FileManager.default.contentsOfDirectory(atPath: inbox.appendingPathComponent("Processed").path)) ?? []
     check("watched folder runs new files once", made.count == 1 && made[0].hasPrefix("new"), "\(made)")
     await MainActor.run { RecipeStore.shared.delete(watching) }
+    check("the example recipe is ready to run", Recipe.example.problem == nil)
+    let shared = await Recipe.example.run([a, b], into: home.appendingPathComponent("example"))
+    check("the example recipe makes one zip", shared.saved.count == 1 && shared.saved.first?.pathExtension == "zip", "\(shared.saved) \(shared.failures)")
     check("recipe rejects steps that don't fit", Recipe(steps: [Recipe.Step(.mergePDFs), Recipe.Step(.resizeImage)]).problem != nil)
 }
 
