@@ -1,6 +1,6 @@
 # Toolshed
 
-A personal, offline Mac toolbox: 118 tools behind one "I need to…" search bar. Everything runs on this Mac. Toolshed uploads nothing and uses no AI itself.
+A personal, offline Mac toolbox: 120 tools behind one "I need to…" search bar. Everything runs on this Mac. Toolshed uploads nothing and uses no AI itself.
 
 ## Build and run
 
@@ -26,7 +26,7 @@ This builds `build/Toolshed.app` with Xcode's toolchain (it falls back to the Co
 - **Menu bar:** clipboard history, Keep Awake, recent tools. The app keeps running there when the window is closed.
 - **Setup** (sidebar or ⌘,): launch at login, menu bar icon, Homebrew packages, permissions, Spotlight reindex.
 
-Swipe with two fingers, or press ⌘[ and ⌘], to go back and forward between pages. The swipe follows the “Swipe between pages” trackpad setting. Setup has an accent color setting: the Mac’s own, one of the System Settings colors, or any color from the color wheel. Recipes starts with an example that resizes and converts photos, removes their metadata and zips them. Recipes are listed on the home screen and can be pinned to Quick Start. A tool clicked under Recent stays where it is in the list until you go somewhere else. On a tool page, ⌘O chooses files, ⌘Return runs the main action (except actions that delete or rewrite files), Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
+Swipe with two fingers, or press ⌘[ and ⌘], to go back and forward between pages. The swipe follows the “Swipe between pages” trackpad setting. Setup has an accent color setting: the Mac’s own, one of the System Settings colors, or any color from the color wheel. Recipes starts with an example that resizes and converts photos, removes their metadata and zips them. Recipes are listed on the home screen and can be pinned to Quick Start. A tool clicked under Recent stays where it is in the list until you go somewhere else. Workspaces in the sidebar lists the PDF, video and audio workspaces with the tools each one offers. On a tool page, ⌘O chooses files, ⌘Return runs the main action (except actions that delete or rewrite files), Space opens Quick Look on the result, and results can be dragged out. ⌘Z moves the files from the last save to the Trash. Originals and files changed since the save are left alone.
 
 ## Workspaces
 

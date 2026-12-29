@@ -8,6 +8,7 @@ enum ToolRegistry {
         "convert-images": { AnyView(ConvertImagesTool(files: $0)) },
         "compress-images": { AnyView(CompressImagesTool(files: $0)) },
         "resize-images": { AnyView(ResizeImagesTool(files: $0)) },
+        "stitch-images": { AnyView(StitchImagesTool(files: $0)) },
         "rotate-images": { AnyView(RotateImagesTool(files: $0)) },
         "remove-metadata": { AnyView(RemoveMetadataTool(files: $0)) },
         "remove-background": { AnyView(RemoveBackgroundTool(files: $0)) },
@@ -27,6 +28,7 @@ enum ToolRegistry {
         "merge-audio": { AnyView(MergeAudioTool(files: $0)) },
         "read-qr": { AnyView(ReadQRTool(files: $0)) },
         "app-icon": { AnyView(AppIconTool(files: $0)) },
+        "unit-converter": { _ in AnyView(UnitConverterTool()) },
         "color-contrast": { _ in AnyView(ColorContrastTool()) },
         "split-media": { AnyView(SplitMediaTool(files: $0)) },
         // Docs

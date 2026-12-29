@@ -141,6 +141,28 @@
       ]
     },
     {
+      "id": "stitch-images",
+      "name": "Stitch Images",
+      "symbol": "rectangle.grid.1x2",
+      "summary": "Join photos or screenshots into one: top to bottom, side by side or a grid.",
+      "accepts": ["public.image"],
+      "keywords": ["stitch", "join", "combine", "collage", "grid", "screenshots", "side by side", "long screenshot"],
+      "objects": ["image", "photo", "picture", "screenshot"],
+      "excludes": ["pdf", "video", "audio"],
+      "phrases": [
+        "stitch screenshots together",
+        "combine two photos into one",
+        "put pictures side by side",
+        "make a photo collage",
+        "join images vertically",
+        "make one long screenshot",
+        "merge images into a single picture",
+        "photo grid",
+        "before and after side by side",
+        "stack screenshots into one image"
+      ]
+    },
+    {
       "id": "rotate-images",
       "name": "Rotate Images",
       "symbol": "rotate.right",

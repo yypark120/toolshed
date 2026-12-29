@@ -397,6 +397,17 @@ struct OpenResizeImagesIntent: AppIntent {
     }
 }
 
+struct OpenStitchImagesIntent: AppIntent {
+    static let title: LocalizedStringResource = "Stitch Images"
+    static let description = IntentDescription("Join photos or screenshots into one: top to bottom, side by side or a grid.", categoryName: "Images", searchKeywords: ["stitch", "join", "combine", "collage", "grid", "screenshots", "side by side", "long screenshot", "image", "photo", "picture", "screenshot"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "stitch-images")
+        return .result()
+    }
+}
+
 struct OpenRotateImagesIntent: AppIntent {
     static let title: LocalizedStringResource = "Rotate Images"
     static let description = IntentDescription("Rotate or flip images, in bulk.", categoryName: "Images", searchKeywords: ["rotate", "flip", "mirror", "sideways", "orientation", "degrees", "turn", "straighten", "image"])
@@ -1277,6 +1288,17 @@ struct OpenColorConverterIntent: AppIntent {
     }
 }
 
+struct OpenUnitConverterIntent: AppIntent {
+    static let title: LocalizedStringResource = "Unit Converter"
+    static let description = IntentDescription("Convert length, weight, temperature, volume, area, speed, time and data sizes.", categoryName: "Developer", searchKeywords: ["unit", "units", "convert", "metric", "imperial", "fahrenheit", "celsius", "kg", "lbs", "pounds", "kilograms", "miles", "feet", "cups", "measurement", "temperature"])
+    // Bring Toolshed forward right away (the default can cold-launch it in the background first).
+    static let supportedModes: IntentModes = .foreground(.immediate)
+    @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.openTool(id: "unit-converter")
+        return .result()
+    }
+}
+
 struct OpenUrlEncodeIntent: AppIntent {
     static let title: LocalizedStringResource = "URL Encode/Decode"
     static let description = IntentDescription("Percent-encode text for links, decode %20-style URLs, and split a URL into its parts.", categoryName: "Developer", searchKeywords: ["encode", "decode", "percent", "escape", "unescape", "encoding", "query", "parameter", "urlencode", "urldecode", "link", "text"])
@@ -1384,6 +1406,7 @@ enum ToolIntentDonation {
         case "convert-images": OpenConvertImagesIntent()
         case "compress-images": OpenCompressImagesIntent()
         case "resize-images": OpenResizeImagesIntent()
+        case "stitch-images": OpenStitchImagesIntent()
         case "rotate-images": OpenRotateImagesIntent()
         case "remove-metadata": OpenRemoveMetadataIntent()
         case "color-picker": OpenColorPickerIntent()
@@ -1464,6 +1487,7 @@ enum ToolIntentDonation {
         case "password-generator": OpenPasswordGeneratorIntent()
         case "csv-json": OpenCsvJsonIntent()
         case "color-converter": OpenColorConverterIntent()
+        case "unit-converter": OpenUnitConverterIntent()
         case "url-encode": OpenUrlEncodeIntent()
         case "color-contrast": OpenColorContrastIntent()
         default: nil

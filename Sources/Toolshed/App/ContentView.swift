@@ -21,6 +21,7 @@ struct ContentView: View {
                     switch model.sidebar ?? .home {
                     case .home, .recent, .pinned: HomeView()
                     case .category(let c): CategoryView(category: c)
+                    case .workspaces: WorkspacesView()
                     case .recipes: RecipesView()
                     case .setup: SetupView()
                     }
@@ -66,6 +67,7 @@ struct Sidebar: View {
             set: { if let item = $0 { model.sidebarClicked(item) } })
         List(selection: selection) {
             row("All Tools", "square.grid.2x2", .home)
+            row("Workspaces", WorkspacesView.symbol, .workspaces)
             row("Recipes", RecipesView.symbol, .recipes)
 
             Section("Categories") {
