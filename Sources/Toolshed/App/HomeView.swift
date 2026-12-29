@@ -31,6 +31,9 @@ struct HomeView: View {
                     WorkspaceCards()
                         .padding(.horizontal, 32)
 
+                    RecipeShelf()
+                        .padding(.horizontal, 32)
+
                     QuickStart()
                         .padding(.horizontal, 32)
 
