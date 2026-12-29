@@ -144,6 +144,12 @@ do {
 } catch { check("pdf tools", false, "\(error)") }
 
 // MARK: Text and developer tools (including inputs that used to crash)
+let spoken = ["de-DE", "en-GB", "en-US", "fr-FR"]
+check("speech language: system ID finds the recognizer's (pop-up was blank)",
+      Speech.supported("en_US", among: spoken) == "en-US" && Speech.supported("fr_FR@rg=uszzzz", among: spoken) == "fr-FR")
+check("speech language: unsupported region falls back",
+      Speech.supported("en_KR", among: spoken) == "en-US" && Speech.supported("de_CH", among: spoken) == "de-DE"
+      && Speech.supported("ko_KR", among: spoken) == "en-US" && Speech.supported("en-GB", among: spoken) == "en-GB")
 check("timestamp normal", TimestampTool.parse("1700000000")?.timeIntervalSince1970 == 1700000000)
 check("timestamp ms", TimestampTool.parse("1700000000000")?.timeIntervalSince1970 == 1700000000)
 check("timestamp 1e30 rejected (was a crash)", TimestampTool.parse("1e30") == nil && TimestampTool.parse("-1e30") == nil)

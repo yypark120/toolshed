@@ -263,7 +263,7 @@ struct TrimTool: View {
                     try await Self.trim(url, start: Timecode.parse(start) ?? 0, end: Timecode.parse(end),
                                         mode: mode, fast: fast, kind: kind)
                 }
-                .stage(files.isEmpty ? nil : trimPlayer)
+                .stage(key: "\(start)|\(end)|\(mode)", files.isEmpty ? nil : trimPlayer)
         }
         .task(id: files.first) {
             player.pause()

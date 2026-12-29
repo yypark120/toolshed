@@ -65,7 +65,7 @@ struct BatchRenameTool: View {
                 try Self.rename(url, to: target)
                 return target
             }
-            .stage(plan.isEmpty ? nil : planList(plan))
+            .stage(key: "\(find)|\(replace)|\(prefix)|\(suffix)|\(numbering)|\(baseName)|\(self.start)|\(digits)|\(caseStyle)", plan.isEmpty ? nil : planList(plan))
     }
 
     private func planList(_ plan: [(URL, URL)]) -> some View {

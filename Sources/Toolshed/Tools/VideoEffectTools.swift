@@ -209,6 +209,7 @@ struct AddSubtitlesTool: View {
                         Text(Locale.current.localizedString(forIdentifier: l.identifier) ?? l.identifier).tag(l.identifier)
                     }
                 }
+                .onAppear { localeID = Speech.supported(localeID) }
             } else {
                 HStack {
                     Text(subtitleFile?.lastPathComponent ?? "No file chosen").lineLimit(1).truncationMode(.middle)
