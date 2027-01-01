@@ -112,7 +112,7 @@ build_extension Extensions/Widgets ToolshedWidgets -D WIDGET_EXTENSION -wmo \
   -emit-const-values -output-file-map "$WIDGET_OBJ/outputs.json" \
   Sources/Toolshed/App/ControlIntents.swift Sources/Toolshed/Components/ControlState.swift
 if [[ -n "${DEVELOPER_DIR:-}" ]]; then
-  print -l "$PWD/Extensions/Widgets"/*.swift "$PWD/Sources/Toolshed/App/ControlIntents.swift" "$PWD/Sources/Toolshed/Components/ControlState.swift" > "$WIDGET_OBJ/sources.txt"
+  print -l Extensions/Widgets/*.swift Sources/Toolshed/App/ControlIntents.swift Sources/Toolshed/Components/ControlState.swift > "$WIDGET_OBJ/sources.txt"
   print "$WIDGET_OBJ/widgets.swiftconstvalues" > "$WIDGET_OBJ/constvals.txt"
   RES="$APP/Contents/PlugIns/ToolshedWidgets.appex/Contents/Resources"
   mkdir -p "$RES"
