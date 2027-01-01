@@ -1,0 +1,605 @@
+{
+ "components": [
+  {
+   "name": "Fluent UI System Icons",
+   "how": "Compiled into the program",
+   "used_by": "Icons in the window (app/ui/icons.js)",
+   "source": "https://github.com/microsoft/fluentui-system-icons",
+   "license": "MIT",
+   "copyright": "Copyright (c) 2020 Microsoft Corporation",
+   "license_files": [
+    "support/licenses/fluentui-system-icons-LICENSE.txt"
+   ]
+  },
+  {
+   "name": "Fonts",
+   "how": "Not shipped",
+   "used_by": "The window and the PDF tools use fonts already installed in Windows",
+   "source": "-",
+   "license": "none shipped",
+   "copyright": "-",
+   "note": "No font file is bundled or downloaded."
+  },
+  {
+   "name": "U-2-Net small (u2netp.onnx)",
+   "how": "Compiled into the program",
+   "used_by": "Smart crop",
+   "source": "https://github.com/xuebinqin/U-2-Net",
+   "license": "Apache-2.0",
+   "copyright": "Xuebin Qin and co-authors of U-2-Net",
+   "note": "The repository licence is Apache-2.0; it states no separate terms for the weights.",
+   "license_files": [
+    "crates/tools-images/models/LICENSE-u2netp.txt"
+   ]
+  },
+  {
+   "name": "YuNet face detector (face_detection_yunet_2023mar.onnx)",
+   "how": "Compiled into the program",
+   "used_by": "Face tools",
+   "source": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet",
+   "license": "MIT",
+   "copyright": "Copyright (c) 2020 Shiqi Yu",
+   "license_files": [
+    "crates/tools-images/models/LICENSE-yunet.txt"
+   ]
+  },
+  {
+   "name": "Rust standard library",
+   "how": "Compiled into the program",
+   "used_by": "Everything",
+   "source": "https://github.com/rust-lang/rust",
+   "license": "MIT OR Apache-2.0",
+   "copyright": "The Rust Project Contributors",
+   "license_files": [
+    "support/licenses/rust-LICENSE-MIT.txt"
+   ]
+  },
+  {
+   "name": "Microsoft Edge WebView2 Loader (WebView2LoaderStatic.lib, from the WebView2 SDK via webview2-com-sys)",
+   "how": "Compiled into the program",
+   "used_by": "The window",
+   "source": "https://www.nuget.org/packages/Microsoft.Web.WebView2",
+   "license": "BSD-3-Clause style (SDK LICENSE.txt)",
+   "copyright": "Copyright (C) Microsoft Corporation",
+   "note": "Text taken from SDK 1.0.2903.40; the exact SDK version inside the crate was not checked.",
+   "license_files": [
+    "support/licenses/webview2-sdk-LICENSE.txt"
+   ]
+  },
+  {
+   "name": "Microsoft Edge WebView2 Runtime and its bootstrapper",
+   "how": "Fetched by the installer if Windows lacks it",
+   "used_by": "The window",
+   "source": "https://developer.microsoft.com/en-us/microsoft-edge/webview2/",
+   "license": "Microsoft Software License Terms (proprietary) - unverified",
+   "copyright": "Microsoft Corporation",
+   "note": "Installed by Microsoft's installer from Microsoft's servers. The terms text could not be read automatically."
+  },
+  {
+   "name": "NSIS installer stub",
+   "how": "Part of installation",
+   "used_by": "The installer and uninstaller",
+   "source": "https://github.com/kichik/nsis",
+   "license": "zlib/libpng; bzip2 module: bzip2 licence; LZMA module: CPL-1.0 with a linking exception",
+   "copyright": "Copyright (C) 1999-2026 NSIS contributors",
+   "license_files": [
+    "support/licenses/nsis-COPYING.txt"
+   ]
+  },
+  {
+   "name": "FFmpeg 9.1, Gyan.dev full_build-shared",
+   "how": "Downloaded on first use (not in the installer)",
+   "used_by": "Video and audio tools; run as a separate program",
+   "source": "Build: https://github.com/GyanD/codexffmpeg/releases/tag/9.1 ; FFmpeg source: https://github.com/FFmpeg/FFmpeg/commit/74e4393595 ; library versions: https://www.gyan.dev/ffmpeg/builds/",
+   "license": "GPL-3.0",
+   "copyright": "The FFmpeg developers and the authors of the libraries in the build",
+   "note": "The full licence text is the LICENSE file inside the download, kept beside the programs."
+  },
+  {
+   "name": "ONNX Runtime 1.32.0 (win-x64)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://github.com/microsoft/onnxruntime/releases/tag/v1.32.0",
+   "license": "MIT",
+   "copyright": "Copyright (c) Microsoft Corporation",
+   "note": "Its LICENSE and ThirdPartyNotices.txt are kept beside the DLL."
+  },
+  {
+   "name": "Piper 2023.11.14-2 (piper.exe, piper_phonemize.dll, libtashkeel_model.ort, ONNX Runtime)",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech, neural voices; run as a separate program",
+   "source": "https://github.com/rhasspy/piper/releases/tag/2023.11.14-2",
+   "license": "MIT (Piper, piper-phonemize); contains GPL-3.0 parts, see the next entry",
+   "copyright": "Copyright (c) 2022-2023 Michael Hansen",
+   "note": "The licence of the libtashkeel model in the zip is unverified."
+  },
+  {
+   "name": "eSpeak NG (espeak-ng.dll and espeak-ng-data, inside the Piper zip)",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech, neural voices",
+   "source": "https://github.com/rhasspy/espeak-ng",
+   "license": "GPL-3.0",
+   "copyright": "eSpeak NG authors",
+   "note": "Source: https://github.com/rhasspy/espeak-ng"
+  },
+  {
+   "name": "Piper voice en_US-ljspeech-high",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/ljspeech/high",
+   "license": "Public domain dataset",
+   "copyright": "LJ Speech dataset (Keith Ito)"
+  },
+  {
+   "name": "Piper voice en_US-kristin-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/kristin/medium",
+   "license": "Public domain dataset",
+   "copyright": "LibriVox recordings; dataset by Bryce Beattie"
+  },
+  {
+   "name": "Piper voice en_US-norman-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/en/en_US/norman/medium",
+   "license": "Public domain dataset",
+   "copyright": "LibriVox recordings; dataset by Bryce Beattie"
+  },
+  {
+   "name": "Piper voice en_GB-cori-high",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/en/en_GB/cori/high",
+   "license": "Public domain dataset",
+   "copyright": "LibriVox recordings; dataset by Bryce Beattie"
+  },
+  {
+   "name": "Piper voice de_DE-thorsten-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/de/de_DE/thorsten/medium",
+   "license": "CC0 dataset; fine-tuned from the rdh base voice (CC0 1.0 Universal)",
+   "copyright": "Thorsten-Voice (Thorsten Mueller); rdh base voice (https://github.com/r-dh/dutch-vl-tts)"
+  },
+  {
+   "name": "Piper voice es_ES-davefx-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/es/es_ES/davefx/medium",
+   "license": "CC0 dataset; fine-tuned from the rdh base voice (CC0 1.0 Universal)",
+   "copyright": "OHF-Voice voice-datasets; rdh base voice (https://github.com/r-dh/dutch-vl-tts)"
+  },
+  {
+   "name": "Piper voice es_MX-claude-high",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/es/es_MX/claude/high",
+   "license": "Apache-2.0 (per model card); base model unverified",
+   "copyright": "HirCoir (https://huggingface.co/spaces/HirCoir/Piper-TTS-Spanish)"
+  },
+  {
+   "name": "Piper voice fr_FR-siwis-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/fr/fr_FR/siwis/medium",
+   "license": "CC BY 4.0 dataset; fine-tuned from the hifi_tts_92 base voice (CC BY 4.0)",
+   "copyright": "SIWIS French speech synthesis database (https://datashare.is.ed.ac.uk/handle/10283/2353); Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA Corporation (https://www.openslr.org/109/, speaker 92: Cori Samuel / LibriVox)"
+  },
+  {
+   "name": "Piper voice pt_BR-faber-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/pt/pt_BR/faber/medium",
+   "license": "CC0 dataset; fine-tuned from the hifi_tts_92 base voice (CC BY 4.0)",
+   "copyright": "OHF-Voice voice-datasets; Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA Corporation (https://www.openslr.org/109/, speaker 92: Cori Samuel / LibriVox)"
+  },
+  {
+   "name": "Piper voice nl_BE-nathalie-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/nl/nl_BE/nathalie/medium",
+   "license": "CC0 dataset; fine-tuned from the hifi_tts_92 base voice (CC BY 4.0)",
+   "copyright": "OHF-Voice voice-datasets; Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA Corporation (https://www.openslr.org/109/, speaker 92: Cori Samuel / LibriVox)"
+  },
+  {
+   "name": "Piper voice pl_PL-gosia-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/pl/pl_PL/gosia/medium",
+   "license": "CC0 dataset; fine-tuned from the hifi_tts_92 base voice (CC BY 4.0)",
+   "copyright": "OHF-Voice voice-datasets; Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA Corporation (https://www.openslr.org/109/, speaker 92: Cori Samuel / LibriVox)"
+  },
+  {
+   "name": "Piper voice uk_UA-ukrainian_tts-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/uk/uk_UA/ukrainian_tts/medium",
+   "license": "CC0 dataset",
+   "copyright": "OHF-Voice voice-datasets"
+  },
+  {
+   "name": "Piper voice vi_VN-vais1000-medium",
+   "how": "Downloaded on first use",
+   "used_by": "Text to speech",
+   "source": "https://huggingface.co/rhasspy/piper-voices/tree/8d2c956a41f53fda9e69322732b123196795ab29/vi/vi_VN/vais1000/medium",
+   "license": "CC BY 4.0 dataset; fine-tuned from the hifi_tts_92 base voice (CC BY 4.0)",
+   "copyright": "VAIS-1000 corpus (https://ieee-dataport.org/documents/vais-1000-vietnamese-speech-synthesis-corpus); Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA Corporation (https://www.openslr.org/109/, speaker 92: Cori Samuel / LibriVox)"
+  },
+  {
+   "name": "Whisper ggml-tiny.bin",
+   "how": "Downloaded on first use",
+   "used_by": "Transcribe and subtitles",
+   "source": "https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+   "license": "MIT",
+   "copyright": "Copyright (c) 2022 OpenAI (models); ggml conversion: The ggml authors"
+  },
+  {
+   "name": "Whisper ggml-base.bin",
+   "how": "Downloaded on first use",
+   "used_by": "Transcribe and subtitles",
+   "source": "https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+   "license": "MIT",
+   "copyright": "Copyright (c) 2022 OpenAI (models); ggml conversion: The ggml authors"
+  },
+  {
+   "name": "Whisper ggml-small.bin",
+   "how": "Downloaded on first use",
+   "used_by": "Transcribe and subtitles",
+   "source": "https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+   "license": "MIT",
+   "copyright": "Copyright (c) 2022 OpenAI (models); ggml conversion: The ggml authors"
+  },
+  {
+   "name": "Whisper ggml-large-v3-turbo-q5_0.bin",
+   "how": "Downloaded on first use",
+   "used_by": "Transcribe and subtitles",
+   "source": "https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+   "license": "MIT",
+   "copyright": "Copyright (c) 2022 OpenAI (models); ggml conversion: The ggml authors"
+  },
+  {
+   "name": "PaddleOCR PP-OCRv5_mobile_det_onnx",
+   "how": "Downloaded on first use",
+   "used_by": "Text recognition, text detection",
+   "source": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/tree/e6f4fa85f00e168c862bc462aebca69eef9b3d3d",
+   "license": "Apache-2.0",
+   "copyright": "Copyright (c) PaddlePaddle Authors",
+   "license_files": [
+    "support/licenses/Apache-2.0.txt"
+   ]
+  },
+  {
+   "name": "PaddleOCR latin_PP-OCRv5_mobile_rec_onnx",
+   "how": "Downloaded on first use",
+   "used_by": "Text recognition, Latin script",
+   "source": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx/tree/89d3a50e2c27e2e7cceeab0e944c25c807d5db4f",
+   "license": "Apache-2.0",
+   "copyright": "Copyright (c) PaddlePaddle Authors",
+   "license_files": [
+    "support/licenses/Apache-2.0.txt"
+   ]
+  },
+  {
+   "name": "PaddleOCR PP-OCRv5_mobile_rec_onnx",
+   "how": "Downloaded on first use",
+   "used_by": "Text recognition, Chinese and Japanese",
+   "source": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx/tree/ed152b8b495f84de93cda5709d768548a9127622",
+   "license": "Apache-2.0",
+   "copyright": "Copyright (c) PaddlePaddle Authors",
+   "license_files": [
+    "support/licenses/Apache-2.0.txt"
+   ]
+  },
+  {
+   "name": "PaddleOCR korean_PP-OCRv5_mobile_rec_onnx",
+   "how": "Downloaded on first use",
+   "used_by": "Text recognition, Korean",
+   "source": "https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx/tree/5c6f574b8e2230adf4287b33e736d71b9fabd28e",
+   "license": "Apache-2.0",
+   "copyright": "Copyright (c) PaddlePaddle Authors",
+   "license_files": [
+    "support/licenses/Apache-2.0.txt"
+   ]
+  },
+  {
+   "name": "PaddleOCR eslav_PP-OCRv5_mobile_rec_onnx",
+   "how": "Downloaded on first use",
+   "used_by": "Text recognition, East Slavic",
+   "source": "https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx/tree/9a32171fc5718746875e1a261818884517975013",
+   "license": "Apache-2.0",
+   "copyright": "Copyright (c) PaddlePaddle Authors",
+   "license_files": [
+    "support/licenses/Apache-2.0.txt"
+   ]
+  },
+  {
+   "name": "IS-Net general use (isnet-general-use.onnx)",
+   "how": "Downloaded on first use",
+   "used_by": "Remove background",
+   "source": "https://github.com/danielgatis/rembg/releases/tag/v0.0.0 (model from https://github.com/xuebinqin/DIS)",
+   "license": "Apache-2.0 (DIS code); trained on DIS5K, whose dataset terms allow non-commercial research or education only",
+   "copyright": "Xuebin Qin and co-authors of DIS; ONNX file hosted by Daniel Gatis (rembg, MIT)",
+   "note": "Dataset terms: https://github.com/xuebinqin/DIS/blob/main/DIS5K-Dataset-Terms-of-Use.pdf . No separate licence for the weights was found."
+  },
+  {
+   "name": "OPUS-MT en-ar (opus-mt-en-ar)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-ar/tree/034a684356c19021a187cda4d7f823298b913921",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-ar"
+  },
+  {
+   "name": "OPUS-MT en-zh (opus-mt-en-zh)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-zh/tree/046f55aec303cdee3e0318604406d4df20f1e8ea",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-zh"
+  },
+  {
+   "name": "OPUS-MT en-nl (opus-mt-en-nl)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-nl/tree/c3a0541231a7329b4492809fc2bd7ab7d2ceb0bc",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-nl"
+  },
+  {
+   "name": "OPUS-MT en-fr (opus-mt-en-fr)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-fr/tree/28726206f80896b90035bd99cccd5cc1e151f916",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-fr"
+  },
+  {
+   "name": "OPUS-MT en-de (opus-mt-en-de)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-de/tree/1ca130c44c4c5441ef16d48aae521a424ab644f7",
+   "license": "Apache-2.0, CC BY 4.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-de"
+  },
+  {
+   "name": "OPUS-MT en-hi (opus-mt-en-hi)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-hi/tree/7aad72006a1588a9c3485ed6203aed99eebbc872",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-hi"
+  },
+  {
+   "name": "OPUS-MT en-id (opus-mt-en-id)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-id/tree/b3b41f654c2fb3286d007dee1da7b0f47fd27d82",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-id"
+  },
+  {
+   "name": "OPUS-MT en-it (opus-mt-en-it)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-it/tree/075406e3c8c2c30634d4a1bd8f00c21d9e162011",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-it"
+  },
+  {
+   "name": "OPUS-MT en-ru (opus-mt-en-ru)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-ru/tree/e050376e960175e8ddc5cff85025dc8436cddd68",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-ru"
+  },
+  {
+   "name": "OPUS-MT en-es (opus-mt-en-es)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-es/tree/4b002a4c7edd54a7ced58877258b87f7efd3f892",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-es"
+  },
+  {
+   "name": "OPUS-MT en-uk (opus-mt-en-uk)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-uk/tree/e6ca587292984b343fd829b6430ed55858496525",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-uk"
+  },
+  {
+   "name": "OPUS-MT en-vi (opus-mt-en-vi)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-vi/tree/30bcd461c0d7338ad106b36314d3eedc2d4e998c",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-vi"
+  },
+  {
+   "name": "OPUS-MT en-pt (opus-mt-en-ROMANCE)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-en-ROMANCE/tree/9d2ba69ac80c8e8453c3d9a1e2323a0e7b8ca3cd",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-en-ROMANCE"
+  },
+  {
+   "name": "OPUS-MT ar-en (opus-mt-ar-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-ar-en/tree/09c7556866400dcc53562ba8d7035119e7d9a2c1",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-ar-en"
+  },
+  {
+   "name": "OPUS-MT zh-en (opus-mt-zh-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-zh-en/tree/39d480d52a9ea3065a1f117adfe4dbc55de10e6f",
+   "license": "Apache-2.0, CC BY 4.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-zh-en"
+  },
+  {
+   "name": "OPUS-MT nl-en (opus-mt-nl-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-nl-en/tree/82c42d95d1508037cbe7172d85fd4e940a2f3584",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-nl-en"
+  },
+  {
+   "name": "OPUS-MT fr-en (opus-mt-fr-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-fr-en/tree/6b166a182780e118c997879d0ad5be4b53671644",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-fr-en"
+  },
+  {
+   "name": "OPUS-MT de-en (opus-mt-de-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-de-en/tree/399dfd68706739fffd503f876093e455ae268a06",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-de-en"
+  },
+  {
+   "name": "OPUS-MT hi-en (opus-mt-hi-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-hi-en/tree/99853100ed9d932987a6816e8cf7b1b6742a6116",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-hi-en"
+  },
+  {
+   "name": "OPUS-MT id-en (opus-mt-id-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-id-en/tree/c38ef36c843b71177da903442835c3c870975fd6",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-id-en"
+  },
+  {
+   "name": "OPUS-MT it-en (opus-mt-it-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-it-en/tree/fd0b89b9c052adc1f2f64152f555aa17353728be",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-it-en"
+  },
+  {
+   "name": "OPUS-MT ja-en (opus-mt-ja-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-ja-en/tree/1a906cfaaf7c8f4193f67f5885c082aa6dbd9d16",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-ja-en"
+  },
+  {
+   "name": "OPUS-MT ko-en (opus-mt-ko-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-ko-en/tree/d9fa1ac6008242100fecb4fff9b0a5917a1be81f",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-ko-en"
+  },
+  {
+   "name": "OPUS-MT pl-en (opus-mt-pl-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-pl-en/tree/aeaf0e003b045248c28a559a5ce6027b54ebdaba",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-pl-en"
+  },
+  {
+   "name": "OPUS-MT ru-en (opus-mt-ru-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-ru-en/tree/afe8c6c738ec81b6d033fd8f44f9678a639a7c67",
+   "license": "Apache-2.0, CC BY 4.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-ru-en"
+  },
+  {
+   "name": "OPUS-MT es-en (opus-mt-es-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-es-en/tree/eadfd7c658a9d8929ac3b8e996b68a68e2c7d480",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-es-en"
+  },
+  {
+   "name": "OPUS-MT th-en (opus-mt-th-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-th-en/tree/7f0406b972f742985cfbe3be8f61dead9f1bc0e3",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-th-en"
+  },
+  {
+   "name": "OPUS-MT uk-en (opus-mt-uk-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-uk-en/tree/b2ad6afa424aaeff8913ff350860b7a7b7c0a607",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-uk-en"
+  },
+  {
+   "name": "OPUS-MT vi-en (opus-mt-vi-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-vi-en/tree/541dfd72ec07e8f1563795e0224408ad8d729e80",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-vi-en"
+  },
+  {
+   "name": "OPUS-MT pt-en (opus-mt-ROMANCE-en)",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/opus-mt-ROMANCE-en/tree/f60feaabe8bb435a5871e7702b25f53a01e770f8",
+   "license": "Apache-2.0",
+   "copyright": "Helsinki-NLP (University of Helsinki), OPUS-MT; ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/Helsinki-NLP/opus-mt-ROMANCE-en"
+  },
+  {
+   "name": "M2M100 418M",
+   "how": "Downloaded on first use",
+   "used_by": "Translate",
+   "source": "https://huggingface.co/Xenova/m2m100_418M/tree/9c374f0b7aca709787cea97b047bfbbd1559d177",
+   "license": "MIT",
+   "copyright": "Meta (Facebook AI Research); ONNX conversion by Xenova",
+   "note": "Licence from the original model card: https://huggingface.co/facebook/m2m100_418M"
+  }
+ ]
+}

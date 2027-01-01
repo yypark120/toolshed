@@ -1,0 +1,56 @@
+# Builds the Windows installer and tests it on a machine that has never had Toolshed on it:
+# install, start the app, run the `toolshed` command, uninstall.
+#
+# Needs the repository secret TAURI_SIGNING_PRIVATE_KEY (the text of the updater's private key,
+# see windows/README.md, "Releasing"). The installer is kept as a build artifact; publishing a
+# release is a separate step done by hand with windows/support/release.ps1.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ['windows/**', 'Catalog/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['windows/**', 'Catalog/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+      - name: Install the Tauri command
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Search checks
+        run: cargo run --release -p toolshed-core --bin searchcheck
+      - name: Build the installer
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./support/package.ps1
+      - name: Install, run and uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter '*-setup.exe' | Select-Object -Last 1
+          ./support/smoke-test.ps1 -Installer $setup.FullName -Report target/release/bundle/nsis/smoke-test.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: toolshed-windows
+          path: |
+            windows/target/release/bundle/nsis/*-setup.exe
+            windows/target/release/bundle/nsis/*-setup.exe.sig
+            windows/target/release/bundle/nsis/latest.json
+            windows/target/release/bundle/nsis/smoke-test.txt

@@ -1,0 +1,47 @@
+[package]
+name = "toolshed-tools-ocr"
+description = "Toolshed: PDF rendering, OCR and the interactive PDF tools."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+toolshed-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# PDF structure: reading, editing and writing.
+lopdf = "0.48"
+png = "0.18"
+jpeg-encoder = { version = "0.7", features = ["simd"] }
+rayon = "1"
+# The Mac's redaction patterns use lookbehind, which the `regex` crate doesn't have.
+fancy-regex = "0.22"
+# The accurate OCR engine: PaddleOCR's models on a pure-Rust ONNX runtime (no DLLs).
+rten = "0.28"
+rten-tensor = "0.28"
+sha2 = "0.10"
+# Typed signatures (rasterized) and form text (measured and embedded).
+ab_glyph = "0.2"
+ttf-parser = "0.25"
+subsetter = { version = "0.2", default-features = false }
+
+[dev-dependencies]
+ab_glyph = "0.2"
+
+[dependencies.windows]
+version = "0.61"
+features = [
+    "Data_Pdf",
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+    "UI",
+    "Win32_Foundation",
+    "Win32_Security_Authentication_Identity",
+    "Win32_System_Com",
+    "Win32_System_WinRT",
+    "Win32_UI_Shell",
+]

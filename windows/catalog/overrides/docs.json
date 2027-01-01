@@ -1,0 +1,34 @@
+{
+  "remove": [],
+  "tools": {
+    "compress-pdf": {
+      "summary": "Shrink PDF file size."
+    },
+    "scan-document": {
+      "summary": "Scan paper into a PDF from a scanner, or from photos of the pages.",
+      "keywords": [
+        "scan",
+        "scanner",
+        "flatbed",
+        "feeder",
+        "photo",
+        "paper",
+        "receipt",
+        "searchable",
+        "ocr"
+      ],
+      "add_phrases": [
+        "scan paper into my pc",
+        "scan pages with my scanner",
+        "scan from the document feeder",
+        "turn photos of pages into a pdf",
+        "clean up a photo of a document"
+      ],
+      "remove_phrases": [
+        "use my iphone to scan a page",
+        "scan paper into my mac",
+        "scan with continuity camera"
+      ]
+    }
+  }
+}

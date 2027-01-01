@@ -40,6 +40,40 @@ The first launch shows what to try first:
 
 ![Welcome sheet: say what you need, drop files, chain tools into recipes, pin favorites](docs/images/welcome.png)
 
+## Windows 11
+
+Toolshed 2.0.0 is also available for **Windows 11 (x64)** as a Rust build with a Windows Settings-style interface (Mica/acrylic, Segoe UI Variable, Fluent icons). It includes the same 120 tools, **Workspaces** (PDF, Video, Audio), **Recipes** (all 58 step kinds and folder watching), the `toolshed` CLI, and the MCP server.
+
+- **Download:** grab `Toolshed_2.0.0_x64-setup.exe` (~30 MB) from the [Toolshed 2.0.0 for Windows release](https://github.com/yypark120/toolshed/releases/tag/windows-v2.0.0). It installs per-user with no admin rights required.
+- **Unsigned installer:** Windows SmartScreen will show a warning on first run ("More info" → "Run anyway") until the installer is code-signed.
+- **FFmpeg on first use:** to keep the installer small and avoid bundling GPLv3 binaries, Toolshed downloads FFmpeg (pinned gyan.dev 9.1, SHA-256 verified) into `%APPDATA%\Toolshed\bin` when you click **Download** in Welcome/Setup or run `toolshed get ffmpeg`.
+- **Build from source:** see [windows/README.md](windows/README.md).
+
+![Toolshed for Windows home screen in dark mode with Workspaces, Recipes and Quick start](docs/images/windows/home.png)
+
+![Toolshed for Windows home screen in light mode](docs/images/windows/home-light.png)
+
+![Searching "make this pdf smaller" on Windows lists Compress PDF first](docs/images/windows/search.png)
+
+![Compress PDF on Windows using the built-in compressor](docs/images/windows/compress-pdf.png)
+
+### Key differences: macOS vs Windows
+
+| Area | macOS (primary) | Windows 11 |
+|---|---|---|
+| Stack & UI | Native Swift/SwiftUI, Liquid Glass | Rust + Tauri 2 (WebView2), Windows Settings look (Mica, acrylic) |
+| Search & launchers | Spotlight actions, App Shortcuts, Raycast extension, Shortcuts | `Ctrl+Shift+Space` global search, `toolshed://` links, `toolshed` CLI |
+| System integration | Share menu, Finder Quick Actions, Control Center & widget, menu bar | File Explorer "Open in Toolshed" & Send to, notification-area tray icon |
+| OCR, backgrounds, faces | Apple Vision | Local ONNX models (PaddleOCR, IS-Net, YuNet) |
+| Speech & translation | Apple Speech, system voices, Apple Translation | Whisper (via FFmpeg), Windows voices + 13 Piper neural voices, OPUS-MT / M2M100 |
+| Screen recording | ScreenCaptureKit | Windows Graphics Capture (`.mp4`, mixed audio track) |
+| Compress PDF | Ghostscript | Built-in Rust compressor (Ghostscript optional when installed) |
+| Web / Markdown to PDF | WebKit | Headless Microsoft Edge |
+| Packages & tools | Homebrew (`brew install`) | `winget` (yt-dlp, Deno, LibreOffice, 7-Zip); FFmpeg downloaded on first use |
+| System category | "Mac" (Trash, quarantine, login items, `tccutil`) | "Windows" (Recycle Bin, Mark of the Web, startup apps, Explorer/taskbar settings) |
+
+For the full list of minor platform differences, see [windows/README.md](windows/README.md#differences-from-the-mac-app).
+
 ## Using Toolshed
 
 Type what you need in plain words. Press Return to open the top match, or ⌘K to search from anywhere in the app.

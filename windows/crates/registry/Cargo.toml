@@ -1,0 +1,37 @@
+[package]
+name = "toolshed-registry"
+description = "Every Toolshed tool in one list, and the shared way of running file tools."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["tools"]
+# One feature per tool crate, so the app shell can be built with none (in seconds) or with a few.
+tools = ["media", "capture", "images", "pdf", "ocr", "docs", "text", "dev", "files", "system"]
+media = ["dep:toolshed-tools-media"]
+capture = ["dep:toolshed-tools-capture"]
+images = ["dep:toolshed-tools-images"]
+pdf = ["dep:toolshed-tools-pdf"]
+ocr = ["dep:toolshed-tools-ocr"]
+docs = ["dep:toolshed-tools-docs"]
+text = ["dep:toolshed-tools-text"]
+dev = ["dep:toolshed-tools-dev"]
+files = ["dep:toolshed-tools-files"]
+system = ["dep:toolshed-tools-system"]
+
+[dependencies]
+toolshed-core.workspace = true
+toolshed-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toolshed-tools-media = { workspace = true, optional = true }
+toolshed-tools-capture = { workspace = true, optional = true }
+toolshed-tools-images = { workspace = true, optional = true }
+toolshed-tools-pdf = { workspace = true, optional = true }
+toolshed-tools-ocr = { workspace = true, optional = true }
+toolshed-tools-docs = { workspace = true, optional = true }
+toolshed-tools-text = { workspace = true, optional = true }
+toolshed-tools-dev = { workspace = true, optional = true }
+toolshed-tools-files = { workspace = true, optional = true }
+toolshed-tools-system = { workspace = true, optional = true }

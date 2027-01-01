@@ -1,0 +1,4 @@
+target/
+vendor/
+support/icon-cache/
+app/gen/

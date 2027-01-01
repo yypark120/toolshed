@@ -1,0 +1,41 @@
+[package]
+name = "toolshed-tools-text"
+description = "Toolshed: Text and speech tools."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+toolshed-kit.workspace = true
+# The developer tools crate holds the shared character rules and the repeatable random source.
+toolshed-tools-dev.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-segmentation = "1"
+unicode-normalization = "0.1"
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+# Translation: ONNX Runtime (downloaded on first use) running OPUS-MT and M2M100 models.
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
+spm_precompiled = "0.1"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+windows = { version = "0.61", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Media_Core",
+    "Media_MediaProperties",
+    "Media_Playback",
+    "Media_SpeechSynthesis",
+    "Media_Transcoding",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    # SAPI 5: voices that only register the older way.
+    "Win32_Media_Audio",
+    "Win32_Media_Speech",
+    "Win32_System_Com",
+    "Win32_System_WinRT",
+] }

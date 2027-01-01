@@ -1,0 +1,32 @@
+[package]
+name = "toolshed-tools-pdf"
+description = "Toolshed: PDF tools that restructure or stamp PDFs (merge, split, crop, protect, number, watermark)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+toolshed-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+lopdf = { version = "0.48", default-features = false, features = ["rayon"] }
+flate2 = "1"
+rayon = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp", "gif", "bmp", "ico"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+ttf-parser = "0.25"
+rustybuzz = "0.20"
+unicode-bidi = "0.3"
+jpeg-encoder = { version = "0.7", features = ["simd"] }
+getrandom = "0.3"
+subsetter = "0.2"
+windows = { version = "0.61", features = [
+    "Data_Pdf",
+    "Foundation",
+    "Foundation_Collections",
+    "Graphics_Imaging",
+    "Storage",
+    "Storage_Streams",
+    "UI",
+    "Win32_System_WinRT",
+] }

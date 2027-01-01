@@ -1,0 +1,44 @@
+[package]
+name = "toolshed-tools-docs"
+description = "Toolshed: PDF and document tools."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+toolshed-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Markdown to PDF (the Mac's patterns use lookbehind)
+fancy-regex = "0.22"
+# Which documents may share a LibreOffice process
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Scan Document: pages into a PDF
+jpeg-encoder = { version = "0.7", features = ["simd"] }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+
+[dependencies.windows]
+version = "0.61"
+features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_UI_Shell",
+    "Win32_System_Com",
+]
+
+[dev-dependencies]
+lopdf = "0.48"
+png = "0.18"

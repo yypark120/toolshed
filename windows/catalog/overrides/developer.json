@@ -1,0 +1,11 @@
+{
+  "remove": [],
+  "tools": {
+    "color-converter": {
+      "summary": "Convert colors between HEX, RGB, HSL, HSB, OKLCH, CMYK, CSS and WinUI/XAML, and check contrast.",
+      "objects": ["color", "colour", "css", "xaml", "winui"],
+      "remove_phrases": ["swiftui color from hex"],
+      "add_phrases": ["xaml color from hex"]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "toolshed-tools-media"
+description = "Toolshed: Video and audio tools (FFmpeg, yt-dlp, recording)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+toolshed-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The FFT behind the audio player, BPM Finder and Track Quality Check (MIT or Apache-2.0).
+realfft = "3"

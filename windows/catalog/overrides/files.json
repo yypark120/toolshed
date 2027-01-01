@@ -1,0 +1,12 @@
+{
+  "remove": [],
+  "tools": {
+    "find-duplicates": {
+      "summary": "Find identical files in a folder and move the extra copies to the Recycle Bin.",
+      "add_phrases": ["move duplicate files to the recycle bin"]
+    },
+    "zip-unzip": {
+      "add_phrases": ["extract a zip file on windows"]
+    }
+  }
+}

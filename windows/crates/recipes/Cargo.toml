@@ -1,0 +1,19 @@
+[package]
+name = "toolshed-recipes"
+description = "Recipes: several file tools run in order, saved, and run on watched folders."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+toolshed-core.workspace = true
+toolshed-kit.workspace = true
+toolshed-registry.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+regex = "1"
+
+# The tests run real steps; the app picks the tool groups for the program itself.
+[dev-dependencies]
+toolshed-registry = { workspace = true, features = ["images", "pdf", "files"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

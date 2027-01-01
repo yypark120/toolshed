@@ -1,0 +1,9 @@
+{
+  "remove": [],
+  "tools": {
+    "text-to-speech": {
+      "remove_phrases": ["have my mac read an article to me"],
+      "add_phrases": ["have my pc read an article to me"]
+    }
+  }
+}

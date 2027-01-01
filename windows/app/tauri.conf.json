@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Toolshed",
+  "version": "2.0.0",
+  "identifier": "io.github.yypark120.toolshed",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBGMDA2MDMwRERDRjA2QzMKUldUREJzL2RNR0FBRDZxeG0zZmV3WkxybHpWeGw4WmxnYy9oVUtuMDBxWHE5ZVl4UzBlY1ZpY24K",
+      "endpoints": [
+        "https://github.com/yypark120/toolshed/releases/download/windows-latest/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "toolshed-core"
+description = "Toolshed's tool catalog and its offline \"I need to…\" search. No UI, no AI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+unicode-normalization = "0.1"
+
+[[bin]]
+name = "searchcheck"
+path = "src/bin/searchcheck.rs"

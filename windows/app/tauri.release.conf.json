@@ -1,0 +1,32 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "createUpdaterArtifacts": true,
+    "publisher": "John Park",
+    "copyright": "Copyright (c) 2026 John Park",
+    "category": "Utility",
+    "shortDescription": "Everyday tools for files, media and your PC behind one search box",
+    "homepage": "https://github.com/yypark120/toolshed",
+    "license": "MIT",
+    "resources": {
+      "../target/release/stage/bin/toolshed.exe": "bin/toolshed.exe",
+      "../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
+      "../../LICENSE": "LICENSE.txt"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer/hooks.nsh",
+        "displayLanguageSelector": false,
+        "compression": "lzma"
+      }
+    }
+  }
+}

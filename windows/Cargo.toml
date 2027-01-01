@@ -1,0 +1,53 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/kit",
+    "crates/tools-media",
+    "crates/tools-capture",
+    "crates/tools-images",
+    "crates/tools-pdf",
+    "crates/tools-ocr",
+    "crates/tools-docs",
+    "crates/tools-text",
+    "crates/tools-dev",
+    "crates/tools-files",
+    "crates/tools-system",
+    "crates/registry",
+    "crates/recipes",
+    "crates/cli",
+    "app",
+]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+toolshed-core = { path = "crates/core" }
+toolshed-kit = { path = "crates/kit" }
+toolshed-tools-media = { path = "crates/tools-media" }
+toolshed-tools-capture = { path = "crates/tools-capture" }
+toolshed-tools-images = { path = "crates/tools-images" }
+toolshed-tools-pdf = { path = "crates/tools-pdf" }
+toolshed-tools-ocr = { path = "crates/tools-ocr" }
+toolshed-tools-docs = { path = "crates/tools-docs" }
+toolshed-tools-text = { path = "crates/tools-text" }
+toolshed-tools-dev = { path = "crates/tools-dev" }
+toolshed-tools-files = { path = "crates/tools-files" }
+toolshed-tools-system = { path = "crates/tools-system" }
+toolshed-registry = { path = "crates/registry", default-features = false }
+toolshed-recipes = { path = "crates/recipes" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# Image and PDF work is far too slow unoptimized, so dependencies are always optimized.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true

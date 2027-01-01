@@ -1,0 +1,60 @@
+[package]
+name = "toolshed"
+description = "A personal, offline Windows toolbox behind one \"I need to…\" search bar."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "Toolshed"
+path = "src/main.rs"
+
+[features]
+default = ["tools"]
+# Off while working on the app shell alone (an empty tool list that builds quickly).
+tools = ["toolshed-registry/tools"]
+media = ["toolshed-registry/media"]
+capture = ["toolshed-registry/capture"]
+images = ["toolshed-registry/images"]
+pdf = ["toolshed-registry/pdf"]
+ocr = ["toolshed-registry/ocr"]
+docs = ["toolshed-registry/docs"]
+text = ["toolshed-registry/text"]
+dev = ["toolshed-registry/dev"]
+files = ["toolshed-registry/files"]
+system = ["toolshed-registry/system"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+toolshed-core.workspace = true
+toolshed-kit.workspace = true
+toolshed-registry.workspace = true
+toolshed-recipes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon", "protocol-asset", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-drag = "2"
+# The installer itself is the update (no zip), and TLS is Windows' own, as in the tool crates.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls"] }
+trash = "5"
+winreg = "0.55"
+arboard = { version = "3", default-features = false }
+png = "0.17"
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_SystemInformation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_HiDpi",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "UI_ViewManagement",
+] }

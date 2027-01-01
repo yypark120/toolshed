@@ -1,0 +1,342 @@
+{
+  "category": "windows",
+  "tools": [
+    {
+      "id": "speed-test",
+      "name": "Network Speed Test",
+      "symbol": "speedometer",
+      "summary": "Test your internet download, upload, latency and responsiveness.",
+      "accepts": [],
+      "keywords": ["speed", "speedtest", "test", "bandwidth", "latency", "ping", "lag", "slow", "fast", "mbps", "upload", "download"],
+      "objects": ["internet", "network", "wifi", "connection", "ethernet"],
+      "excludes": ["video", "disk", "slower", "faster", "password", "youtube"],
+      "phrases": [
+        "test my internet speed",
+        "how fast is my wifi",
+        "check network speed",
+        "is my internet slow",
+        "run a speed test",
+        "check my ping",
+        "measure download and upload speed",
+        "test my connection",
+        "why is my internet lagging",
+        "how fast is my ethernet connection"
+      ]
+    },
+    {
+      "id": "clipboard-history",
+      "name": "Clipboard History",
+      "symbol": "doc.on.clipboard",
+      "summary": "A searchable, pinnable history of text you copy while Toolshed is running.",
+      "accepts": [],
+      "keywords": ["clipboard", "copy", "copied", "paste", "history", "previous", "earlier", "lost"],
+      "objects": ["text", "clipboard", "image"],
+      "excludes": ["pdf", "video", "screen"],
+      "phrases": [
+        "see my clipboard history",
+        "find something i copied earlier",
+        "paste something i copied before",
+        "clipboard manager",
+        "get back text i copied",
+        "what did i copy",
+        "keep history of copied items",
+        "i overwrote my clipboard",
+        "search things i copied",
+        "pin a snippet to paste again"
+      ]
+    },
+    {
+      "id": "storage-explorer",
+      "name": "Storage Explorer",
+      "symbol": "internaldrive",
+      "summary": "See what's taking up disk space and move items to the Recycle Bin.",
+      "accepts": ["public.folder"],
+      "keywords": ["storage", "space", "full", "free", "big", "large", "largest", "taking", "usage", "gigabytes", "gb", "clean", "treesize", "windirstat"],
+      "objects": ["disk", "pc", "laptop", "computer", "file", "folder", "ssd", "drive"],
+      "excludes": ["video", "pdf", "image", "speed", "duplicate", "eject"],
+      "phrases": [
+        "free up storage",
+        "what's taking up space on my pc",
+        "my disk is full",
+        "my c drive is full",
+        "find large files",
+        "see disk usage",
+        "clean up my pc",
+        "find the biggest folders",
+        "why is my storage full",
+        "free up space on my ssd",
+        "my computer is out of space"
+      ]
+    },
+    {
+      "id": "wifi-password",
+      "name": "Wi-Fi Password & QR",
+      "symbol": "wifi",
+      "summary": "Show saved Wi-Fi passwords and share them as a QR code.",
+      "accepts": [],
+      "keywords": ["password", "share", "show", "forgot", "saved", "network", "guest", "join", "key"],
+      "objects": ["wifi", "network", "router", "qr"],
+      "excludes": ["pdf", "speed", "generate", "random"],
+      "phrases": [
+        "show my wifi password",
+        "what is the wifi password",
+        "share wifi with a guest",
+        "make a qr code for my wifi",
+        "find a saved wifi password",
+        "i forgot the wifi password",
+        "let a friend join my wifi",
+        "see passwords for networks i joined",
+        "find the network security key"
+      ]
+    },
+    {
+      "id": "disk-speed",
+      "name": "Disk Speed Test",
+      "symbol": "externaldrive.badge.checkmark",
+      "summary": "Measure read and write speed of drives.",
+      "accepts": [],
+      "keywords": ["speed", "test", "read", "write", "benchmark", "fast", "slow", "mb/s", "performance", "crystaldiskmark"],
+      "objects": ["disk", "ssd", "drive", "usb", "nvme"],
+      "excludes": ["internet", "wifi", "network", "video", "storage"],
+      "phrases": [
+        "test disk speed",
+        "how fast is my ssd",
+        "benchmark an external drive",
+        "check read and write speed",
+        "is my usb drive slow",
+        "test my hard drive speed",
+        "measure ssd performance",
+        "benchmark my nvme drive"
+      ]
+    },
+    {
+      "id": "battery-health",
+      "name": "Battery Health",
+      "symbol": "battery.75percent",
+      "summary": "See your laptop battery's health, cycle count and capacity.",
+      "accepts": [],
+      "keywords": ["battery", "health", "cycle", "cycles", "capacity", "condition", "charge", "wear", "draining", "life", "batteryreport"],
+      "objects": ["battery", "laptop", "notebook", "surface"],
+      "excludes": ["video", "pdf"],
+      "phrases": [
+        "check battery health",
+        "how many cycles does my battery have",
+        "battery capacity",
+        "is my battery dying",
+        "battery cycle count",
+        "how worn is my laptop battery",
+        "why is my battery draining",
+        "should i replace my battery",
+        "windows battery report"
+      ]
+    },
+    {
+      "id": "keep-awake",
+      "name": "Keep Awake",
+      "symbol": "cup.and.saucer",
+      "summary": "Keep your PC and display awake for a set time.",
+      "accepts": [],
+      "keywords": ["awake", "sleep", "sleeping", "prevent", "stop", "stay", "on", "dim", "lock", "idle", "hibernate", "caffeine"],
+      "objects": ["pc", "computer", "screen", "display", "laptop"],
+      "excludes": ["video", "pdf", "keyboard"],
+      "phrases": [
+        "keep my pc awake",
+        "keep my computer awake",
+        "stop my pc from sleeping",
+        "prevent sleep",
+        "keep the screen on",
+        "don't let my pc go to sleep during a download",
+        "stop the screen from dimming",
+        "keep my laptop awake for an hour",
+        "my pc keeps locking",
+        "stop windows from going to sleep"
+      ]
+    },
+    {
+      "id": "uninstall-app",
+      "name": "Uninstall App",
+      "symbol": "xmark.app",
+      "summary": "Uninstall a program and move what it leaves behind to the Recycle Bin.",
+      "accepts": ["com.microsoft.windows-executable"],
+      "keywords": ["uninstall", "remove", "delete", "leftover", "leftovers", "completely", "clean", "bloatware"],
+      "objects": ["app", "program", "software"],
+      "excludes": ["pdf", "image", "video", "page", "duplicate", "metadata", "background", "startup"],
+      "phrases": [
+        "uninstall an app",
+        "uninstall a program",
+        "remove an app completely",
+        "delete a program and its files",
+        "get rid of app leftovers",
+        "fully uninstall a program",
+        "remove an application",
+        "clean up after uninstalling a program",
+        "add or remove programs",
+        "remove bloatware"
+      ]
+    },
+    {
+      "id": "clean-keyboard",
+      "name": "Clean Keyboard",
+      "symbol": "keyboard",
+      "summary": "Lock the keyboard (and optionally the mouse and touchpad) while you wipe them.",
+      "accepts": [],
+      "keywords": ["clean", "wipe", "lock", "disable", "keyboard", "touchpad", "trackpad", "dust", "crumbs", "cat"],
+      "objects": ["keyboard", "touchpad", "trackpad", "keys"],
+      "excludes": ["clipboard", "pdf", "video"],
+      "phrases": [
+        "clean my keyboard",
+        "lock the keyboard so i can wipe it",
+        "disable keys temporarily",
+        "wipe my keyboard without typing",
+        "lock the touchpad while cleaning",
+        "stop my cat from typing"
+      ]
+    },
+    {
+      "id": "eject-disks",
+      "name": "Eject All Disks",
+      "symbol": "eject",
+      "summary": "Safely remove every external drive at once.",
+      "accepts": [],
+      "keywords": ["eject", "unmount", "safely", "all", "remove", "unplug", "hardware"],
+      "objects": ["disk", "usb", "sd", "card", "drive", "iso", "volume", "stick"],
+      "excludes": ["app", "pdf", "video", "image"],
+      "phrases": [
+        "eject all disks",
+        "unmount every drive",
+        "safely remove usb drives",
+        "safely remove hardware",
+        "eject everything before unplugging",
+        "eject my sd card",
+        "eject my flash drive",
+        "unmount all volumes",
+        "usb stick not ejected properly"
+      ]
+    },
+    {
+      "id": "fix-damaged-app",
+      "name": "Unblock Downloaded Files",
+      "symbol": "bandage",
+      "summary": "Remove the “downloaded from the internet” block that makes Windows refuse to open files.",
+      "accepts": ["public.item"],
+      "keywords": ["unblock", "blocked", "damaged", "broken", "smartscreen", "protected", "unidentified", "publisher", "zone", "mark", "open", "fix"],
+      "objects": ["app", "program", "installer", "download", "script"],
+      "excludes": ["pdf", "image", "video", "uninstall"],
+      "phrases": [
+        "unblock a downloaded file",
+        "windows protected your pc",
+        "smartscreen is blocking an app",
+        "app from an unknown publisher won't open",
+        "this file came from another computer and might be blocked",
+        "remove mark of the web",
+        "unblock files from a zip",
+        "app is damaged and can't be opened",
+        "open a program that windows blocked"
+      ]
+    },
+    {
+      "id": "reset-permissions",
+      "name": "Reset Permissions",
+      "symbol": "hand.raised.slash",
+      "summary": "Reset an app's camera, microphone, location and other privacy permissions.",
+      "accepts": ["com.microsoft.windows-executable"],
+      "keywords": ["permission", "permissions", "privacy", "reset", "access", "allow", "camera", "webcam", "mic", "microphone", "location", "prompt"],
+      "objects": ["app", "program", "camera", "mic", "webcam"],
+      "excludes": ["pdf", "image", "video", "password"],
+      "phrases": [
+        "reset app permissions",
+        "app won't ask for camera access",
+        "reset microphone permission",
+        "reset location permission",
+        "make an app ask for permission again",
+        "reset privacy settings for an app",
+        "app can't access my camera",
+        "which apps used my microphone"
+      ]
+    },
+    {
+      "id": "hidden-settings",
+      "name": "Hidden Settings",
+      "symbol": "slider.horizontal.3",
+      "summary": "Toggle hidden File Explorer, taskbar, Start and screenshot preferences.",
+      "accepts": [],
+      "keywords": ["hidden", "secret", "tweak", "tweaks", "setting", "settings", "registry", "taskbar", "explorer", "show", "extensions", "customize", "files", "context"],
+      "objects": ["windows", "taskbar", "explorer", "screenshot", "menu", "start"],
+      "excludes": ["pdf", "video", "permission", "startup"],
+      "phrases": [
+        "change hidden windows settings",
+        "show hidden files in file explorer",
+        "show file extensions",
+        "get the old right click menu back",
+        "move the taskbar icons to the left",
+        "show seconds on the taskbar clock",
+        "turn off web results in start search",
+        "change where screenshots are saved",
+        "add end task to the taskbar",
+        "secret windows tweaks"
+      ]
+    },
+    {
+      "id": "display-control",
+      "name": "Display Control",
+      "symbol": "sun.max",
+      "summary": "Set a monitor's brightness, contrast and speaker volume.",
+      "accepts": [],
+      "keywords": ["brightness", "bright", "dim", "dimmer", "brighter", "volume", "contrast", "ddc", "external"],
+      "objects": ["display", "screen", "monitor"],
+      "excludes": ["pdf", "video", "deadpixel", "awake"],
+      "phrases": [
+        "change external monitor brightness",
+        "dim my second display",
+        "control monitor brightness from my pc",
+        "my monitor brightness keys don't work",
+        "make my external screen brighter",
+        "change monitor volume",
+        "adjust monitor contrast"
+      ]
+    },
+    {
+      "id": "mouse-fixes",
+      "name": "Mouse Fixes",
+      "symbol": "computermouse",
+      "summary": "Reverse mouse-wheel scrolling separately from the touchpad, or turn off mouse acceleration.",
+      "accepts": [],
+      "keywords": ["mouse", "scroll", "scrolling", "reverse", "natural", "direction", "wheel", "backwards", "invert", "acceleration", "precision"],
+      "objects": ["mouse", "touchpad", "trackpad", "wheel"],
+      "excludes": ["pdf", "video", "screenshot"],
+      "phrases": [
+        "reverse mouse scroll",
+        "change scroll direction for mouse only",
+        "mouse scrolls the wrong way",
+        "natural scrolling for touchpad but not mouse",
+        "invert scroll wheel",
+        "turn off mouse acceleration",
+        "disable enhance pointer precision"
+      ]
+    },
+    {
+      "id": "login-items",
+      "name": "Startup Apps",
+      "symbol": "gearshape.2",
+      "summary": "See and switch off everything that starts with Windows or runs in the background.",
+      "accepts": [],
+      "keywords": ["startup", "login", "signin", "background", "boot", "autostart", "service", "task", "helper", "updater", "msconfig"],
+      "objects": ["app", "program", "pc", "computer", "windows"],
+      "excludes": ["pdf", "image", "video"],
+      "phrases": [
+        "what runs at startup",
+        "what launches at login",
+        "stop apps from opening at startup",
+        "remove startup programs",
+        "disable background apps",
+        "my pc is slow at startup",
+        "task manager startup apps",
+        "turn off scheduled tasks and services",
+        "what is running in the background",
+        "stop an updater from running",
+        "manage startup programs",
+        "disable google updater"
+      ]
+    }
+  ]
+}

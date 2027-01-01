@@ -1,0 +1,36 @@
+[package]
+name = "toolshed-cli"
+description = "The `toolshed` command: Toolshed's file tools from a terminal, and its MCP server."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "toolshed-cli"
+path = "src/main.rs"
+
+[features]
+default = ["tools"]
+tools = ["toolshed-registry/tools"]
+media = ["toolshed-registry/media"]
+capture = ["toolshed-registry/capture"]
+images = ["toolshed-registry/images"]
+pdf = ["toolshed-registry/pdf"]
+ocr = ["toolshed-registry/ocr"]
+docs = ["toolshed-registry/docs"]
+text = ["toolshed-registry/text"]
+dev = ["toolshed-registry/dev"]
+files = ["toolshed-registry/files"]
+system = ["toolshed-registry/system"]
+
+[dependencies]
+toolshed-core.workspace = true
+toolshed-kit.workspace = true
+toolshed-registry.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+# Links the Visual C++ runtime into toolshed.exe, as Tauri does for the app, so the command
+# starts on a PC without the Visual C++ Redistributable.
+static_vcruntime = "2"

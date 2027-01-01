@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Writes THIRD-PARTY-NOTICES.txt in the workspace root. Rerun it for each release:
+
+    python support/gen-notices.py
+
+Crates come from `cargo metadata` (the normal and build dependencies of the two shipped
+programs); everything that is not a crate comes from support/notices-extra.json.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+OUT = os.path.join(ROOT, "THIRD-PARTY-NOTICES.txt")
+PROGRAMS = ("toolshed", "toolshed-cli")
+NOTICE_NAME = re.compile(r"^(licen[cs]e|copying|notice|unlicense|patents)", re.I)
+SOURCE_CODE = (".rs", ".py", ".c", ".h", ".js", ".ts", ".toml", ".json", ".sh")
+# Which text stands in when a crate ships none and offers a choice: first match wins.
+FALLBACKS = ("MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "ISC", "Zlib", "BSL-1.0", "Unicode-3.0", "MPL-2.0")
+RULE = "=" * 78
+
+
+def read(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("latin-1")
+    return "\n".join(line.rstrip() for line in text.splitlines()).strip("\n")
+
+
+def shipped_crates():
+    command = [
+        "cargo", "metadata", "--format-version", "1", "--locked",
+        "--filter-platform", "x86_64-pc-windows-msvc",
+        "--no-default-features", "--features", ",".join(f"{p}/tools" for p in PROGRAMS),
+    ]
+    meta = json.loads(subprocess.check_output(command, cwd=ROOT))
+    packages = {p["id"]: p for p in meta["packages"]}
+    nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+    own = set(meta["workspace_members"])
+    todo = [i for i in own if packages[i]["name"] in PROGRAMS]
+    if len(todo) != len(PROGRAMS):
+        sys.exit("The shipped programs weren't found in the workspace.")
+    seen = set()
+    while todo:
+        current = todo.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        for dep in nodes[current]["deps"]:
+            if any(kind["kind"] != "dev" for kind in dep["dep_kinds"]):
+                todo.append(dep["pkg"])
+    return sorted((packages[i] for i in seen - own), key=lambda p: (p["name"], p["version"]))
+
+
+def licence_files(package):
+    """(path inside the crate, text) of every licence file, vendored C libraries included."""
+    root = os.path.dirname(package["manifest_path"])
+    found = set()
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in ("target", "tests", "examples", "benches")]
+        for name in files:
+            if NOTICE_NAME.match(name) and not name.lower().endswith(SOURCE_CODE):
+                found.add(os.path.join(folder, name))
+    declared = package.get("license_file")
+    if declared and os.path.isfile(os.path.join(root, declared)):
+        found.add(os.path.normpath(os.path.join(root, declared)))
+    return sorted((os.path.relpath(path, root).replace(os.sep, "/"), read(path)) for path in found)
+
+
+def standard_texts(expression):
+    """The SPDX texts for a crate without its own: every AND part, one choice of each OR."""
+    expression = (expression or "").replace("/", " OR ")
+    ids = []
+    for part in expression.split(" AND "):
+        choices = re.findall(r"[A-Za-z0-9][A-Za-z0-9.+-]*", part)
+        pick = next((f for f in FALLBACKS if f in choices), None)
+        if pick is None or not os.path.isfile(os.path.join(HERE, "licenses", pick + ".txt")):
+            return []
+        ids.append(pick)
+    return ids
+
+
+def main():
+    crates = shipped_crates()
+    texts = {}  # text -> set of "name version (file)"
+    without_file, without_text = [], []
+    for package in crates:
+        label = f"{package['name']} {package['version']}"
+        files = licence_files(package)
+        # A licence only for something vendored further down doesn't cover the crate itself.
+        if not any("/" not in path for path, _ in files):
+            ids = standard_texts(package["license"])
+            without_file.append(f"{label} ({package['license']})")
+            if not ids:
+                without_text.append(label)
+            for spdx in ids:
+                text = read(os.path.join(HERE, "licenses", spdx + ".txt"))
+                authors = ", ".join(re.sub(r"\s*<[^>]*>", "", a) for a in package["authors"]) or f"the {package['name']} authors"
+                who = f"{label} (standard {spdx} text, the crate ships no licence file; authors: {authors})"
+                texts.setdefault(text, set()).add(who)
+        for path, text in files:
+            texts.setdefault(text, set()).add(f"{label} ({path})")
+
+    out = [
+        "THIRD-PARTY NOTICES",
+        "",
+        "Toolshed for Windows is released under the MIT licence. It is built from, and uses,",
+        "the software, models and other material below, each under its own licence.",
+        "",
+        "Generated by support/gen-notices.py. Do not edit.",
+        "",
+        "  Part 1  Rust crates compiled into or used to build Toolshed.exe and toolshed.exe",
+        "  Part 2  Their licence texts",
+        "  Part 3  Everything else: bundled, installed or downloaded components",
+        "",
+        "Crates under the Mozilla Public License 2.0 are used unmodified; their source is at the",
+        "repository listed and on https://crates.io.",
+        "",
+        RULE,
+        f"PART 1. CRATES ({len(crates)})",
+        RULE,
+        "",
+    ]
+    for p in crates:
+        out.append(f"{p['name']} {p['version']}")
+        out.append(f"    Licence: {p['license'] or 'see licence file'}")
+        out.append(f"    Source:  {p['repository'] or 'https://crates.io/crates/' + p['name'] + '/' + p['version']}")
+    out += ["", RULE, "PART 2. CRATE LICENCE TEXTS", RULE]
+    for text, users in sorted(texts.items(), key=lambda item: (sorted(item[1]), item[0])):
+        out += ["", "-" * 78, "Applies to:"] + [f"  {u}" for u in sorted(users)] + ["-" * 78, "", text]
+
+    with open(os.path.join(HERE, "notices-extra.json"), encoding="utf-8") as f:
+        components = json.load(f)["components"]
+    out += ["", RULE, "PART 3. OTHER COMPONENTS", RULE]
+    extra_texts = {}
+    for c in components:
+        out += ["", c["name"], f"    How:       {c['how']}", f"    Used by:   {c['used_by']}", f"    Source:    {c['source']}",
+                f"    Licence:   {c['license']}", f"    Copyright: {c['copyright']}"]
+        if c.get("note"):
+            out.append(f"    Note:      {c['note']}")
+        for path in c.get("license_files", []):
+            extra_texts.setdefault(read(os.path.join(ROOT, path)), []).append(c["name"])
+    for text, users in sorted(extra_texts.items(), key=lambda item: sorted(item[1])):
+        out += ["", "-" * 78, "Applies to:"] + [f"  {u}" for u in sorted(users)] + ["-" * 78, "", text]
+
+    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out) + "\n")
+    print(f"{OUT}: {len(crates)} crates, {len(texts)} distinct crate licence texts, {len(components)} other components, "
+          f"{os.path.getsize(OUT):,} bytes")
+    print(f"no licence file found ({len(without_file)}; standard text printed):")
+    for line in without_file:
+        print("  " + line)
+    if without_text:
+        sys.exit("No licence text at all for: " + ", ".join(without_text))
+
+
+if __name__ == "__main__":
+    main()

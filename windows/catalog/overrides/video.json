@@ -1,0 +1,12 @@
+{
+  "remove": [],
+  "tools": {
+    "add-subtitles": {
+      "summary": "Caption a video: transcribe the speech on this PC or use an .srt file, burned in or switchable."
+    },
+    "record-screen": {
+      "add_phrases": ["make a video of what i'm doing on my pc"],
+      "remove_phrases": ["make a video of what i'm doing on my mac"]
+    }
+  }
+}

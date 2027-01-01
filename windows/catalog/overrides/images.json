@@ -1,0 +1,27 @@
+{
+  "remove": [],
+  "tools": {
+    "color-picker": {
+      "summary": "Pick a color on screen or from an image's main colors, and copy it as HEX, RGB, HSL, CSS or XAML.",
+      "keywords": [
+        "eyedropper",
+        "color",
+        "colour",
+        "hex",
+        "rgb",
+        "hsl",
+        "css",
+        "xaml",
+        "pick",
+        "sample",
+        "shade"
+      ]
+    },
+    "convert-images": {
+      "summary": "Convert HEIC, AVIF, PNG, JPEG, TIFF, WebP and more to JPEG, PNG, TIFF, WebP or HEIC."
+    },
+    "compress-images": {
+      "summary": "Reduce photo file sizes as JPEG, WebP or HEIC, optionally limiting dimensions."
+    }
+  }
+}

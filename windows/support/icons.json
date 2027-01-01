@@ -1,0 +1,894 @@
+{
+ "_comment": "SF Symbol name (as used in Catalog/*.json) or UI icon name -> Fluent System Icons candidates (first that exists wins). Run support/gen-icons.py after editing.",
+ "qrcode.viewfinder": [
+  "qr_code",
+  "scan_qr_code"
+ ],
+ "rectangle.grid.1x2": [
+  "layout_row_two",
+  "layout_column_two"
+ ],
+ "pencil.tip.crop.circle": [
+  "image_edit",
+  "pen",
+  "edit"
+ ],
+ "app.badge": [
+  "app_recent",
+  "app_generic",
+  "apps"
+ ],
+ "arrow.down.circle": [
+  "arrow_circle_down",
+  "arrow_download"
+ ],
+ "arrow.down.doc": [
+  "document_arrow_down"
+ ],
+ "arrow.down.right.and.arrow.up.left": [
+  "arrow_minimize"
+ ],
+ "arrow.down.right.and.arrow.up.left.square": [
+  "resize_small",
+  "arrow_minimize"
+ ],
+ "arrow.left.arrow.right.square": [
+  "arrow_swap",
+  "branch_compare"
+ ],
+ "arrow.triangle.2.circlepath": [
+  "arrow_sync",
+  "arrow_repeat_all"
+ ],
+ "arrow.up.arrow.down.square": [
+  "arrow_sort",
+  "text_sort_ascending"
+ ],
+ "arrow.up.left.and.arrow.down.right": [
+  "arrow_maximize",
+  "resize"
+ ],
+ "arrow.up.left.and.down.right.magnifyingglass": [
+  "resize_video",
+  "resize",
+  "zoom_fit"
+ ],
+ "aspectratio": [
+  "ratio_one_to_one",
+  "crop"
+ ],
+ "asterisk": [
+  "text_asterisk",
+  "star_emphasis"
+ ],
+ "backward": [
+  "rewind",
+  "previous"
+ ],
+ "bandage": [
+  "wrench",
+  "toolbox"
+ ],
+ "battery.75percent": [
+  "battery_7",
+  "battery_6"
+ ],
+ "c.circle": [
+  "drop",
+  "image_copy",
+  "copyright"
+ ],
+ "captions.bubble": [
+  "closed_caption",
+  "subtitles"
+ ],
+ "character.magnify": [
+  "text_grammar_wand",
+  "search_info",
+  "text_proofing_tools"
+ ],
+ "clock.arrow.2.circlepath": [
+  "clock_arrow_download",
+  "history",
+  "clock"
+ ],
+ "computermouse": [
+  "cursor_click",
+  "cursor"
+ ],
+ "crop": [
+  "crop"
+ ],
+ "crop.rotate": [
+  "crop_arrow_rotate",
+  "crop_interim",
+  "crop"
+ ],
+ "cup.and.saucer": [
+  "drink_coffee"
+ ],
+ "curlybraces": [
+  "braces"
+ ],
+ "dial.medium": [
+  "sound_wave_circle",
+  "options",
+  "speaker_settings"
+ ],
+ "doc.badge.arrow.up": [
+  "document_arrow_up"
+ ],
+ "doc.badge.gearshape": [
+  "document_settings",
+  "document_sync"
+ ],
+ "doc.on.clipboard": [
+  "clipboard_paste",
+  "clipboard"
+ ],
+ "doc.on.doc": [
+  "document_multiple",
+  "document_copy"
+ ],
+ "drop.triangle": [
+  "drop"
+ ],
+ "doc.richtext": [
+  "document_text",
+  "document"
+ ],
+ "doc.text.magnifyingglass": [
+  "document_search"
+ ],
+ "doc.viewfinder": [
+  "scan",
+  "scan_text"
+ ],
+ "doc.zipper": [
+  "folder_zip"
+ ],
+ "eject": [
+  "usb_plug",
+  "arrow_eject",
+  "usb_stick"
+ ],
+ "externaldrive.badge.checkmark": [
+  "hard_drive",
+  "storage"
+ ],
+ "eye.slash": [
+  "eye_off"
+ ],
+ "eyedropper": [
+  "eyedropper"
+ ],
+ "face.dashed": [
+  "scan_person",
+  "person_circle",
+  "emoji"
+ ],
+ "film.stack": [
+  "filmstrip",
+  "image_multiple",
+  "video_clip_multiple"
+ ],
+ "gauge.with.dots.needle.67percent": [
+  "top_speed",
+  "fast_forward"
+ ],
+ "gearshape.2": [
+  "settings_cog_multiple",
+  "apps_settings",
+  "settings"
+ ],
+ "globe": [
+  "globe"
+ ],
+ "hand.raised.slash": [
+  "shield_dismiss",
+  "shield_prohibited",
+  "shield"
+ ],
+ "info.circle": [
+  "info"
+ ],
+ "internaldrive": [
+  "storage",
+  "hard_drive"
+ ],
+ "key": [
+  "key"
+ ],
+ "key.horizontal": [
+  "key_multiple",
+  "key_reset",
+  "key"
+ ],
+ "keyboard": [
+  "keyboard"
+ ],
+ "level": [
+  "video_person_sparkle",
+  "align_center_horizontal",
+  "line_horizontal_3"
+ ],
+ "link.badge.plus": [
+  "link_add",
+  "link_multiple",
+  "link"
+ ],
+ "list.bullet.rectangle.portrait": [
+  "form",
+  "clipboard_bullet_list_ltr",
+  "document_bullet_list"
+ ],
+ "list.number": [
+  "text_number_list_ltr"
+ ],
+ "location.slash": [
+  "location_off"
+ ],
+ "lock.doc": [
+  "document_lock",
+  "lock_closed"
+ ],
+ "lock.open": [
+  "lock_open"
+ ],
+ "mic": [
+  "mic"
+ ],
+ "music.note": [
+  "music_note_2",
+  "music_note_1"
+ ],
+ "music.note.tv": [
+  "video_clip",
+  "music_note_2_play"
+ ],
+ "number": [
+  "number_symbol"
+ ],
+ "number.circle": [
+  "number_circle_1",
+  "number_symbol_square"
+ ],
+ "number.square": [
+  "number_symbol_square",
+  "number_row"
+ ],
+ "ruler": [
+  "ruler"
+ ],
+ "circle.lefthalf.filled": [
+  "circle_half_fill"
+ ],
+ "paintpalette": [
+  "color",
+  "paint_brush"
+ ],
+ "pencil.and.list.clipboard": [
+  "rename",
+  "clipboard_edit",
+  "edit"
+ ],
+ "percent": [
+  "math_symbols",
+  "calculator"
+ ],
+ "person.crop.rectangle.badge.plus": [
+  "image_sparkle",
+  "video_background_effect",
+  "person_circle"
+ ],
+ "photo.on.rectangle": [
+  "image_multiple",
+  "image_copy"
+ ],
+ "photo.on.rectangle.angled": [
+  "image_arrow_counterclockwise",
+  "image_edit",
+  "image"
+ ],
+ "photo.stack": [
+  "image_stack",
+  "image_multiple",
+  "layer"
+ ],
+ "qrcode": [
+  "qr_code"
+ ],
+ "record.circle": [
+  "record"
+ ],
+ "rectangle.dashed.and.paperclip": [
+  "screenshot",
+  "scan_text",
+  "screen_cut"
+ ],
+ "rectangle.on.rectangle.angled": [
+  "slide_layout",
+  "slide_text",
+  "slide_multiple"
+ ],
+ "rectangle.split.2x1": [
+  "split_vertical",
+  "layout_column_two"
+ ],
+ "rectangle.stack.badge.plus": [
+  "video_clip_multiple",
+  "stack_add",
+  "stack"
+ ],
+ "rotate.right": [
+  "arrow_rotate_clockwise",
+  "rotate_right"
+ ],
+ "scope": [
+  "location_target_square",
+  "target",
+  "my_location"
+ ],
+ "signature": [
+  "signature"
+ ],
+ "slider.horizontal.3": [
+  "options"
+ ],
+ "sparkles.rectangle.stack": [
+  "image_sparkle",
+  "sparkle",
+  "wand"
+ ],
+ "speaker.slash": [
+  "speaker_mute",
+  "speaker_off"
+ ],
+ "speaker.wave.2.bubble": [
+  "immersive_reader",
+  "speaker_2"
+ ],
+ "speedometer": [
+  "gauge",
+  "top_speed"
+ ],
+ "square.grid.3x3.square": [
+  "grid",
+  "table_simple"
+ ],
+ "square.on.square.dashed": [
+  "copy_select",
+  "square_multiple",
+  "copy"
+ ],
+ "sun.max": [
+  "brightness_high",
+  "weather_sunny"
+ ],
+ "tablecells": [
+  "table"
+ ],
+ "tablecells.badge.ellipsis": [
+  "table_switch",
+  "table_arrow_up",
+  "table_settings",
+  "table"
+ ],
+ "text.alignleft": [
+  "text_align_left"
+ ],
+ "text.document": [
+  "markdown",
+  "document_text"
+ ],
+ "text.magnifyingglass": [
+  "document_search",
+  "text_bullet_list_square_search",
+  "search"
+ ],
+ "text.viewfinder": [
+  "scan_text"
+ ],
+ "textformat": [
+  "text_case_title",
+  "text_font"
+ ],
+ "timeline.selection": [
+  "cut",
+  "screen_cut"
+ ],
+ "translate": [
+  "translate"
+ ],
+ "trash.square": [
+  "delete",
+  "document_dismiss"
+ ],
+ "tray.full": [
+  "folder_arrow_right",
+  "archive",
+  "mail_inbox"
+ ],
+ "waveform.and.mic": [
+  "mic_sparkle",
+  "slide_microphone",
+  "mic"
+ ],
+ "waveform.badge.magnifyingglass": [
+  "headphones_sound_wave",
+  "sound_wave_circle",
+  "device_eq"
+ ],
+ "waveform.path": [
+  "sound_wave_circle",
+  "device_eq",
+  "pulse"
+ ],
+ "wifi": [
+  "wifi_1"
+ ],
+ "xmark.app": [
+  "app_folder",
+  "apps_add_in",
+  "dismiss_square",
+  "apps"
+ ],
+ "film": [
+  "video"
+ ],
+ "waveform": [
+  "music_note_2",
+  "device_eq"
+ ],
+ "photo": [
+  "image"
+ ],
+ "doc.text": [
+  "document_text",
+  "document"
+ ],
+ "text.bubble": [
+  "text_t",
+  "chat"
+ ],
+ "folder": [
+  "folder"
+ ],
+ "macbook": [
+  "desktop",
+  "laptop"
+ ],
+ "chevron.left.forwardslash.chevron.right": [
+  "code"
+ ],
+ "ui.home": [
+  "home"
+ ],
+ "ui.apps": [
+  "apps",
+  "grid"
+ ],
+ "ui.search": [
+  "search"
+ ],
+ "ui.settings": [
+  "settings"
+ ],
+ "ui.back": [
+  "arrow_left"
+ ],
+ "ui.chevron-right": [
+  "chevron_right"
+ ],
+ "ui.chevron-down": [
+  "chevron_down"
+ ],
+ "ui.pin": [
+  "pin"
+ ],
+ "ui.unpin": [
+  "pin_off"
+ ],
+ "ui.close": [
+  "dismiss"
+ ],
+ "ui.copy": [
+  "copy"
+ ],
+ "ui.check": [
+  "checkmark"
+ ],
+ "ui.check-circle": [
+  "checkmark_circle"
+ ],
+ "ui.circle-dashed": [
+  "circle_hint",
+  "circle"
+ ],
+ "ui.warning": [
+  "warning"
+ ],
+ "ui.error": [
+  "error_circle"
+ ],
+ "ui.info": [
+  "info"
+ ],
+ "ui.folder": [
+  "folder"
+ ],
+ "ui.folder-open": [
+  "folder_open"
+ ],
+ "ui.delete": [
+  "delete"
+ ],
+ "ui.drop": [
+  "document_arrow_down",
+  "arrow_download"
+ ],
+ "ui.send": [
+  "arrow_forward",
+  "share"
+ ],
+ "ui.more": [
+  "more_horizontal"
+ ],
+ "ui.add": [
+  "add"
+ ],
+ "ui.play": [
+  "play"
+ ],
+ "ui.pause": [
+  "pause"
+ ],
+ "ui.stop": [
+  "stop"
+ ],
+ "ui.refresh": [
+  "arrow_clockwise"
+ ],
+ "ui.open": [
+  "open"
+ ],
+ "ui.document": [
+  "document"
+ ],
+ "ui.image": [
+  "image"
+ ],
+ "ui.video": [
+  "video"
+ ],
+ "ui.audio": [
+  "music_note_2"
+ ],
+ "ui.archive": [
+  "folder_zip"
+ ],
+ "ui.box": [
+  "box"
+ ],
+ "ui.enter": [
+  "arrow_enter_left",
+  "arrow_enter"
+ ],
+ "ui.undo": [
+  "arrow_undo"
+ ],
+ "ui.eye": [
+  "eye"
+ ],
+ "ui.wrench": [
+  "wrench"
+ ],
+ "ui.hammer": [
+  "wrench_screwdriver",
+  "wrench"
+ ],
+ "ui.save": [
+  "save"
+ ],
+ "ui.clipboard": [
+  "clipboard"
+ ],
+ "ui.star": [
+  "star"
+ ],
+ "ui.shuffle": [
+  "arrow_shuffle"
+ ],
+ "ui.up": [
+  "arrow_up"
+ ],
+ "ui.down": [
+  "arrow_down"
+ ],
+ "ui.edit": [
+  "edit"
+ ],
+ "ui.lock": [
+  "lock_closed"
+ ],
+ "ui.power": [
+  "power"
+ ],
+ "ui.window": [
+  "window"
+ ],
+ "ui.cpu": [
+  "developer_board"
+ ],
+ "ui.camera": [
+  "camera"
+ ],
+ "ui.usb": [
+  "usb_stick"
+ ],
+ "ui.shield": [
+  "shield"
+ ],
+ "ui.cursor": [
+  "cursor"
+ ],
+ "ui.startup": [
+  "rocket",
+  "power"
+ ],
+ "ui.monitor": [
+  "desktop"
+ ],
+ "ui.trash": [
+  "bin_recycle",
+  "delete"
+ ],
+ "ui.rotate-left": [
+  "arrow_rotate_counterclockwise"
+ ],
+ "ui.rotate-right": [
+  "arrow_rotate_clockwise"
+ ],
+ "ui.redo": [
+  "arrow_redo"
+ ],
+ "ui.reset": [
+  "arrow_counterclockwise",
+  "arrow_reset"
+ ],
+ "ui.zoom-in": [
+  "zoom_in"
+ ],
+ "ui.zoom-out": [
+  "zoom_out"
+ ],
+ "ui.mic": [
+  "mic"
+ ],
+ "ui.record": [
+  "record"
+ ],
+ "ui.download": [
+  "arrow_download"
+ ],
+ "ui.upload": [
+  "arrow_upload"
+ ],
+ "ui.link": [
+  "link"
+ ],
+ "ui.globe": [
+  "globe"
+ ],
+ "ui.speaker": [
+  "speaker_2"
+ ],
+ "ui.speaker-off": [
+  "speaker_mute"
+ ],
+ "ui.keyboard": [
+  "keyboard"
+ ],
+ "ui.mouse": [
+  "cursor_click",
+  "cursor_hover"
+ ],
+ "ui.battery": [
+  "battery_10",
+  "battery_full"
+ ],
+ "ui.battery-charge": [
+  "battery_charge"
+ ],
+ "ui.wifi": [
+  "wifi_1"
+ ],
+ "ui.drive": [
+  "hard_drive"
+ ],
+ "ui.brightness": [
+  "brightness_high"
+ ],
+ "ui.moon": [
+  "weather_moon"
+ ],
+ "ui.text": [
+  "text_t",
+  "text_font"
+ ],
+ "ui.signature": [
+  "signature"
+ ],
+ "ui.eraser": [
+  "eraser"
+ ],
+ "ui.select-area": [
+  "select_object",
+  "screenshot"
+ ],
+ "ui.crop": [
+  "crop"
+ ],
+ "ui.filter": [
+  "filter"
+ ],
+ "ui.sort": [
+  "arrow_sort"
+ ],
+ "ui.calendar": [
+  "calendar_ltr"
+ ],
+ "ui.clock": [
+  "clock"
+ ],
+ "ui.timer": [
+  "timer"
+ ],
+ "ui.qr": [
+  "qr_code"
+ ],
+ "ui.key": [
+  "key"
+ ],
+ "ui.eye-off": [
+  "eye_off"
+ ],
+ "ui.left": [
+  "chevron_left"
+ ],
+ "ui.right": [
+  "chevron_right"
+ ],
+ "ui.subtract": [
+  "subtract"
+ ],
+ "ui.grid": [
+  "grid"
+ ],
+ "ui.list": [
+  "text_bullet_list_ltr",
+  "list"
+ ],
+ "ui.translate": [
+  "translate"
+ ],
+ "ui.swap": [
+  "arrow_swap"
+ ],
+ "ui.history": [
+  "history"
+ ],
+ "ui.eyedropper": [
+  "eyedropper"
+ ],
+ "ui.print": [
+  "print"
+ ],
+ "ui.app": [
+  "app_generic",
+  "apps_list"
+ ],
+ "ui.person": [
+  "person"
+ ],
+ "ui.flash": [
+  "flash"
+ ],
+ "ui.lightbulb": [
+  "lightbulb"
+ ],
+ "ui.headphones": [
+  "headphones"
+ ],
+ "ui.location": [
+  "location"
+ ],
+ "ui.tag": [
+  "tag"
+ ],
+ "ui.code": [
+  "code"
+ ],
+ "ui.eject": [
+  "arrow_eject",
+  "eject"
+ ],
+ "ui.speed": [
+  "top_speed",
+  "gauge"
+ ],
+ "ui.pdf": [
+  "document_pdf"
+ ],
+ "ui.table": [
+  "table"
+ ],
+ "ui.target": [
+  "target",
+  "location_target_square"
+ ],
+ "ui.arrow-right": [
+  "arrow_right"
+ ],
+ "ui.arrow-left": [
+  "arrow_left"
+ ],
+ "ui.question": [
+  "question_circle"
+ ],
+ "ui.dismiss-circle": [
+  "dismiss_circle"
+ ],
+ "ui.checkbox": [
+  "checkbox_checked"
+ ],
+ "ui.bluetooth": [
+  "bluetooth"
+ ],
+ "ui.plug": [
+  "plug_disconnected",
+  "plug_connected"
+ ],
+ "ui.fullscreen": [
+  "full_screen_maximize",
+  "arrow_maximize"
+ ],
+ "ui.duplicate": [
+  "copy_add",
+  "document_copy"
+ ],
+ "ui.font": [
+  "text_font"
+ ],
+ "ui.pen": [
+  "pen",
+  "edit"
+ ],
+ "arrow.triangle.merge": [
+  "merge",
+  "arrow_join",
+  "combine"
+ ],
+ "square.split.2x1": [
+  "split_vertical",
+  "layout_column_two",
+  "split_horizontal"
+ ],
+ "metronome": [
+  "pulse",
+  "timer"
+ ],
+ "checkmark.seal": [
+  "checkmark_starburst",
+  "ribbon",
+  "checkmark_circle"
+ ],
+ "tag": [
+  "tag"
+ ],
+ "repeat": [
+  "arrow_repeat_all",
+  "arrow_repeat_1",
+  "arrow_sync"
+ ]
+}

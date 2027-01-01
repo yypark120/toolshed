@@ -1,0 +1,34 @@
+[package]
+name = "toolshed-tools-dev"
+description = "Toolshed: Developer tools."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+toolshed-kit.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+unicode-normalization = "0.1"
+md-5 = "0.11"
+sha1 = "0.11"
+sha2 = "0.11"
+getrandom = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+fancy-regex = "0.22"
+linkify = "0.10"
+unicode-segmentation = "1"
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+unicode_names2 = "2"
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Time",
+    "Win32_Graphics_Gdi",
+    "Win32_Devices_Display",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

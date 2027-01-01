@@ -1,0 +1,1116 @@
+{
+ "opus": {
+  "en-ar": {
+   "repo": "Xenova/opus-mt-en-ar",
+   "rev": "034a684356c19021a187cda4d7f823298b913921",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 51773854,
+     "sha256": "53c354d87ced44b39085fe8a46a25f09ea4578d442dbce9663f3977228f8a04e"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 59078120,
+     "sha256": "c0e553b0c26611780c70417c9b4c1ca7169e9cdb18ba9e649197efb017af9f02"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6748848,
+     "sha256": "109bb62e1c598287f5960616c869e15be54785a3c2906903dafe044241d50b61"
+    },
+    {
+     "path": "config.json",
+     "size": 1389,
+     "sha256": "8135d646cd810090349e8833b7ba593ac3b72d632f8858cb34925bdbcb6a1bea"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-zh": {
+   "repo": "Xenova/opus-mt-en-zh",
+   "rev": "046f55aec303cdee3e0318604406d4df20f1e8ea",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 52899742,
+     "sha256": "d3b7912bf6a9bd27e4c074c2df91d4ff3d5b4bc5f7f6c8d7cc9c805c98fbafee"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 60212804,
+     "sha256": "023be4f841f4c47cd65fffcbaa81c0d99d7f7e0138f7ba0e03fa220a4e688aff"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6380952,
+     "sha256": "d0c7da27056e8f42adce9e76d8e792e5daa64e15f5acd2e7aabf0121877dd4c1"
+    },
+    {
+     "path": "config.json",
+     "size": 1503,
+     "sha256": "4727d1229a04f95bf6f39abf949d8080615433d99d6ebd85f81c09edd247d5fa"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-nl": {
+   "repo": "Xenova/opus-mt-en-nl",
+   "rev": "c3a0541231a7329b4492809fc2bd7ab7d2ceb0bc",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 53937565,
+     "sha256": "0febb990f8ca8ed9fd3e0017dfcb55ec5293999f20ead81d2bb4370e9e3120ff"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 61258735,
+     "sha256": "5f8034fddc4cdcb6fa6c3b64a06e1cd9b1955c0c6dcd13e0e47610ab99ac4a99"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6433167,
+     "sha256": "c6b55d9ac70b2a566f0307c6f80d3136fb839ed8e70bb16186324747df58668b"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "3469caf791a6a038451e418d4254434087c94afc7d9676c03d38b9c64ce258c5"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-fr": {
+   "repo": "Xenova/opus-mt-en-fr",
+   "rev": "28726206f80896b90035bd99cccd5cc1e151f916",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 50090398,
+     "sha256": "0a81bdba62f53223740a8c6c6f58e716eba8ea1f92dfa569caf27ed5e3b6a0f7"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 57381512,
+     "sha256": "333b244bce16023df04541c8cf9fd60aec9b0569da393c4b831d561897b0bda8"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 5637839,
+     "sha256": "8391785c1a2139e7af4678571ccd8dc654ecbb72e4be186940f65d7c604f0246"
+    },
+    {
+     "path": "config.json",
+     "size": 1411,
+     "sha256": "b522b73fcc86f77981349c1df2a2e041eed0dbcbea4acf2635019cf21d51ffc0"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-de": {
+   "repo": "Xenova/opus-mt-en-de",
+   "rev": "1ca130c44c4c5441ef16d48aae521a424ab644f7",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 49366942,
+     "sha256": "15834b45fabd2dfb8c6c029b3ca3e7289aeefd90ece798ce42bcf548d1bd3b8d"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 56652404,
+     "sha256": "8b46a825964cdd182fe47cc780f0fb87d357eae1f47cf20aa63c1c09be5b510c"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 5498450,
+     "sha256": "8e0fcf45621ea87fa680c7f9969c37a7f819c1f4c7658a2e6e0879b866a14b17"
+    },
+    {
+     "path": "config.json",
+     "size": 1411,
+     "sha256": "517955ebf66cd6523f9982851dd41771b74fb2d9c00b4933ba2922ac7a63336f"
+    }
+   ],
+   "license": [
+    "apache-2.0",
+    "cc-by-4.0"
+   ]
+  },
+  "en-hi": {
+   "repo": "Xenova/opus-mt-en-hi",
+   "rev": "7aad72006a1588a9c3485ed6203aed99eebbc872",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 51337630,
+     "sha256": "3045cd6eaf06db96cff853204d6f0ffeb0c5af238a4f5a87a19fcaa94f7493c4"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 58638488,
+     "sha256": "8baba43a14b15ca4543d30ab36e7d34f2e516fb9af7e0b83b77a5e6a6f66d198"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6679560,
+     "sha256": "f493d2d245a353cf9cb3d7f92ef60fd8d65f88efc91d73a1e22ee0f714a68928"
+    },
+    {
+     "path": "config.json",
+     "size": 1389,
+     "sha256": "2f7015bbf571018afd1a365d1ade99a648bc89edf3146be93ec0e23cbffd6302"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-id": {
+   "repo": "Xenova/opus-mt-en-id",
+   "rev": "b3b41f654c2fb3286d007dee1da7b0f47fd27d82",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 47674781,
+     "sha256": "9bfc9cf0f400f86ec11da24b2f56380fcfabab17fb2dbcf7bb4c1754b7076e24"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 54947023,
+     "sha256": "0a59ebfe85137a21055d9f73d9f83a59487f0cff31db452c7db3b6cdeca8e7c2"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 5291338,
+     "sha256": "a14ba2391d9a1a4be8d6515590d1dcdf548a7701caf2eb431070784f23e06861"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "dc133cd3b445e4af3808fb7bfac9a0424611a10da64b94668f6865b28d4214f4"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-it": {
+   "repo": "Xenova/opus-mt-en-it",
+   "rev": "075406e3c8c2c30634d4a1bd8f00c21d9e162011",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 60597150,
+     "sha256": "b51c5110c7ba356ef01ee400d427afe162e657de1d7a2e9a40deedd811b49e6f"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 67970348,
+     "sha256": "f9db146ed7665ea7d437dc4df564e3af5df923366de4d52aaf2c4b4e3e4ae4f1"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 7904597,
+     "sha256": "fb93411d5198eb85753bbd68e9ac24ccb42071003214851b2f37c81f2ea50416"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "1cf40ab3aa16e8b6ea7c9766981de1da705a161564c0d5ad187c1e62e5c8ee85"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-ru": {
+   "repo": "Xenova/opus-mt-en-ru",
+   "rev": "e050376e960175e8ddc5cff85025dc8436cddd68",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 51628446,
+     "sha256": "97f28d8295d231b7da721ded06fa8c034787df2122cd8f85b904abdc4d15bd53"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 58931576,
+     "sha256": "7efefcd793a5663bc204224a92a123524f3dfe2ffad59e5f73d6734d1b11ad04"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 7205388,
+     "sha256": "981cd3d9fef6bb4dda8082afda716b65deb6717cb3ef35ac0b57002c09dec2bb"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "db16bf0ea7bac239273214c3b9ab44577884227371a9a25e0191b7baf8d6f167"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-es": {
+   "repo": "Xenova/opus-mt-en-es",
+   "rev": "4b002a4c7edd54a7ced58877258b87f7efd3f892",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 52899742,
+     "sha256": "03434edd1147e6c49e22066e9dc5888235e99cc35a6711d1c4ea5b06455d5da9"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 60212804,
+     "sha256": "58ee5ddd6e22d1693d8722b90c1486afb93700a4376cf28fd74175052ad530ae"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6262682,
+     "sha256": "285eb29e7155ee48851a77960797813f86a125f70d2c1a124f613f1fbd2b19c3"
+    },
+    {
+     "path": "config.json",
+     "size": 1468,
+     "sha256": "499eae1f97eeba63172fc884f92fd727ae803b7ceb79c0f653aa4b011152af2f"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-uk": {
+   "repo": "Xenova/opus-mt-en-uk",
+   "rev": "e6ca587292984b343fd829b6430ed55858496525",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 51151774,
+     "sha256": "234c3738c258b3b7c913452a4ab6203b1a24f459355af8ef563dd4d94792d087"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 58451180,
+     "sha256": "0892312ea1d359fb749b16deb5005246eb17974bd2b5424344b0e9ae83e0a142"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6922026,
+     "sha256": "48957126b17d9c51d0331a64da2761a83f359d5b1365d629bb1599ae64269530"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "ebc0566353109870e23f338060577d54803ca5d6eb97f1752d53f7402ab92dfb"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-vi": {
+   "repo": "Xenova/opus-mt-en-vi",
+   "rev": "30bcd461c0d7338ad106b36314d3eedc2d4e998c",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 47105950,
+     "sha256": "dfcd7a32be3fdd21cbcf5d354520d626f1768fd6e205ca62a6a11a4641d31f36"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 54373748,
+     "sha256": "1cfc6a84f9c189e6928c9710b281fae3f1f42d4ffbba109e7b4ec8e31ceb06dd"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 5163544,
+     "sha256": "0e8bf67ccde0948009d8fe4254beb6e0df7df2950b627c9e53324a9857789a80"
+    },
+    {
+     "path": "config.json",
+     "size": 1389,
+     "sha256": "0c5ab981c2f5a4878c78522c8a61e3d733f5e3be6b1f83b68bbfb7f00e604637"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "en-pt": {
+   "repo": "Xenova/opus-mt-en-ROMANCE",
+   "rev": "9d2ba69ac80c8e8453c3d9a1e2323a0e7b8ca3cd",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 52899742,
+     "sha256": "b4ddfd9338ba3d7c6b9c2d1410ed94fb7e06741226918cef6148031101bbd019"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 60212804,
+     "sha256": "b5f6d442da7fa69f9d500df90373d2fdca4f799c43696b41888353b5c3c8eb13"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6117691,
+     "sha256": "31cabbd7e3857f21bcde266b0e84585ef3282133acce42d3765e8f31cb5f4040"
+    },
+    {
+     "path": "config.json",
+     "size": 1508,
+     "sha256": "dc4f6f9ffbbf1196ff9e8329e5666fe190aef1b1c6806649d86b962b9bde292c"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "ar-en": {
+   "repo": "Xenova/opus-mt-ar-en",
+   "rev": "09c7556866400dcc53562ba8d7035119e7d9a2c1",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 51790238,
+     "sha256": "d9b0d612acff86cf87634b49bda566d1ef39b312837de549786ea18fecefc708"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 59094632,
+     "sha256": "cdb25ae736afe9d48035b0ea311ab4b25f315810fab7f3c6f6cb0d8d87af35fa"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6734647,
+     "sha256": "86c78b55d2428e4479e21ce4c27266f7c5e1d52bcabcadff29bfda77f6ad3200"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "451ee0da95b01fe58d78f05c47e9ad89f0a17a4c03dcecb389136a12248ef9aa"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "zh-en": {
+   "repo": "Xenova/opus-mt-zh-en",
+   "rev": "39d480d52a9ea3065a1f117adfe4dbc55de10e6f",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 52899742,
+     "sha256": "84d5e171b626bc8b6b220d022ac58696e9528c25deeacca62b5cbf4364547a99"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 60212804,
+     "sha256": "c6b7f04ff1ba0fbd1bf6852599b4c0cad6fe512d57cd887f44ef36cf705424cb"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6381339,
+     "sha256": "b306d0301cf280bfd647d7067b5ade2a97b987e6d678df110703c002433643ff"
+    },
+    {
+     "path": "config.json",
+     "size": 1389,
+     "sha256": "293d318fce41dbf04114eac45037bb88a32d7c4ee21011a75e24a8b98ca45ad1"
+    }
+   ],
+   "license": [
+    "apache-2.0",
+    "cc-by-4.0"
+   ]
+  },
+  "nl-en": {
+   "repo": "Xenova/opus-mt-nl-en",
+   "rev": "82c42d95d1508037cbe7172d85fd4e940a2f3584",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 53937566,
+     "sha256": "7b8b1e9071bed8e2394e3bd2f65b952700b1dd1293d087141134c8bac018653b"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 61258736,
+     "sha256": "ad4df9a08f16952c0d9ee06807f54d62fcd07a9109c2c0b8ea05a4422d7bf4d7"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6433167,
+     "sha256": "c6b55d9ac70b2a566f0307c6f80d3136fb839ed8e70bb16186324747df58668b"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "e03f36d5475954f1c09b08d0da68d6ea06a051e299a399e740554ed768d2a99c"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "fr-en": {
+   "repo": "Xenova/opus-mt-fr-en",
+   "rev": "6b166a182780e118c997879d0ad5be4b53671644",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 50090398,
+     "sha256": "e727cb26ac6bf816394c49671af69c9ae5798868fed1e40849872415dffc1772"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 57381512,
+     "sha256": "73bc7ac8e29c42e6f212ebcc29a2991d3646a04aabb642c0036aa54b40e4e1a9"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 5637839,
+     "sha256": "8391785c1a2139e7af4678571ccd8dc654ecbb72e4be186940f65d7c604f0246"
+    },
+    {
+     "path": "config.json",
+     "size": 1411,
+     "sha256": "6c2851f154d7b88c7767e4fdcf8a5694a36a456bfa6cbcde1b13fdbade3b56f6"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "de-en": {
+   "repo": "Xenova/opus-mt-de-en",
+   "rev": "399dfd68706739fffd503f876093e455ae268a06",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 49366942,
+     "sha256": "4cedda8f8c89b72a42b3c6cd1e7a27f2de24457093e3bf80cb3e46829641fcd8"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 56652404,
+     "sha256": "4712800584b2d77c2f9e620bf29523e2b20b62f65ade5011ee01780e2b0ea5d3"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 5498450,
+     "sha256": "8e0fcf45621ea87fa680c7f9969c37a7f819c1f4c7658a2e6e0879b866a14b17"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "6754743ec4754957d8552dad869d1314f3af6626b67446ec4cebe5e2fbaa0fc4"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "hi-en": {
+   "repo": "Xenova/opus-mt-hi-en",
+   "rev": "99853100ed9d932987a6816e8cf7b1b6742a6116",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 50916254,
+     "sha256": "dc5a1b084a83019bbb9798809dea5f2d16cc30a9a257238ec93120b3c2892ebf"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 58213820,
+     "sha256": "52655659006c8ce742cc761282d49b3be4e73bfbf080f1b6a546aa96170d5813"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6578153,
+     "sha256": "bcf130f7fd0c371040618d74b6f19cf252d73c6734443676016302e4b94d78bb"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "871af963159a6d00721312fc21782633a389461b6dab23c76cd7c0e68236764d"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "id-en": {
+   "repo": "Xenova/opus-mt-id-en",
+   "rev": "c38ef36c843b71177da903442835c3c870975fd6",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 47674782,
+     "sha256": "c5ab889ecf81e120e53f0f39800c0609d8d77b6c4a32212d73a85e3cfeb66293"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 54947024,
+     "sha256": "d65eeab370c2873bdf22a7b2b311f0f636aa693b8edd55c60b6b1db8473268dd"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 5291338,
+     "sha256": "a14ba2391d9a1a4be8d6515590d1dcdf548a7701caf2eb431070784f23e06861"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "e8fe07ea417e891275ce8e44588b34148bc04861be03ed8a3287e34e99e91bf6"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "it-en": {
+   "repo": "Xenova/opus-mt-it-en",
+   "rev": "fd0b89b9c052adc1f2f64152f555aa17353728be",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 60773278,
+     "sha256": "a025d2d85c90da23880116b67175e43e71921d8d2bf446b9f1eacdc86015aa4c"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 68147852,
+     "sha256": "aebc2789cd2ef8062fbda020bac90b61e68458ba98a4c43cea63c1d2310ba2b8"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 7942314,
+     "sha256": "c19e1dac8287ec5c5d47a0d81be5e0fd11755666b996c764ef4d13bb8117e3a2"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "4b82a23b7a91b213a934db70d0a33712a739fdd7c5686b02d89642d7dcfc7ac4"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "ja-en": {
+   "repo": "Xenova/opus-mt-ja-en",
+   "rev": "1a906cfaaf7c8f4193f67f5885c082aa6dbd9d16",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 50705822,
+     "sha256": "345262b16bcdda1468b0f3380c112b7ce79f731176b4b1d21f6edd5b2ae0d25c"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 58001744,
+     "sha256": "b304d0014e4e1575437b6af95467b6cb54405d923732d8359113bd6dbbee93c0"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 5991485,
+     "sha256": "770ff2855437cf44f1f110550c5a9dca773253a167aeac36076b2073d259aa3b"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "d35476f1d3858883feec67e5a63ddc387452a70fda9c8e26db99c71aa2ad6a34"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "ko-en": {
+   "repo": "Xenova/opus-mt-ko-en",
+   "rev": "d9fa1ac6008242100fecb4fff9b0a5917a1be81f",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 52899741,
+     "sha256": "210e1d2cb5b457cdeeffe288099cc9d1df9f13c35dc3d39fde4ba252af877380"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 60212803,
+     "sha256": "e131732653a6d3cec42a8b65f8844980042b036bdaca931446bc4b3530bc3506"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6487044,
+     "sha256": "147a41edd62b08c79be8cfe6d3102ad19d8a964ac061b4bd6840ac45d0112011"
+    },
+    {
+     "path": "config.json",
+     "size": 1389,
+     "sha256": "8260080db48141328ae198ede2b25483fa4a6f46dc2859784d6e21c188865e43"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "pl-en": {
+   "repo": "Xenova/opus-mt-pl-en",
+   "rev": "aeaf0e003b045248c28a559a5ce6027b54ebdaba",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 52095390,
+     "sha256": "2416eb3c6db52a2d116539bf673b596e6a3d1453153b17778e85c9f55249c832"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 59402168,
+     "sha256": "9ad9da5bce473ca06a9b0a3dbf0793675827e5668ab501e5dc65dac8cecd93ba"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6118576,
+     "sha256": "788e7e69a1dcb862ced197e440581bfcb672b37173dd0c5ff55649c7c8394f74"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "98ccffdad4d25169e4621b05b70824b93855fcc1ac9e917a6faef0ead4d6c799"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "ru-en": {
+   "repo": "Xenova/opus-mt-ru-en",
+   "rev": "afe8c6c738ec81b6d033fd8f44f9678a639a7c67",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 51628446,
+     "sha256": "c10df0466540534bb70c4402d539c349b8bfa9968184cad89f51408cf13e7eb7"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 58931576,
+     "sha256": "25e7ff97b201bce64ab9c39749761d657b70b8602bcbc1ce01c67f713e90ffdf"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 7205388,
+     "sha256": "981cd3d9fef6bb4dda8082afda716b65deb6717cb3ef35ac0b57002c09dec2bb"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "60dc7d0906dbe42a1d740cdd7e84ce1534685b81fbe16005a0301adac69086ce"
+    }
+   ],
+   "license": [
+    "apache-2.0",
+    "cc-by-4.0"
+   ]
+  },
+  "es-en": {
+   "repo": "Xenova/opus-mt-es-en",
+   "rev": "eadfd7c658a9d8929ac3b8e996b68a68e2c7d480",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 52899742,
+     "sha256": "c01e70f8455efc350831aa2af7ed187b16829241f0018ba07d1ba643a391bc18"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 60212804,
+     "sha256": "4cd91ab30240d295ce907b5100826031838c672005e57e524d711122d75605fa"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6262682,
+     "sha256": "285eb29e7155ee48851a77960797813f86a125f70d2c1a124f613f1fbd2b19c3"
+    },
+    {
+     "path": "config.json",
+     "size": 1433,
+     "sha256": "fab3a7f93185bc5aa7b419f6a1e6e74d98c8f2a506c94493d3019bf46da3478d"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "th-en": {
+   "repo": "Xenova/opus-mt-th-en",
+   "rev": "7f0406b972f742985cfbe3be8f61dead9f1bc0e3",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 51520414,
+     "sha256": "37e31edabcadfca300cf13d4dd20087aa1a920cba7b20c738cba8ff44f320bbf"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 58822700,
+     "sha256": "65b9ea697b1b3fc318ab8376d321dcba21b389c61939d13c21bf8b9044300082"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 7011245,
+     "sha256": "5b6f580a27eb8ceb92f1a4d515b50d7d55a7a191f9cf66e936ce6ad2c149a38e"
+    },
+    {
+     "path": "config.json",
+     "size": 1389,
+     "sha256": "5a01981e5de74e636f045e55705dbf83a859c82599cf0d6e8ebbe271485ddf5b"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "uk-en": {
+   "repo": "Xenova/opus-mt-uk-en",
+   "rev": "b2ad6afa424aaeff8913ff350860b7a7b7c0a607",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 51151774,
+     "sha256": "5e8c4c7e88742efa0a8e013f3897f17e29357d54b8c86a13472669546d6ed561"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 58451180,
+     "sha256": "ffa6d28d5fa0ff4ed930969d9ca4bac2d80ff11172198e93dc6332db49ddb36b"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6922026,
+     "sha256": "48957126b17d9c51d0331a64da2761a83f359d5b1365d629bb1599ae64269530"
+    },
+    {
+     "path": "config.json",
+     "size": 1376,
+     "sha256": "40aceb41a0b2d5822100b08cf6b80f13a246e1104ec4bdf0904d62661b75063a"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "vi-en": {
+   "repo": "Xenova/opus-mt-vi-en",
+   "rev": "541dfd72ec07e8f1563795e0224408ad8d729e80",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 47133597,
+     "sha256": "fa7bd78e8bed6bdc03728f62f1592c4bb52d9e12795496604c1e990e102abdb2"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 54401611,
+     "sha256": "540edbcc08bab0b42c03576a759fd9b4d5fc99996ac3178630733916dc2325cb"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 5169708,
+     "sha256": "c41cc5afd26c053770b60e1031577bb7a8e2f3c2eeacde2a34f5c15abfd4eafd"
+    },
+    {
+     "path": "config.json",
+     "size": 1389,
+     "sha256": "c62a203a0183755af37b96a33cc125e7f74f97c1e90aaae1d1f404fd8a42eea8"
+    }
+   ],
+   "license": "apache-2.0"
+  },
+  "pt-en": {
+   "repo": "Xenova/opus-mt-ROMANCE-en",
+   "rev": "f60feaabe8bb435a5871e7702b25f53a01e770f8",
+   "files": [
+    {
+     "path": "onnx/encoder_model_quantized.onnx",
+     "size": 52899741,
+     "sha256": "13750ba31ee80c88f6bbb28aa03320674c50394efb95f791d5c4f5c8894232bf"
+    },
+    {
+     "path": "onnx/decoder_model_merged_quantized.onnx",
+     "size": 60212803,
+     "sha256": "5c0d95a8072a463c747343cf25ac9b4a17e9a90e08131e7efab12691ca13c979"
+    },
+    {
+     "path": "tokenizer.json",
+     "size": 6120151,
+     "sha256": "34979cc78f4dfa92f7b39ad8f0d4068dc7d1be61940f09db5ac77818e013bd99"
+    },
+    {
+     "path": "config.json",
+     "size": 1361,
+     "sha256": "df1876a346b1852ef4590bc74c6e180eb2ba10193cf2bded24c31876f357d83c"
+    }
+   ],
+   "license": "apache-2.0"
+  }
+ },
+ "m2m100": {
+  "repo": "Xenova/m2m100_418M",
+  "rev": "9c374f0b7aca709787cea97b047bfbbd1559d177",
+  "files": [
+   {
+    "path": "onnx/encoder_model_quantized.onnx",
+    "size": 287856370,
+    "sha256": "13a94e354a9140764eb81102d77d3ec6952d796e6f113c651eeb3c3443da0386"
+   },
+   {
+    "path": "onnx/decoder_model_merged_quantized.onnx",
+    "size": 344128178,
+    "sha256": "007654bcabb6cea6fd3bde34ce933137b431330b3755781145d7b6906270b45a"
+   },
+   {
+    "path": "sentencepiece.bpe.model",
+    "size": 2423393,
+    "sha256": "d8f7c76ed2a5e0822be39f0a4f95a55eb19c78f4593ce609e2edbc2aea4d380a"
+   },
+   {
+    "path": "vocab.json",
+    "size": 3708092,
+    "sha256": "b6e77e474aeea8f441363aca7614317c06381f3eacfe10fb9856d5081d1074cc"
+   },
+   {
+    "path": "config.json",
+    "size": 908,
+    "sha256": "1dbdf77ddc7809acd4c54ccf0eab46f840b40174afb1b6f6de8787244e832938"
+   }
+  ]
+ },
+ "voices": [
+  {
+   "id": "en_US-ljspeech-high",
+   "name": "LJSpeech",
+   "language": "en-US",
+   "license": "public domain",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "en/en_US/ljspeech/high/en_US-ljspeech-high.onnx",
+     "size": 114199011,
+     "sha256": "5d4f08ba6a2a48c44592eed3ce56bf85e9de3dd4e20df90541ae68a8310c029a"
+    },
+    {
+     "path": "en/en_US/ljspeech/high/en_US-ljspeech-high.onnx.json",
+     "size": 4970,
+     "sha256": "7e1f4634af596d83cca997fb7a931ba80b70f8a316a2655ee69c55365e0ace14"
+    }
+   ]
+  },
+  {
+   "id": "en_US-kristin-medium",
+   "name": "Kristin",
+   "language": "en-US",
+   "license": "public domain",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "en/en_US/kristin/medium/en_US-kristin-medium.onnx",
+     "size": 63531379,
+     "sha256": "5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4"
+    },
+    {
+     "path": "en/en_US/kristin/medium/en_US-kristin-medium.onnx.json",
+     "size": 4968,
+     "sha256": "5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c"
+    }
+   ]
+  },
+  {
+   "id": "en_US-norman-medium",
+   "name": "Norman",
+   "language": "en-US",
+   "license": "public domain",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "en/en_US/norman/medium/en_US-norman-medium.onnx",
+     "size": 63531379,
+     "sha256": "b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71"
+    },
+    {
+     "path": "en/en_US/norman/medium/en_US-norman-medium.onnx.json",
+     "size": 4968,
+     "sha256": "6c2db7f558a4a8deb9fe822583c1c5105f6c4e834dd0f9de8ad17a888ee9fe1d"
+    }
+   ]
+  },
+  {
+   "id": "en_GB-cori-high",
+   "name": "Cori",
+   "language": "en-GB",
+   "license": "public domain",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "en/en_GB/cori/high/en_GB-cori-high.onnx",
+     "size": 114219352,
+     "sha256": "470b4dd634c98f8a4850d7626ffc3dfc90774628eeef6605a6dd8f88f30a5903"
+    },
+    {
+     "path": "en/en_GB/cori/high/en_GB-cori-high.onnx.json",
+     "size": 4963,
+     "sha256": "9e7fb5b5671612c22f3c81cbe46c1ae87b031a4632bcb509e499dad6f1e2adec"
+    }
+   ]
+  },
+  {
+   "id": "de_DE-thorsten-medium",
+   "name": "Thorsten",
+   "language": "de-DE",
+   "license": "CC0",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
+     "size": 63221984,
+     "sha256": "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f"
+    },
+    {
+     "path": "de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json",
+     "size": 6455,
+     "sha256": "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9"
+    }
+   ]
+  },
+  {
+   "id": "es_ES-davefx-medium",
+   "name": "Davefx",
+   "language": "es-ES",
+   "license": "CC0",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx",
+     "size": 63221984,
+     "sha256": "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07"
+    },
+    {
+     "path": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json",
+     "size": 6175,
+     "sha256": "7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256"
+    }
+   ]
+  },
+  {
+   "id": "es_MX-claude-high",
+   "name": "Claude",
+   "language": "es-MX",
+   "license": "Apache-2.0",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "es/es_MX/claude/high/es_MX-claude-high.onnx",
+     "size": 63122309,
+     "sha256": "3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0"
+    },
+    {
+     "path": "es/es_MX/claude/high/es_MX-claude-high.onnx.json",
+     "size": 4963,
+     "sha256": "1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d"
+    }
+   ]
+  },
+  {
+   "id": "fr_FR-siwis-medium",
+   "name": "Siwis",
+   "language": "fr-FR",
+   "license": "CC BY 4.0",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx",
+     "size": 63221984,
+     "sha256": "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef"
+    },
+    {
+     "path": "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json",
+     "size": 6369,
+     "sha256": "3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43"
+    }
+   ]
+  },
+  {
+   "id": "pt_BR-faber-medium",
+   "name": "Faber",
+   "language": "pt-BR",
+   "license": "CC0 recordings; base voice CC BY 4.0 (Hi-Fi TTS)",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx",
+     "size": 63221984,
+     "sha256": "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc"
+    },
+    {
+     "path": "pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json",
+     "size": 6257,
+     "sha256": "6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261"
+    }
+   ]
+  },
+  {
+   "id": "nl_BE-nathalie-medium",
+   "name": "Nathalie",
+   "language": "nl-BE",
+   "license": "CC0 recordings; base voice CC BY 4.0 (Hi-Fi TTS)",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "nl/nl_BE/nathalie/medium/nl_BE-nathalie-medium.onnx",
+     "size": 63221984,
+     "sha256": "2f12aea027806c24a0e9fb00080d2ee4cb0954604cc74e2fcdfe40b5d1015a09"
+    },
+    {
+     "path": "nl/nl_BE/nathalie/medium/nl_BE-nathalie-medium.onnx.json",
+     "size": 6251,
+     "sha256": "eb3acc456a61317d72c34a5ca97a047e60a6e7b8b31a9b9cb9318d5217374034"
+    }
+   ]
+  },
+  {
+   "id": "pl_PL-gosia-medium",
+   "name": "Gosia",
+   "language": "pl-PL",
+   "license": "CC0 recordings; base voice CC BY 4.0 (Hi-Fi TTS)",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx",
+     "size": 63221984,
+     "sha256": "d322ded1f1daffeab41bbacd43d6f62ac83a4a5d4d63a297aa39f345f506b358"
+    },
+    {
+     "path": "pl/pl_PL/gosia/medium/pl_PL-gosia-medium.onnx.json",
+     "size": 6131,
+     "sha256": "f0cc2f4f53d60274a79bf6ec9d8d17c02e188ae3c7cc170f6d308a97526c351b"
+    }
+   ]
+  },
+  {
+   "id": "uk_UA-ukrainian_tts-medium",
+   "name": "Ukrainian TTS",
+   "language": "uk-UA",
+   "license": "CC0",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "uk/uk_UA/ukrainian_tts/medium/uk_UA-ukrainian_tts-medium.onnx",
+     "size": 76735663,
+     "sha256": "7920419ac5f6fd8b6450520f24b52ed5a319cb53dd018fbcd71c9e079cbac84f"
+    },
+    {
+     "path": "uk/uk_UA/ukrainian_tts/medium/uk_UA-ukrainian_tts-medium.onnx.json",
+     "size": 2002,
+     "sha256": "4e96e72917ca9b94edc77d6ccfee03a73f450ba2fc1ca93c2e562bc014e5aa55"
+    }
+   ]
+  },
+  {
+   "id": "vi_VN-vais1000-medium",
+   "name": "VAIS 1000",
+   "language": "vi-VN",
+   "license": "CC BY 4.0",
+   "repo": "rhasspy/piper-voices",
+   "rev": "8d2c956a41f53fda9e69322732b123196795ab29",
+   "files": [
+    {
+     "path": "vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx",
+     "size": 63221984,
+     "sha256": "0567643f67b8329a46b3f0b549befc58e1e7e21ef558677768068d23a41d8471"
+    },
+    {
+     "path": "vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json",
+     "size": 6197,
+     "sha256": "19240ab1eb13e5eb9c7dd00f9d1de5db08ff88d591c5008cbd24f1a25f51e13a"
+    }
+   ]
+  }
+ ]
+}
