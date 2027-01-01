@@ -127,6 +127,7 @@ public struct Catalog: Sendable {
         return URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // ToolshedCore
             .deletingLastPathComponent()   // Sources
+            .deletingLastPathComponent()   // macos
             .deletingLastPathComponent()   // repo root
             .appendingPathComponent("Catalog")
     }

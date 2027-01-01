@@ -13,12 +13,12 @@ Toolshed ships as parallel releases for **macOS** and **Windows 11**.
 Requires Apple silicon (M-series) and macOS 26 or later. Install **Xcode** from the App Store, open it once to accept the license, then run in Terminal:
 
 ```bash
-git clone https://github.com/yypark120/toolshed.git && cd toolshed && ./build.sh release --install
+git clone https://github.com/yypark120/toolshed.git && cd toolshed/macos && ./build.sh release --install
 ```
 
-To update later (or resume): `cd ~/toolshed && git pull && ./build.sh release --install`. Use `--open` instead of `--install` to run from `build/`.
+To update later (or resume): `cd ~/toolshed && git pull && cd macos && ./build.sh release --install`. Use `--open` instead of `--install` to run from `macos/build/`.
 
-For **Spotlight actions**, sign in with your Apple ID under *Xcode → Settings → Accounts → Manage Certificates → + → Apple Development*, then re-run `./build.sh release --install`.
+For **Spotlight actions**, sign in with your Apple ID under *Xcode → Settings → Accounts → Manage Certificates → + → Apple Development*, then re-run `./build.sh release --install` from `macos/`.
 
 ### Windows 11
 
@@ -93,15 +93,15 @@ Chain file tools together (e.g. resize → convert → strip metadata → zip). 
 
 Requires [Raycast](https://www.raycast.com) and Node.js (`brew install node`).
 
-1. Install Toolshed with `./build.sh release --install`.
+1. Install Toolshed with `cd macos && ./build.sh release --install`.
 2. Add the local extension:
    ```bash
-   cd Raycast && npm install && npm run dev
+   cd macos/Raycast && npm install && npm run dev
    ```
    Press Ctrl-C once you see `ready - built extension successfully`.
 3. Optional: add **Search Toolshed** under Raycast's *Manage Fallback Commands*.
 
-Future runs of `./build.sh` regenerate and rebuild the extension automatically.
+Future runs of `macos/build.sh` regenerate and rebuild the extension automatically.
 </details>
 
 <details>
@@ -141,15 +141,13 @@ toolshed compress-video --help
 | Path | What it is |
 |---|---|
 | `Catalog/*.json` | Shared tool list and phrase database, plus `Catalog/synonyms.json` |
-| `Sources/ToolshedCore` | macOS catalog loader and search engine |
-| `Sources/Toolshed` | macOS SwiftUI app (`App/`, `Components/`, `Tools/`) |
-| `Raycast/` | Generated Raycast extension |
+| `macos/` | macOS Swift / SwiftUI app (`Sources/`, `Extensions/`, `Raycast/`, `Support/`, `Tests/`, `Package.swift`, `build.sh`, `check-tools.sh`) |
 | `windows/` | Windows 11 Rust + Tauri 2 build (see [windows/README.md](windows/README.md)) |
-| `docs/images/` | Screenshots for both platforms |
+| `docs/` | Screenshots (`docs/images/`) and release notes (`docs/release-notes/`) |
 
-**Search tuning:** edit `Catalog/<category>.json` or `Catalog/synonyms.json` and run `swift run -c release searchcheck` (macOS) or `cargo run -p toolshed-core --bin searchcheck` (Windows).
+**Search tuning:** edit `Catalog/<category>.json` or `Catalog/synonyms.json` and run `cd macos && swift run -c release searchcheck` (macOS) or `cd windows && cargo run -p toolshed-core --bin searchcheck` (Windows).
 
-**Tests:** `./check-tools.sh` runs headless tool checks on macOS; `cargo test -p toolshed-tools-<group>` runs Windows tool crate tests.
+**Tests:** `cd macos && ./check-tools.sh` runs headless tool checks on macOS; `cd windows && cargo test -p toolshed-tools-<group>` runs Windows tool crate tests.
 </details>
 
 ## Release notes

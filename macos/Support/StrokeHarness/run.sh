@@ -14,7 +14,7 @@ if [[ "$1" == "--all" ]]; then
   python3 -c "
 import json,glob,re
 s=set()
-for f in glob.glob('Catalog/*.json'):
+for f in glob.glob('../Catalog/*.json'):
     d=json.load(open(f)); tools=d if isinstance(d,list) else d.get('tools',[])
     for t in tools: s.add(t['symbol'])
 src=open('Sources/Toolshed/Components/DrawnSymbol.swift').read()

@@ -31,7 +31,7 @@ def type_name(tool_id):
 
 tools = []
 for name in CATEGORIES:
-    for t in json.load(open(os.path.join(root, "Catalog", f"{name}.json")))["tools"]:
+    for t in json.load(open(os.path.join(root, "..", "Catalog", f"{name}.json")))["tools"]:
         t["category"] = name
         tools.append(t)
 

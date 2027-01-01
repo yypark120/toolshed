@@ -41,7 +41,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Toolshed"
 cp Support/Info.plist "$APP/Contents/Info.plist"
-cp -R Catalog "$APP/Contents/Resources/Catalog"
+cp -R ../Catalog "$APP/Contents/Resources/Catalog"
 # App Intents metadata (Spotlight actions and App Shortcuts). SwiftPM compiles the intents but
 # doesn't run Apple's metadata step, so run it here using the compiler's const-value output.
 if [[ -n "${DEVELOPER_DIR:-}" ]]; then

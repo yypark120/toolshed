@@ -20,7 +20,7 @@ CATEGORIES = {"video": "Video", "audio": "Audio", "images": "Images", "docs": "D
 
 categories = []
 for name, title in CATEGORIES.items():
-    path = os.path.join(root, "Catalog", f"{name}.json")
+    path = os.path.join(root, "..", "Catalog", f"{name}.json")
     categories.append((name, title, json.load(open(path))["tools"]))
 
 def words(t):
