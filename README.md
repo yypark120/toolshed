@@ -28,14 +28,6 @@ Download **`Toolshed_2.0.0_x64-setup.exe`** (~30 MB) from the [Windows 2.0.0 rel
 - **FFmpeg:** downloaded on first use (pinned gyan.dev 9.1, SHA-256 verified) into `%APPDATA%\Toolshed\bin` via Welcome/Setup or `toolshed get ffmpeg`.
 - **Build from source:** see [windows/README.md](windows/README.md).
 
-![Toolshed for Windows home screen in dark mode](docs/images/windows/home.png)
-
-![Toolshed for Windows home screen in light mode](docs/images/windows/home-light.png)
-
-![Searching "make this pdf smaller" on Windows lists Compress PDF first](docs/images/windows/search.png)
-
-![Compress PDF on Windows using the built-in compressor](docs/images/windows/compress-pdf.png)
-
 ### macOS vs Windows
 
 | Area | macOS | Windows 11 |
