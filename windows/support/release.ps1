@@ -1,7 +1,7 @@
 # Publishes what support\package.ps1 built, on GitHub. This is the one step that other people
 # can see, so nothing else runs it: run it yourself when the build has been tested.
 #
-#   support\release.ps1 -NotesFile ..\release-notes\windows-v2.0.md [-Draft]
+#   support\release.ps1 -NotesFile ..\docs\release-notes\windows-v2.0.md [-Draft]
 #
 # It makes two things in the repository's Releases:
 #   windows-v<version>   this version: the installer and its update signature

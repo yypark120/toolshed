@@ -154,7 +154,7 @@ toolshed compress-video --help
 
 ## Release notes
 
-See [release-notes](release-notes/README.md) for version history, and the [GitHub Releases page](https://github.com/yypark120/toolshed/releases) for downloads.
+See [release-notes](docs/release-notes/README.md) for version history, and the [GitHub Releases page](https://github.com/yypark120/toolshed/releases) for downloads.
 
 ## Credits
 
