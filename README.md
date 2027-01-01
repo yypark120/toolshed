@@ -158,7 +158,7 @@ See [release-notes](docs/release-notes/README.md) for version history, and the [
 
 ## Credits
 
-Contact yypark@umich.edu
+Contact [yypark@umich.edu](mailto:yypark@umich.edu).
 
 ## License
 
